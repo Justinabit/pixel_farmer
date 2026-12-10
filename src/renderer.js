@@ -111,7 +111,6 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
 
   const season = Time.seasonInfo(s, data);
   const phase = Time.dayPhase(s);
-  const night = phase.lightStrength > 0;
   const p = s.player;
   const targetTile = game.facingTile();
 
@@ -192,12 +191,21 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   }
 
   for (const st of data.structures) {
-    const building = art.buildings.structure(st, season.name, night);
+    const building = art.buildings.structure(st, season.name, false);
+    const litBuilding = phase.lightStrength > 0
+      ? art.buildings.structure(st, season.name, true) : null;
     const bx = st.x * TILE + building.ox;
     const by = st.y * TILE + building.oy;
     entities.push({
       y: (st.y + st.h) * TILE,
-      draw: () => ctx.drawImage(building.canvas, bx, by, building.canvas.width, building.canvas.height)
+      draw: () => {
+        ctx.drawImage(building.canvas, bx, by, building.canvas.width, building.canvas.height);
+        if (!litBuilding) return;
+        ctx.save();
+        ctx.globalAlpha = phase.lightStrength;
+        ctx.drawImage(litBuilding.canvas, bx, by, litBuilding.canvas.width, litBuilding.canvas.height);
+        ctx.restore();
+      }
     });
   }
 

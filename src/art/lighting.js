@@ -25,7 +25,7 @@ function glow(ctx, rect, color, highlight, strength, reduced) {
 }
 
 export function drawLighting(ctx, art, data, C, phase, t, reduced) {
-  if (!phase || phase.lightStrength <= 0.01) return;
+  if (!phase || phase.lightStrength <= 0) return;
   const color = C('--color-gold');
   const highlight = C('--color-white');
   const strength = Math.max(0, Math.min(1, phase.lightStrength));
