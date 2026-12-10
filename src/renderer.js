@@ -19,6 +19,15 @@ import { createSceneryLayer } from './art/scenery.js';
 import { createCharacterArt } from './art/characters.js';
 import { createEffectArt } from './art/effects.js';
 import { drawLighting } from './art/lighting.js';
+import {
+  playerFrame, playerRect, canopyFadeAlpha, frameRect, toolOrigin, PLAYER_DRAW
+} from './art/sheets.js';
+import {
+  defaultZoom, isValidZoom, deviceScale, artViewport,
+  screenToTile as projectScreenToTile,
+  tileToScreen as projectTileToScreen,
+  cameraTarget
+} from './art/view.js';
 import * as Growth from './systems/growth.js';
 import * as Time from './systems/time.js';
 import * as Economy from './systems/economy.js';
@@ -47,7 +56,7 @@ function getSceneArt(game, data, theme, C) {
       scenery: createSceneryLayer(data, theme, C, buildings),
       characters: createCharacterArt(data, theme, C),
       effects: createEffectArt(theme, C),
-      motion: { lastX: null, lastY: null, lastT: 0, phase: 0, moving: false }
+      motion: { lastX: null, lastY: null, lastT: 0, walk: 0, moving: false }
     };
     byTheme.set(themeKey, art);
     if (byTheme.size > 2) byTheme.delete(byTheme.keys().next().value);
@@ -98,6 +107,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   };
 
   ctx.save();
+  ctx.imageSmoothingEnabled = false;
   ctx.translate(-Math.round(view.x), -Math.round(view.y));
   ctx.beginPath();
   ctx.rect(view.x, view.y, view.w, view.h);
@@ -113,6 +123,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   const phase = Time.dayPhase(s);
   const p = s.player;
   const targetTile = game.facingTile();
+  const playerBox = playerRect(p.x, p.y, TILE);
 
   // ---- cached terrain layer ------------------------------------------------
   const art = getSceneArt(game, data, theme, C);
@@ -124,11 +135,22 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   }
   motion.lastX = p.x;
   motion.lastY = p.y;
-  if (reduced) motion.phase = 0;
-  else if (motion.moving) motion.phase += motionDt * 8;
-  const walkFrame = reduced || !motion.moving ? 0 : Math.floor(motion.phase) % 4;
+  // Walk frames advance on elapsed walking time only (about 8 per second), so
+  // the cycle is independent of the refresh rate; idle and reduced motion hold
+  // the standing frame. The clock resets whenever the farmer stops.
+  if (reduced) { motion.moving = false; motion.walk = 0; }
+  else if (motion.moving) motion.walk += motionDt;
+  else motion.walk = 0;
+  const facing = playerFrame({
+    dir: p.dir, moving: motion.moving, walkSeconds: motion.walk, reducedMotion: reduced
+  });
+  const walkFrame = facing.col;
   const idleFrame = reduced ? 0 : Math.floor(t * 1.4) % 2;
   const heldTool = game.resolveTool ? game.resolveTool().tool : null;
+  // The sheet is optional: without it (headless tests, failed load) the
+  // procedural farmer below keeps working exactly as before.
+  const sheet = opts.playerSheet && opts.playerSheet.ready && opts.playerSheet.image
+    ? opts.playerSheet : null;
 
   art.terrain.sync(game, season.name, { x0, y0, x1, y1 });
   art.scenery.sync(game, season.name);
@@ -228,13 +250,16 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
           const canopyY = by + parts.oy + sy;
           const canopyRight = canopyX + parts.canopy.width;
           const canopyBottom = canopyY + parts.canopy.height;
-          const behind = p.y * TILE < by + TILE * 0.75 && Math.abs(p.x * TILE - (bx + 8)) < 20;
           const targetX = targetTile.x * TILE, targetY = targetTile.y * TILE;
           const coversTarget = targetTile.x >= 0 && targetTile.y >= 0
             && targetX < canopyRight && targetX + TILE > canopyX
             && targetY < canopyBottom && targetY + TILE > canopyY;
+          // The farmer is now 32px tall, so fading is tested against the whole
+          // sprite box (head to feet), not just the tile under the feet.
+          const crown = { x: canopyX, y: canopyY, w: parts.canopy.width, h: parts.canopy.height };
+          const fadeForPlayer = canopyFadeAlpha(playerBox, crown);
           ctx.save();
-          ctx.globalAlpha = behind || coversTarget ? 0.42 : 1;
+          ctx.globalAlpha = coversTarget ? 0.42 : fadeForPlayer;
           ctx.drawImage(parts.canopy, canopyX, canopyY, parts.canopy.width, parts.canopy.height);
           ctx.restore();
         }
@@ -263,29 +288,82 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
       overallsDark: '--color-wood-1', hair: '--color-water-1', hat: '--color-red'
     }
   };
-  const playerSprite = art.characters.sprite(playerProfile, p.dir, walkFrame, idleFrame, heldTool, reduced);
+  // The procedural farmer is only built when the sheet is unavailable.
+  const playerSprite = sheet
+    ? null
+    : art.characters.sprite(playerProfile, p.dir, walkFrame, idleFrame, heldTool, reduced);
+  const swingFrame = () => (reduced ? 1
+    : clamp(Math.floor((1 - clamp((swing.life ?? 0) / (swing.maxLife || 0.3), 0, 1)) * 4), 0, 3));
+  const trailKindOf = (tool) => (tool === 'wateringCan' ? 'water'
+    : tool === 'seed' ? 'leaf' : tool === 'fertilizer' ? 'till' : 'harvest');
+  // The procedural arcs were authored for the old 22px-tall farmer, whose
+  // shoulders sat right under the hands. In the 32px sheet frame the hands are
+  // ~11px above the feet, so the same arcs are flattened a little and shifted
+  // down to sweep in front of the body instead of across the face.
+  const sheetSwingOffset = (off) => ({
+    x: Math.round(off.x * 0.9),
+    y: Math.round(off.y * 0.5) + 3
+  });
+
   entities.push({
+    // Sorted by the feet so trees and buildings overlap by ground position.
+    // The extra 20px of sprite height never enters collision.
     y: p.y * TILE + TILE,
     draw: () => {
       const bx = Math.round(p.x * TILE - 8);
-      const by = Math.round(p.y * TILE - 12);
-      px(bx + 4, by + 19, 12, 2, alphaOf(C(OUTLINE_TOKEN), 0.18));
-      ctx.drawImage(playerSprite, bx - 2, by + 1, playerSprite.width, playerSprite.height);
-      if (!swing) return;
-      const k = 1 - clamp((swing.life ?? 0) / (swing.maxLife || 0.3), 0, 1);
-      const swingFrame = reduced ? 1 : clamp(Math.floor(k * 4), 0, 3);
-      const tool = swing.tool || heldTool || 'hoe';
-      const off = art.characters.swingOffset(tool, swingFrame, p.dir);
-      const toolSprite = art.characters.toolSprite(tool, swingFrame);
-      ctx.drawImage(toolSprite, bx + 8 + off.x, by + 8 + off.y,
-        toolSprite.width, toolSprite.height);
-      // A few tool-specific trail motes make each swing readable in motion.
-      if (!reduced && ['wateringCan', 'seed', 'fertilizer', 'scythe'].includes(tool)) {
-        const trailKind = tool === 'wateringCan' ? 'water'
-          : tool === 'seed' ? 'leaf' : tool === 'fertilizer' ? 'till' : 'harvest';
-        const trail = art.effects.particle(trailKind, swingFrame % 2);
-        ctx.drawImage(trail, bx + 8 + off.x + 5, by + 8 + off.y + 5, trail.width, trail.height);
+      const by = Math.round(p.y * TILE - 24);
+      // Ground marker, still under the feet at its old world position.
+      px(bx + 4, by + 31, 12, 2, alphaOf(C(OUTLINE_TOKEN), 0.18));
+
+      if (!sheet) {
+        // ---- fallback: the existing code-drawn farmer, unchanged ----------
+        // The old sprite is 22px tall and was anchored 12px lower than the
+        // 32px frame, so keep its original coordinates exactly.
+        const fy = by + 12;
+        ctx.drawImage(playerSprite, bx - 2, fy + 1, playerSprite.width, playerSprite.height);
+        if (!swing) return;
+        const frame = swingFrame();
+        const tool = swing.tool || heldTool || 'hoe';
+        const off = art.characters.swingOffset(tool, frame, p.dir);
+        const toolSprite = art.characters.toolSprite(tool, frame);
+        ctx.drawImage(toolSprite, bx + 8 + off.x, fy + 8 + off.y,
+          toolSprite.width, toolSprite.height);
+        if (!reduced && ['wateringCan', 'seed', 'fertilizer', 'scythe'].includes(tool)) {
+          const trail = art.effects.particle(trailKindOf(tool), frame % 2);
+          ctx.drawImage(trail, bx + 8 + off.x + 5, fy + 8 + off.y + 5, trail.width, trail.height);
+        }
+        return;
       }
+
+      // ---- sheet-drawn farmer, 16x32 at native size ----------------------
+      const drawTool = () => {
+        if (swing) {
+          const frame = swingFrame();
+          const tool = swing.tool || heldTool || 'hoe';
+          const off = sheetSwingOffset(art.characters.swingOffset(tool, frame, p.dir));
+          const spr = art.characters.toolSprite(tool, frame);
+          const at = toolOrigin(p.dir, { x: bx, y: by }, off);
+          ctx.drawImage(spr, at.x, at.y, spr.width, spr.height);
+          if (!reduced && ['wateringCan', 'seed', 'fertilizer', 'scythe'].includes(tool)) {
+            const trail = art.effects.particle(trailKindOf(tool), frame % 2);
+            ctx.drawImage(trail, at.x + 5, at.y + 5, trail.width, trail.height);
+          }
+          return;
+        }
+        if (!heldTool) return;
+        const off = art.characters.holdOffset(heldTool, p.dir);
+        const spr = art.characters.toolSprite(heldTool, 0);
+        const at = toolOrigin(p.dir, { x: bx, y: by }, off);
+        ctx.drawImage(spr, at.x, at.y, spr.width, spr.height);
+      };
+
+      const frame = frameRect(p.dir, facing.col, sheet);
+      // Facing up, the tool is behind the body.
+      const behindBody = p.dir === 'up';
+      if (behindBody) drawTool();
+      ctx.drawImage(sheet.image, frame.sx, frame.sy, frame.sw, frame.sh,
+        bx, by, PLAYER_DRAW.w, PLAYER_DRAW.h);
+      if (!behindBody) drawTool();
     }
   });
 
@@ -394,7 +472,11 @@ export function createRenderer(canvas, data, opts = {}) {
   _ctx = ctx;
 
   let theme = readTheme();
-  let cssW = 0, cssH = 0, dpr = 1, zoom = 3;
+  let cssW = 0, cssH = 0, dpr = 1;
+  // zoom is the user setting (2/3/4); 0 means "follow the viewport default".
+  let zoom = isValidZoom(opts.zoom) ? Number(opts.zoom) : 0;
+  // scale = a whole number of device pixels per art pixel. Never fractional.
+  let scale = deviceScale(zoom || 3, 1);
   let viewW = 0, viewH = 0;
   // camera (art pixels, top-left of the viewport)
   const cam = { x: 0, y: 0, tx: 0, ty: 0 };
@@ -409,19 +491,25 @@ export function createRenderer(canvas, data, opts = {}) {
     const rect = canvas.parentElement.getBoundingClientRect();
     const nw = Math.max(320, Math.round(rect.width || 960));
     const nh = Math.max(240, Math.round(rect.height || 560));
-    const ndpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Real device pixels, capped at 3 (4x+ phone DPRs would balloon the
+    // backing store). The integer scale is derived from this value.
+    const ndpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 3));
     theme = readTheme();
     if (!force && nw === cssW && nh === cssH && ndpr === dpr) return;
     cssW = nw;
     cssH = nh;
     dpr = ndpr;
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
+    if (!zoom) zoom = defaultZoom(cssW);
+    const view = artViewport(cssW, cssH, dpr, deviceScale(zoom, dpr));
+    scale = view.scale;
+    canvas.width = view.deviceW;
+    canvas.height = view.deviceH;
     canvas.style.width = `${cssW}px`;
     canvas.style.height = `${cssH}px`;
-    zoom = cssW < 640 ? 2 : 3;
-    viewW = Math.ceil(cssW / zoom);
-    viewH = Math.ceil(cssH / zoom);
+    // The offscreen buffer holds exactly one art pixel per buffer pixel; the
+    // blit below copies it at an integer scale, so nothing is interpolated.
+    viewW = view.viewW;
+    viewH = view.viewH;
     offscreen.width = viewW;
     offscreen.height = viewH;
     ctx.imageSmoothingEnabled = false;
@@ -430,16 +518,24 @@ export function createRenderer(canvas, data, opts = {}) {
     ambient = [];
   }
 
+  // Clicks are in CSS pixels; the projection divides by the same integer scale.
   function screenToTile(sx, sy) {
-    const ax = sx / zoom + cam.x;
-    const ay = sy / zoom + cam.y;
-    const x = Math.floor(ax / TILE);
-    const y = Math.floor(ay / TILE);
-    if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return null;
-    return { x, y };
+    return projectScreenToTile(sx, sy, {
+      camX: cam.x, camY: cam.y, dpr, scale, tile: TILE, cols: COLS, rows: ROWS
+    });
   }
   function tileToScreen(tx, ty) {
-    return { x: (tx * TILE - cam.x) * zoom, y: (ty * TILE - cam.y) * zoom };
+    return projectTileToScreen(tx, ty, { camX: cam.x, camY: cam.y, dpr, scale, tile: TILE });
+  }
+
+  /** Applies the Zoom setting immediately, without reloading the page. */
+  function setZoom(value) {
+    if (!isValidZoom(value)) return false;
+    const next = Number(value);
+    if (next === zoom) return true;
+    zoom = next;
+    resize(true);
+    return true;
   }
 
   // ---- ambient life: deterministic layered rain, snow and seasonal drift ---
@@ -579,29 +675,21 @@ export function createRenderer(canvas, data, opts = {}) {
     const s = game.s;
 
     // Follow the player, easing a little higher while close to the farmhouse
-    // so its full overhanging roof and chimney stay in view near spawn.
-    cam.tx = clamp(s.player.x * TILE - viewW / 2, 0, Math.max(0, WORLD_W - viewW));
-    const centeredY = s.player.y * TILE - viewH / 2;
-    let targetY = centeredY;
-    if (farmhouse) {
-      const left = farmhouse.x * TILE;
-      const right = (farmhouse.x + farmhouse.w) * TILE;
-      const top = farmhouse.y * TILE;
-      const bottom = (farmhouse.y + farmhouse.h) * TILE;
-      const dx = Math.max(left - s.player.x * TILE, 0, s.player.x * TILE - right);
-      const dy = Math.max(top - s.player.y * TILE, 0, s.player.y * TILE - bottom);
-      const distance = Math.max(dx, dy);
-      const inner = TILE * 3;
-      const outer = TILE * 8;
-      const nearHouse = 1 - clamp((distance - inner) / (outer - inner), 0, 1);
-      const easedNear = nearHouse * nearHouse * (3 - 2 * nearHouse);
-      const roofTop = farmhouse.y * TILE - 16;
-      targetY = lerp(centeredY, Math.min(centeredY, roofTop), easedNear);
-    }
-    // Where world bounds permit, keep the farmer inside the central 60% of
-    // the viewport even when the camera is biased toward the house.
-    targetY = clamp(targetY, s.player.y * TILE - viewH * 0.8, s.player.y * TILE - viewH * 0.2);
-    cam.ty = clamp(targetY, 0, Math.max(0, WORLD_H - viewH));
+    // so its overhanging roof and chimney stay in view near spawn. The same
+    // target also guarantees the farmer's full 32px sprite sits in the middle
+    // 20%-80% band of the view at every zoom.
+    const target = cameraTarget({
+      x: s.player.x * TILE,
+      y: s.player.y * TILE,
+      viewW,
+      viewH,
+      worldW: WORLD_W,
+      worldH: WORLD_H,
+      farmhouse,
+      tile: TILE
+    });
+    cam.tx = target.x;
+    cam.ty = target.y;
     const k = 1 - Math.exp(-9 * dt);
     if (firstFrame) {
       cam.x = Math.round(cam.tx);
@@ -622,14 +710,14 @@ export function createRenderer(canvas, data, opts = {}) {
 
     drawWorldScene(ctx, game, data, theme, t, fx,
       { x: cam.x, y: cam.y, w: viewW, h: viewH },
-      { reducedMotion: opts.reducedMotion });
+      { reducedMotion: opts.reducedMotion, playerSheet: opts.playerSheet });
     if (!opts.reducedMotion) drawAmbient(t);
 
     dctx.setTransform(1, 0, 0, 1, 0, 0);
     dctx.imageSmoothingEnabled = false;
     dctx.fillStyle = R('wood', 1);
     dctx.fillRect(0, 0, canvas.width, canvas.height);
-    dctx.drawImage(offscreen, 0, 0, viewW, viewH, 0, 0, canvas.width, canvas.height);
+    dctx.drawImage(offscreen, 0, 0, viewW, viewH, 0, 0, viewW * scale, viewH * scale);
 
     // minimap at ~4 Hz
     minimapTimer += dt;
@@ -685,10 +773,12 @@ export function createRenderer(canvas, data, opts = {}) {
 
   resize();
   return {
-    resize, render, screenToTile, tileToScreen, drawMinimap,
+    resize, render, screenToTile, tileToScreen, drawMinimap, setZoom,
     refreshTheme: () => { theme = readTheme(); },
     setReducedMotion: (v) => { opts.reducedMotion = !!v; },
     get zoom() { return zoom; },
+    get scale() { return scale; },
+    get viewport() { return { w: viewW, h: viewH, cssW, cssH, dpr, scale }; },
     get camera() { return { ...cam }; }
   };
 }

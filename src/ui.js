@@ -10,8 +10,17 @@ import * as Leveling from './systems/leveling.js';
 import * as Economy from './systems/economy.js';
 import * as Journal from './systems/journal.js';
 import * as Requests from './systems/requests.js';
+import { ZOOM_STEPS, isValidZoom } from './art/view.js';
 
 const TOKEN_SET = new Set(THEME_TOKENS);
+
+/** Zoom buttons for the settings panel (exported so it can be tested). */
+export function zoomControlsHTML(settings = {}) {
+  return `<div class="zoom-group" role="group" aria-label="Zoom">${ZOOM_STEPS.map((z) => {
+    const active = Number(settings.zoom) === z;
+    return `<button class="btn small${active ? ' primary' : ''}" data-action="set-zoom" data-zoom="${z}" aria-pressed="${active ? 'true' : 'false'}">${z}x</button>`;
+  }).join('')}</div>`;
+}
 const token = (t) => (TOKEN_SET.has(t) ? t : '--color-ink');
 const swatch = (t) => `<span class="swatch" style="background:var(${token(t)})"></span>`;
 
@@ -534,7 +543,8 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <input type="checkbox" data-input="ambient" ${settings.ambient ? 'checked' : ''} /></label>
         <label class="setting"><span>Reduced motion</span>
           <input type="checkbox" data-input="reducedMotion" ${settings.reducedMotion ? 'checked' : ''} /></label>
-        <p class="hint-line">Reduced motion also follows your system prefers-reduced-motion setting and pauses the animated farm homepage.</p>
+        <div class="setting"><span>Zoom</span>${zoomControlsHTML(settings)}</div>
+        <p class="hint-line">Zoom redraws the farm at 2x, 3x or 4x and applies immediately. Every art pixel covers a whole number of screen pixels, so the map stays crisp and clicks land on the tile you see. Reduced motion also follows your system prefers-reduced-motion setting and pauses the animated farm homepage.</p>
       </div>` + foot(`<button class="btn" data-action="open-panel" data-panel="pause">Back to menu</button>
         <button class="btn primary" data-action="close-panel">Done</button>`);
   }
@@ -696,6 +706,15 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       case 'deliver-request': g.completeRequest(d.id); break;
       case 'sleep': closePanel(); g.sleep(); return;
       case 'save': onSave?.(false); toast('Game saved.'); break;
+      case 'set-zoom': {
+        const next = Number(d.zoom);
+        if (!isValidZoom(next)) return;
+        settings.zoom = next;
+        onSettingsChange?.();
+        renderPanels();
+        refresh();
+        return;
+      }
       case 'toggle-mute':
         settings.muted = !settings.muted;
         audio?.setMuted(settings.muted);

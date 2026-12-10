@@ -10,6 +10,7 @@ import { createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { createUI } from './ui.js';
 import { createScreens } from './screens.js';
+import { loadFarmerSheet } from './art/sheets.js';
 import * as Save from './save.js';
 import * as Auth from './auth.js';
 
@@ -24,6 +25,7 @@ let input = null;
 let ui = null;
 let screens = null;
 let game = null;
+let sheet = null;
 let currentUser = null;
 let currentSlot = 0;
 
@@ -89,6 +91,8 @@ function onSettingsChange() {
   Save.saveSettings(settings);
   document.body.classList.toggle('reduced-motion', !!settings.reducedMotion);
   renderer?.setReducedMotion?.(settings.reducedMotion);
+  // Zoom applies immediately: the renderer re-measures and re-scales in place.
+  renderer?.setZoom?.(settings.zoom);
   homepage?.refresh();
 }
 
@@ -119,7 +123,10 @@ function wireGame(g) {
   g.on('rebirth', () => ui.refresh());
 }
 
-function startGame(username, slot, rawState) {
+async function startGame(username, slot, rawState) {
+  // The sheet load starts at boot; wait for it before the first game frame so
+  // the farmer never pops in from the fallback. It always resolves.
+  const loadedSheet = sheet ? await sheet.catch(() => null) : null;
   currentUser = username;
   currentSlot = slot;
   const state = rawState
@@ -135,12 +142,15 @@ function startGame(username, slot, rawState) {
     const minimap = document.getElementById('minimap');
     renderer = createRenderer(document.getElementById('game-canvas'), data, {
       minimap,
-      reducedMotion: !!settings.reducedMotion
+      reducedMotion: !!settings.reducedMotion,
+      playerSheet: loadedSheet,
+      zoom: settings.zoom
     });
     input.attachCanvas(document.getElementById('game-canvas'));
   }
   screens.showGame();
   input.setEnabled(true);
+  renderer.setZoom?.(settings.zoom);
   renderer.resize(true);
   ui.refresh();
   ui.showDay({ day: state.time.day, season: game.seasonName(), weather: state.weather });
@@ -188,6 +198,8 @@ function stopLoop() {
 async function boot() {
   data = await loadData();
   settings = Save.loadSettings();
+  // Relative URL, started here and resolved before the first game frame.
+  sheet = loadFarmerSheet();
   document.body.classList.toggle('reduced-motion', !!settings.reducedMotion);
 
   audio = createAudio(settings);

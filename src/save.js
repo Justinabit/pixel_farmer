@@ -9,6 +9,8 @@
 // localStorage directly. TODO: replace with a real backend.
 // =============================================================================
 
+import { defaultZoom, isValidZoom } from './art/view.js';
+
 const PREFIX = 'pixelfarmer.v1';
 const K = {
   accounts: `${PREFIX}.accounts`,
@@ -106,10 +108,24 @@ export function mostRecentSlot(username) {
 }
 
 // ---- global (per-browser) settings -----------------------------------------
+// Zoom is stored with the other settings. It is not part of DEFAULT_SETTINGS
+// because its default depends on the viewport (3x desktop, 2x below 640px);
+// settings saved before Zoom existed are repaired by normalizeSettings().
 const DEFAULT_SETTINGS = { volume: 0.5, muted: false, ambient: true, reducedMotion: false };
 
+function viewportWidth() {
+  return typeof window !== 'undefined' && Number.isFinite(window.innerWidth) ? window.innerWidth : 0;
+}
+
+/** Complete settings object; missing/unknown Zoom falls back to the default. */
+export function normalizeSettings(raw, width = viewportWidth()) {
+  const out = { ...DEFAULT_SETTINGS, ...(raw || {}) };
+  out.zoom = isValidZoom(out.zoom) ? Number(out.zoom) : defaultZoom(width);
+  return out;
+}
+
 export function loadSettings() {
-  return { ...DEFAULT_SETTINGS, ...read(K.settings, {}) };
+  return normalizeSettings(read(K.settings, {}));
 }
 export function saveSettings(settings) {
   write(K.settings, settings);

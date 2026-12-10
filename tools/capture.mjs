@@ -2,9 +2,9 @@
 // Usage: node tools/capture.mjs <stage-label>
 // The same seeded save, clock and camera views are used for every stage.
 
-import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FakeCanvas, encodePNG, installFakeDOM } from './pixel-canvas.mjs';
+import { FakeCanvas, decodePNG, encodePNG, installFakeDOM } from './pixel-canvas.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const css = readFileSync(join(root, 'styles/theme.css'), 'utf8');
@@ -21,6 +21,14 @@ const { createNewState } = await import('../src/state.js');
 const { Game } = await import('../src/game.js');
 const Growth = await import('../src/systems/growth.js');
 const { drawWorldScene } = await import('../src/renderer.js');
+const { FARMER_SHEET } = await import('../src/art/sheets.js');
+
+// The real farmer sheet feeds the headless preview, exactly as the browser does.
+const sheetPath = join(root, 'assets', 'sprites', 'farmer.png');
+const playerSheet = existsSync(sheetPath)
+  ? { ...FARMER_SHEET, ready: true, status: 'ready', image: decodePNG(readFileSync(sheetPath)) }
+  : null;
+if (!playerSheet) console.warn('[capture] farmer.png missing, previewing the fallback farmer');
 
 const data = buildData({
   config: read('config.json'), crops: read('crops.json'), items: read('items.json'),
@@ -99,7 +107,7 @@ function render(view, game, t = 9.5, fx = []) {
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = theme['--color-grass-dark'];
   ctx.fillRect(0, 0, view.w, view.h);
-  drawWorldScene(ctx, game, data, theme, t, fx, view, { reducedMotion: false });
+  drawWorldScene(ctx, game, data, theme, t, fx, view, { reducedMotion: false, playerSheet });
   return canvas;
 }
 
