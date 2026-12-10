@@ -12,7 +12,8 @@ export function createHomepage(canvas, settings) {
   const ctx = canvas.getContext('2d');
   let theme = readTheme();
   let W = 320, H = 180;
-  let t = 12;
+  const STILL_SCENE_TIME = 40;
+  let t = STILL_SCENE_TIME;
   let last = 0;
   let raf = 0;
   let running = false;
@@ -48,7 +49,7 @@ export function createHomepage(canvas, settings) {
     canvas.height = H;
     ctx.imageSmoothingEnabled = false;
     theme = readTheme();
-    draw(reduced() ? 12 : t);
+    draw(reduced() ? STILL_SCENE_TIME : t);
   }
 
   // TODO: replace with a painted sky backdrop asset.
@@ -82,16 +83,20 @@ export function createHomepage(canvas, settings) {
     const body = isDay ? C('--color-gold') : C('--color-white');
     const glow = isDay ? C('--color-sky-dusk') : C('--color-cream');
     px(cx - 9, cy - 4, 18, 8, alphaOf(glow, 0.35));
-    px(cx - 7, cy - 6, 14, 12, body);
-    px(cx - 6, cy - 7, 12, 14, body);
-    px(cx - 9, cy - 3, 18, 6, body);
+    // Stepped round discs stay crisp at low resolution. The moon's three
+    // offset sky cutouts make a clean crescent instead of a rectangular bite.
+    px(cx - 4, cy - 7, 8, 2, body);
+    px(cx - 6, cy - 5, 12, 10, body);
+    px(cx - 7, cy - 3, 14, 6, body);
+    px(cx - 4, cy + 5, 8, 2, body);
     if (!isDay) {
-      px(cx + 3, cy - 5, 5, 10, sky); // crescent bite
-      px(cx - 2, cy - 3, 2, 2, alphaOf(sky, 0.38));
-      px(cx - 5, cy + 2, 2, 1, alphaOf(sky, 0.32));
+      px(cx + 1, cy - 7, 5, 3, sky);
+      px(cx + 3, cy - 4, 6, 8, sky);
+      px(cx + 1, cy + 4, 5, 3, sky);
+      px(cx - 4, cy - 4, 2, 2, alphaOf(C('--color-white'), 0.55));
     } else {
-      px(cx - 3, cy - 2, 2, 2, alphaOf(C('--color-white'), 0.35));
-      px(cx + 3, cy + 2, 2, 1, alphaOf(C('--color-white'), 0.28));
+      px(cx - 4, cy - 3, 2, 2, alphaOf(C('--color-white'), 0.35));
+      px(cx + 2, cy + 2, 2, 1, alphaOf(C('--color-white'), 0.28));
     }
     return { light, nightW, horizon, isDay };
   }
@@ -105,14 +110,16 @@ export function createHomepage(canvas, settings) {
       const cx = (seededRandom(`cloud-${i}`) * (W + 80) + t * speed) % (W + 80) - 40;
       const col = alphaOf(C('--color-white'), 0.82);
       const shade = alphaOf(C('--color-sky-dusk'), 0.18);
-      // Stepped puffs create a readable cloud silhouette at 16-bit scale.
-      px(cx + 2, cy + 7, cw - 4, 5, shade);
-      px(cx, cy + 5, cw, 6, col);
-      px(cx + 4, cy + 2, 10, 7, col);
-      px(cx + 12, cy - 1, 13, 10, col);
-      px(cx + 23, cy + 2, 12, 8, col);
-      px(cx + cw - 8, cy + 5, 8, 5, col);
-      px(cx + 7, cy + 10, cw - 17, 2, shade);
+      // Stepped, rounded puffs form a softer pixel silhouette than a flat bar.
+      px(cx + 4, cy + 7, cw - 8, 6, shade);
+      px(cx + 4, cy + 5, cw - 8, 7, col);
+      px(cx + 2, cy + 8, cw - 4, 4, col);
+      px(cx + 7, cy + 3, 9, 6, col);
+      px(cx + 11, cy + 1, 15, 9, col);
+      px(cx + 14, cy - 1, 9, 10, col);
+      px(cx + 25, cy + 3, 8, 6, col);
+      px(cx + cw - 6, cy + 6, 4, 5, col);
+      px(cx + 7, cy + 11, cw - 16, 2, shade);
     }
   }
 
@@ -256,7 +263,7 @@ export function createHomepage(canvas, settings) {
   function frame(ts) {
     if (!running) return;
     if (reduced()) {
-      draw(12);
+      draw(STILL_SCENE_TIME);
       raf = 0;
       return;
     }
@@ -280,8 +287,8 @@ export function createHomepage(canvas, settings) {
 
   function refresh() {
     theme = readTheme();
-    if (!running) { draw(reduced() ? 12 : t); return; }
-    if (reduced()) { draw(12); if (raf) cancelAnimationFrame(raf); raf = 0; return; }
+    if (!running) { draw(reduced() ? STILL_SCENE_TIME : t); return; }
+    if (reduced()) { draw(STILL_SCENE_TIME); if (raf) cancelAnimationFrame(raf); raf = 0; return; }
     if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
   }
 

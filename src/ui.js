@@ -24,7 +24,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     date: $('hud-date'), time: $('hud-time'), cash: $('hud-cash'),
     level: $('hud-level'), xpFill: $('hud-xp-fill'), xpText: $('hud-xp-text'),
     stamina: $('hud-stamina'), multiplier: $('hud-multiplier'),
-    hint: $('hud-hint'), trend: $('hud-trend'), mute: $('btn-mute'),
+    hint: $('hud-hint'), trend: $('hud-trend'),
     banner: $('day-banner'),
     weather: $('hud-weather'), resources: $('hud-resources'), goal: $('hud-goal')
   };
@@ -34,6 +34,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   let rebirthStep = 0;
   let dialogueLine = 0;
   let bannerTimer = null;
+  let lastHotbarActive = null;
 
   // ---- generic pieces -----------------------------------------------------
   const head = (title, sub = '') => `
@@ -104,19 +105,20 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     hud.xpText.textContent = `${Math.floor(s.xp)} / ${need} XP`;
     if (data.config.stamina.enabled) {
       const maximum = g.maxEnergy();
-      hud.stamina.innerHTML = `${pixelIcon('energy')}<span class="bar-label">Energy ${Math.round(s.stamina)}/${maximum}</span>
+      hud.stamina.innerHTML = `${pixelIcon('energy')}<span class="bar-label" aria-label="Energy">${Math.round(s.stamina)}/${maximum}</span>
         <span class="bar small"><span style="width:${clamp(s.stamina / maximum * 100, 0, 100)}%"></span></span>`;
     } else {
       hud.stamina.textContent = 'Energy: unlimited';
     }
-    hud.multiplier.textContent = `Sales x${g.multiplier().toFixed(2)}  RB ${s.rebirth.count}`;
+    hud.multiplier.textContent = `Sales x${g.multiplier().toFixed(2)}`;
     if (hud.resources) {
       hud.resources.innerHTML = [
         ['wood', s.resources.wood || 0], ['stone', s.resources.stone || 0], ['fiber', s.resources.fiber || 0],
         ['energy-drink', s.inventory.energyDrinks || 0]
       ].map(([kind, count]) => `${pixelIcon(kind)}<span>${count}</span>`).join('');
     }
-    hud.mute.textContent = settings.muted ? 'Sound: Off' : 'Sound: On';
+    const soundButton = panelLayer.querySelector('[data-action="toggle-mute"]');
+    if (soundButton) soundButton.textContent = settings.muted ? 'Sound: Off' : 'Sound: On';
     renderHotbar();
   }
 
@@ -144,6 +146,8 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const g = getGame();
     if (!g) return;
     const slots = g.getHotbar();
+    const activeIndex = g.s.activeTool;
+    const savedScrollLeft = hotbar.scrollLeft;
     hotbar.innerHTML = slots.map((slot) => `
       <button class="slot ${slot.index === g.s.activeTool ? 'active' : ''} ${slot.tool ? '' : 'empty'}"
               data-action="set-tool" data-index="${slot.index}" title="${esc(slot.label)}">
@@ -152,6 +156,21 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         <span class="slot-label">${esc(slot.label)}</span>
         ${slot.count !== null ? `<span class="slot-count">${slot.count}</span>` : ''}
       </button>`).join('');
+    hotbar.scrollLeft = savedScrollLeft;
+    if (lastHotbarActive !== activeIndex) {
+      const active = hotbar.querySelector('.slot.active');
+      if (active) {
+        const barRect = hotbar.getBoundingClientRect();
+        const activeRect = active.getBoundingClientRect();
+        const left = activeRect.left - barRect.left + hotbar.scrollLeft;
+        const right = left + activeRect.width;
+        if (left < hotbar.scrollLeft) hotbar.scrollLeft = Math.max(0, left - 5);
+        else if (right > hotbar.scrollLeft + hotbar.clientWidth) {
+          hotbar.scrollLeft = right - hotbar.clientWidth + 5;
+        }
+      }
+      lastHotbarActive = activeIndex;
+    }
   }
 
   function toast(text, kind = '') {
@@ -494,8 +513,10 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         <div class="menu-buttons">
           <button class="btn primary" data-action="close-panel">Resume</button>
           <button class="btn" data-action="save">Save now</button>
+          <button class="btn" data-action="toggle-mute">Sound: ${settings.muted ? 'Off' : 'On'}</button>
           <button class="btn" data-action="open-panel" data-panel="settings">Settings</button>
           <button class="btn" data-action="open-panel" data-panel="journal">Crop Journal</button>
+          <button class="btn" data-action="open-panel" data-panel="requests">Requests</button>
           <button class="btn" data-action="open-panel" data-panel="rebirth">Rebirth</button>
           <button class="btn" data-action="open-panel" data-panel="logout">Logout</button>
         </div>
@@ -509,8 +530,6 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       <div class="panel-body">
         <label class="setting"><span>Volume</span>
           <input type="range" min="0" max="100" value="${Math.round(settings.volume * 100)}" data-input="volume" /></label>
-        <label class="setting"><span>Mute all sound</span>
-          <input type="checkbox" data-input="muted" ${settings.muted ? 'checked' : ''} /></label>
         <label class="setting"><span>Ambient music</span>
           <input type="checkbox" data-input="ambient" ${settings.ambient ? 'checked' : ''} /></label>
         <label class="setting"><span>Reduced motion</span>

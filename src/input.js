@@ -98,6 +98,10 @@ export function createInput({ getGame, getUI, getRenderer, getSettings }) {
     on(container, 'pointerup', release);
     on(container, 'pointercancel', release);
     on(container, 'lostpointercapture', release);
+    // Window-level fallbacks stop movement even if capture is lost or release
+    // occurs outside the control container.
+    on(window, 'pointerup', release);
+    on(window, 'pointercancel', release);
   }
 
   function tick(dt) {

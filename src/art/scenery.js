@@ -63,6 +63,8 @@ export function createSceneryLayer(data, theme, C, buildings) {
           if (addProp(game, 'fence', x, y, Math.floor(seededRandom(`${seed}|fence|${x}|${y}`) * 3), seasonName)) continue;
         }
       }
+      // The vertical edge uses a center fence post with short side rails;
+      // its sprite is intentionally distinct from horizontal rail segments.
       for (let y = top; y <= bottom; y++) {
         for (const x of [left, right]) {
           const gate = y === plot.y + Math.floor(plot.h / 2);

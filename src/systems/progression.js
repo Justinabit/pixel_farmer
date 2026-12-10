@@ -24,7 +24,14 @@ export function maxEnergy(data, stateOrLevel = null) {
   const base = numeric(cfg.max, numeric(cfg.baseMax, 0));
   const levelBase = numeric(cfg.levelBase, numeric(progression.levelBase, 1));
   const perLevel = numeric(cfg.perLevel, numeric(cfg.levelBonus, 0));
-  return Math.max(0, Math.round(base + Math.max(0, level - levelBase) * perLevel));
+  const milestoneBonus = (Array.isArray(progression.energyMilestones) ? progression.energyMilestones : [])
+    .reduce((total, milestone) => {
+      const atLevel = Number(milestone?.level);
+      const bonus = Number(milestone?.bonus);
+      return Number.isFinite(atLevel) && atLevel <= level && Number.isFinite(bonus)
+        ? total + bonus : total;
+    }, 0);
+  return Math.max(0, Math.round(base + Math.max(0, level - levelBase) * perLevel + milestoneBonus));
 }
 
 /** Dynamic level cap / rebirth requirement for a state or rebirth count. */

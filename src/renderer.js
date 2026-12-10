@@ -111,8 +111,8 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
 
   const season = Time.seasonInfo(s, data);
   const phase = Time.dayPhase(s);
-  const night = phase.alpha > 0.2;
   const p = s.player;
+  const targetTile = game.facingTile();
 
   // ---- cached terrain layer ------------------------------------------------
   const art = getSceneArt(game, data, theme, C);
@@ -191,12 +191,21 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   }
 
   for (const st of data.structures) {
-    const building = art.buildings.structure(st, season.name, night);
+    const building = art.buildings.structure(st, season.name, false);
+    const litBuilding = phase.lightStrength > 0
+      ? art.buildings.structure(st, season.name, true) : null;
     const bx = st.x * TILE + building.ox;
     const by = st.y * TILE + building.oy;
     entities.push({
       y: (st.y + st.h) * TILE,
-      draw: () => ctx.drawImage(building.canvas, bx, by, building.canvas.width, building.canvas.height)
+      draw: () => {
+        ctx.drawImage(building.canvas, bx, by, building.canvas.width, building.canvas.height);
+        if (!litBuilding) return;
+        ctx.save();
+        ctx.globalAlpha = phase.lightStrength;
+        ctx.drawImage(litBuilding.canvas, bx, by, litBuilding.canvas.width, litBuilding.canvas.height);
+        ctx.restore();
+      }
     });
   }
 
@@ -214,11 +223,19 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
         draw: () => {
           ctx.drawImage(parts.base, bx + parts.ox + sx, by + parts.oy + sy, parts.base.width, parts.base.height);
           if (!parts.canopy) return;
-          // A player standing behind the trunk gets a translucent canopy.
+          // Fade a canopy that occludes the farmer or the tile being targeted.
+          const canopyX = bx + parts.ox + sx;
+          const canopyY = by + parts.oy + sy;
+          const canopyRight = canopyX + parts.canopy.width;
+          const canopyBottom = canopyY + parts.canopy.height;
           const behind = p.y * TILE < by + TILE * 0.75 && Math.abs(p.x * TILE - (bx + 8)) < 20;
+          const targetX = targetTile.x * TILE, targetY = targetTile.y * TILE;
+          const coversTarget = targetTile.x >= 0 && targetTile.y >= 0
+            && targetX < canopyRight && targetX + TILE > canopyX
+            && targetY < canopyBottom && targetY + TILE > canopyY;
           ctx.save();
-          ctx.globalAlpha = behind ? 0.42 : 1;
-          ctx.drawImage(parts.canopy, bx + parts.ox + sx, by + parts.oy + sy, parts.canopy.width, parts.canopy.height);
+          ctx.globalAlpha = behind || coversTarget ? 0.42 : 1;
+          ctx.drawImage(parts.canopy, canopyX, canopyY, parts.canopy.width, parts.canopy.height);
           ctx.restore();
         }
       });
@@ -252,6 +269,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
     draw: () => {
       const bx = Math.round(p.x * TILE - 8);
       const by = Math.round(p.y * TILE - 12);
+      px(bx + 4, by + 19, 12, 2, alphaOf(C(OUTLINE_TOKEN), 0.18));
       ctx.drawImage(playerSprite, bx - 2, by + 1, playerSprite.width, playerSprite.height);
       if (!swing) return;
       const k = 1 - clamp((swing.life ?? 0) / (swing.maxLife || 0.3), 0, 1);
@@ -275,13 +293,16 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   for (const e of entities) e.draw();
 
   // ---- facing tile highlight ----------------------------------------------
-  const f = game.facingTile();
+  const f = targetTile;
   if (f.x >= 0 && f.y >= 0 && f.x < COLS && f.y < ROWS) {
     outline(f.x * TILE, f.y * TILE, TILE, TILE, alphaOf(C('--color-white'), 0.85), 1);
   }
 
   // ---- day / night tint + warm windows ------------------------------------
-  if (phase.alpha > 0) px(view.x - TILE, view.y - TILE, view.w + TILE * 2, view.h + TILE * 2, alphaOf(C(phase.tint), phase.alpha));
+  for (const overlay of phase.overlays) {
+    px(view.x - TILE, view.y - TILE, view.w + TILE * 2, view.h + TILE * 2,
+      alphaOf(C(overlay.tint), overlay.alpha));
+  }
   drawLighting(ctx, art, data, C, phase, t, reduced);
 
   // ---- particles + floating text -------------------------------------------
@@ -365,6 +386,7 @@ export function createRenderer(canvas, data, opts = {}) {
   const ROWS = data.config.world.rows;
   const WORLD_W = COLS * TILE;
   const WORLD_H = ROWS * TILE;
+  const farmhouse = data.structures.find((structure) => structure.id === 'house');
 
   const dctx = canvas.getContext('2d', { alpha: false });
   const offscreen = document.createElement('canvas');
@@ -424,6 +446,7 @@ export function createRenderer(canvas, data, opts = {}) {
   let ambientKind = '';
   let ambientSeed = null;
   let ambientClock = 0;
+  let ambientLightStrength = 0;
 
   function ambientValue(seed, kind, index, salt) {
     return seededRandom(`pf|ambient|${seed}|${kind}|${index}|${salt}`);
@@ -451,11 +474,12 @@ export function createRenderer(canvas, data, opts = {}) {
   function updateAmbient(game, t, dt) {
     const s = game.s;
     const phase = Time.dayPhase(s);
+    ambientLightStrength = phase.lightStrength;
     const season = Time.seasonInfo(s, data).name;
     let kind = 'butterfly';
     if (s.weather === 'rain') kind = 'rain';
     else if (s.weather === 'snow') kind = 'snow';
-    else if (phase.nightStrength > 0.28) kind = 'firefly';
+    else if (phase.lightStrength > 0) kind = 'firefly';
     else if (season === 'Spring') kind = 'petal';
     else if (season === 'Autumn') kind = 'leaf';
 
@@ -531,7 +555,7 @@ export function createRenderer(canvas, data, opts = {}) {
           break;
         case 'firefly': {
           const blink = (Math.sin(a.ph + t * 3) + 1) / 2;
-          ctx.fillStyle = alphaOf(C('--color-gold'), 0.2 + blink * 0.75);
+          ctx.fillStyle = alphaOf(C('--color-gold'), (0.2 + blink * 0.75) * ambientLightStrength);
           ctx.fillRect(Math.round(sx), Math.round(sy), 2, 2);
           break;
         }
@@ -549,16 +573,44 @@ export function createRenderer(canvas, data, opts = {}) {
   }
 
   function render(game, t, fx) {
+    const firstFrame = !lastT;
     const dt = Math.min(0.1, lastT ? t - lastT : 1 / 60);
     lastT = t;
     const s = game.s;
 
-    // smooth camera toward the player
+    // Follow the player, easing a little higher while close to the farmhouse
+    // so its full overhanging roof and chimney stay in view near spawn.
     cam.tx = clamp(s.player.x * TILE - viewW / 2, 0, Math.max(0, WORLD_W - viewW));
-    cam.ty = clamp(s.player.y * TILE - viewH / 2, 0, Math.max(0, WORLD_H - viewH));
+    const centeredY = s.player.y * TILE - viewH / 2;
+    let targetY = centeredY;
+    if (farmhouse) {
+      const left = farmhouse.x * TILE;
+      const right = (farmhouse.x + farmhouse.w) * TILE;
+      const top = farmhouse.y * TILE;
+      const bottom = (farmhouse.y + farmhouse.h) * TILE;
+      const dx = Math.max(left - s.player.x * TILE, 0, s.player.x * TILE - right);
+      const dy = Math.max(top - s.player.y * TILE, 0, s.player.y * TILE - bottom);
+      const distance = Math.max(dx, dy);
+      const inner = TILE * 3;
+      const outer = TILE * 8;
+      const nearHouse = 1 - clamp((distance - inner) / (outer - inner), 0, 1);
+      const easedNear = nearHouse * nearHouse * (3 - 2 * nearHouse);
+      const roofTop = farmhouse.y * TILE - 16;
+      targetY = lerp(centeredY, Math.min(centeredY, roofTop), easedNear);
+    }
+    // Where world bounds permit, keep the farmer inside the central 60% of
+    // the viewport even when the camera is biased toward the house.
+    targetY = clamp(targetY, s.player.y * TILE - viewH * 0.8, s.player.y * TILE - viewH * 0.2);
+    cam.ty = clamp(targetY, 0, Math.max(0, WORLD_H - viewH));
     const k = 1 - Math.exp(-9 * dt);
-    cam.x = lerp(cam.x, cam.tx, k);
-    cam.y = lerp(cam.y, cam.ty, k);
+    if (firstFrame) {
+      cam.x = Math.round(cam.tx);
+      cam.y = Math.round(cam.ty);
+    } else {
+      // Rendering, clicks, particles and minimap all share this pixel camera.
+      cam.x = Math.round(lerp(cam.x, cam.tx, k));
+      cam.y = Math.round(lerp(cam.y, cam.ty, k));
+    }
 
     if (!opts.reducedMotion) updateAmbient(game, t, dt);
     else ambient = [];
