@@ -11,6 +11,7 @@ import { createAudio } from './audio.js';
 import { createUI } from './ui.js';
 import { createScreens } from './screens.js';
 import { loadFarmerSheet } from './art/sheets.js';
+import { createWorldFx } from './systems/world-fx.js';
 import { FARMER_TOOLS_SHEET } from './art/farmer-tools.js';
 import * as Save from './save.js';
 import * as Auth from './auth.js';
@@ -33,6 +34,7 @@ let currentUser = null;
 let currentSlot = 0;
 
 let fx = [];
+let feedback = null;
 let raf = 0;
 let lastTs = 0;
 let acc = 0;
@@ -40,48 +42,8 @@ let hudTimer = 0;
 let running = false;
 
 // ---- visual feedback -------------------------------------------------------
-function addFx(e) {
-  const g = game;
-  if (!g) return;
-  const x = e.x ?? g.s.player.x;
-  const y = e.y ?? g.s.player.y;
-  const cfg = data.config.fx;
-  if (e.kind === 'cursor') {
-    fx.push({ x, y, kind: 'cursor', life: 0.85, maxLife: 0.85 });
-    return;
-  }
-  if (e.kind === 'swing') {
-    fx.push({ kind: 'swing', tool: e.tool, life: 0.3, maxLife: 0.3 });
-    return;
-  }
-  if (e.text) {
-    fx.push({ x: x + 0.5, y: y - 0.15, text: e.text, kind: e.kind || 'text', life: cfg.floatLife, maxLife: cfg.floatLife, vy: -0.75 });
-    return;
-  }
-  const n = e.kind === 'water' ? 8 : e.kind === 'harvest' ? 10
-    : e.kind === 'chip' ? 7 : e.kind === 'spark' ? 7 : e.kind === 'leaf' ? 6 : 5;
-  for (let i = 0; i < n; i++) {
-    fx.push({
-      x: x + 0.5, y: y + 0.5, kind: e.kind,
-      ox: (Math.random() - 0.5) * 11,
-      oy: (Math.random() - 0.5) * 9,
-      vx: (Math.random() - 0.5) * 0.35,
-      vy: e.kind === 'water' ? 0.5 + Math.random() * 0.5 : -0.5 - Math.random() * 0.7,
-      life: cfg.particleLife, maxLife: cfg.particleLife
-    });
-  }
-}
-
-function updateFx(dt) {
-  for (const f of fx) {
-    f.life -= dt;
-    if (!settings.reducedMotion) {
-      f.x += (f.vx || 0) * dt;
-      f.y += (f.vy || 0) * dt;
-    }
-  }
-  fx = fx.filter((f) => f.life > 0);
-}
+function addFx(e) { feedback?.add(e); }
+function updateFx(dt) { feedback?.update(dt); }
 
 // ---- persistence -----------------------------------------------------------
 function saveNow(silent = true, message = '') {
@@ -96,6 +58,7 @@ function onSettingsChange() {
   Save.saveSettings(settings);
   document.body.classList.toggle('reduced-motion', !!settings.reducedMotion);
   renderer?.setReducedMotion?.(settings.reducedMotion);
+  feedback?.setReducedMotion(settings.reducedMotion);
   // Zoom applies immediately: the renderer re-measures and re-scales in place.
   renderer?.setZoom?.(settings.zoom);
   homepage?.refresh();
@@ -107,6 +70,8 @@ function onLogout() {
   audio?.stopAmbient();
   Auth.logout();
   stopLoop();
+  feedback?.clear();
+  feedback = null;
   game = null;
   fx = [];
   input.setEnabled(true);
@@ -124,8 +89,8 @@ function wireGame(g) {
   g.on('panel', (name) => ui.openPanel(name));
   g.on('dialogue', (d) => ui.showDialogue(d.npc));
   g.on('levelup', (info) => ui.showLevelUp(info));
-  g.on('day', (d) => ui.showDay({ ...d.info, weather: d.weather }));
-  g.on('rebirth', () => ui.refresh());
+  g.on('day', (d) => { feedback?.clear(); ui.showDay({ ...d.info, weather: d.weather }); });
+  g.on('rebirth', () => { feedback?.clear(); ui.refresh(); });
 }
 
 async function startGame(username, slot, rawState) {
@@ -142,8 +107,10 @@ async function startGame(username, slot, rawState) {
   if (!rawState) Save.writeSlot(username, slot, state);
 
   game = new Game(data, state);
+  feedback = createWorldFx({ data, getGame: () => game,
+    onSound: (name) => audio.play(name), reducedMotion: settings.reducedMotion });
+  fx = feedback.items;
   wireGame(game);
-  fx = [];
 
   if (!renderer) {
     const minimap = document.getElementById('minimap');

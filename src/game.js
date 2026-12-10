@@ -536,6 +536,7 @@ export class Game {
     if (!this.spend('harvest')) return 0;
     const qty = crop.harvestYield;
     this.s.inventory.crops[crop.id] = (this.s.inventory.crops[crop.id] || 0) + qty;
+    this.emit('fx', { x, y, kind: 'drop', itemId: crop.id, quantity: qty });
     this.s.stats.totalHarvested += qty;
     Journal.harvestFirst(this.s, crop.id);
     t.crop = null;
@@ -593,6 +594,8 @@ export class Game {
 
     // ---- object cleared: hand out the drops --------------------------------
     t.object = null;
+    if (obj.kind === 'tree') this.emit('fx', { x, y, kind: 'fallingTree',
+      variant: obj.v ?? (x * 3 + y * 13), season: this.seasonName() });
     this.s.stats.cleared += 1;
     if (action === 'chop') this.s.stats.chopped += 1;
     if (action === 'mine') this.s.stats.mined += 1;
@@ -601,11 +604,13 @@ export class Game {
       if (drop.resource) {
         const n = randInt(`drop|${x}|${y}|${this.s.stats.cleared}`, drop.min, drop.max);
         this.s.resources[drop.resource] = (this.s.resources[drop.resource] || 0) + n;
+        this.emit('fx', { x, y, kind: 'drop', itemId: drop.resource, quantity: n });
         const name = this.data.items.resources[drop.resource]?.name || drop.resource;
         this.emit('fx', { x, y, text: `+${n} ${name}`, kind: 'text' });
       }
       if (drop.forage) {
         this.s.inventory.forage[drop.forage] = (this.s.inventory.forage[drop.forage] || 0) + 1;
+        this.emit('fx', { x, y, kind: 'drop', itemId: drop.forage, quantity: 1 });
         const name = this.data.items.resources[drop.forage]?.name || drop.forage;
         this.emit('fx', { x, y, text: `+1 ${name}`, kind: 'harvest' });
       }
@@ -634,6 +639,7 @@ export class Game {
     t.object = null;
     const id = drop.forage;
     this.s.inventory.forage[id] = (this.s.inventory.forage[id] || 0) + 1;
+    this.emit('fx', { x, y, kind: 'drop', itemId: id, quantity: 1 });
     this.s.stats.foraged += 1;
     const name = this.data.items.resources[id]?.name || id;
     this.addXp(Leveling.xpFor(this.data, 'forage'), 'forage', x, y);

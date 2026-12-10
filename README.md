@@ -245,3 +245,32 @@ A consolidated list is kept here; each item is also marked in the relevant sourc
 - [ ] `styles/theme.css`: remove the `:root` mirror if a Tailwind v4 build step is introduced.
 - [ ] Touch controls are a basic stretch implementation; no pathfinding or gamepad support yet.
 - [ ] Mining cave, fishing, crafting (fences / scarecrows) and house upgrades are natural next steps on top of the resource layer.
+
+### Phase 4 — transient world feedback
+
+`src/systems/world-fx.js` owns cosmetic, elapsed-time animation outside save data:
+ballistic particles fade out, wood/rock chips bounce once, leaves flutter more
+slowly, and dust follows actual distance walked on dirt/path/tilled ground.
+Blocked movement, teleports and stationary/tool use do not produce footsteps.
+Hard caps bound particles (144), drops (24), falling trees (6), and total FX (192).
+
+A final tree hit removes its gameplay obstacle and grants its normal deterministic
+reward immediately. A visual snapshot then tips away from the player around its
+base, accelerates, lands with leaves/dust and a soft sound, and fades. The original
+scenery is rasterized into whole pixels without rotating the live Canvas.
+Resource, forage and harvested-crop drops pop, bounce, pause, then fly to the
+current player position with a short pickup sound. These never grant inventory:
+all rewards are already credited synchronously by `Game`. World drop art is
+provisional 16px art (generic crop fallback); the approved 32px inventory atlas is
+still reserved for Phase 7, including its six-sample approval gate.
+
+Panels pause FX through the existing fixed-step gate. Reduced motion omits tree
+falls and footstep dust, and uses stationary particles/drop feedback. Enabling it
+cancels in-flight decorations; sleep, rebirth and logout clear them. Effects do
+not affect collision, rewards, gameplay RNG or save compatibility. Headless
+rendering needs no images and has a pixel-copy tree raster fallback.
+
+`npm test` includes `tests/world-fx.test.mjs` (1,650 assertions): 60/120/144Hz and
+large-step equivalence, contact/bounce/arrival timing, pause, reduced motion,
+actual-distance footsteps, caps, original/fallback art and reward/save safety.
+Browser evidence and verification limitations: [`screenshots/phase4`](screenshots/phase4/README.md).

@@ -28,6 +28,8 @@ import {
   tileToScreen as projectTileToScreen,
   cameraTarget
 } from './art/view.js';
+import { createFallingTreeArt } from './art/falling-trees.js';
+import { TREE_FALL, treeFallFrame } from './systems/world-fx.js';
 import { createToolActionArt } from './art/tool-actions.js';
 import { toolBodyPose, toolBodyFrame, ACTION_TOOL_GRIP } from './art/farmer-tools.js';
 import { toolPose } from './systems/tool-action.js';
@@ -53,9 +55,11 @@ function getSceneArt(game, data, theme, C) {
   let art = byTheme.get(themeKey);
   if (!art) {
     const buildings = createBuildingArt(data, theme, C);
+    const sprites = createArtSprites(data, theme, C);
     art = {
       terrain: createTerrainArt(data, theme, C),
-      sprites: createArtSprites(data, theme, C),
+      sprites,
+      fallingTrees: createFallingTreeArt(sprites),
       buildings,
       scenery: createSceneryLayer(data, theme, C, buildings),
       characters: createCharacterArt(data, theme, C),
@@ -220,8 +224,8 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   const entities = [];
   const shakeMap = new Map();
   for (const f of fx) {
-    if (!['chip', 'spark', 'leaf', 'water'].includes(f.kind) || typeof f.x !== 'number') continue;
-    const key = `${Math.floor(f.x)},${Math.floor(f.y)}`;
+    if ((f.physics && !f.shake) || !['chip', 'spark', 'rockChip', 'leaf', 'water'].includes(f.kind) || typeof f.x !== 'number') continue;
+    const key = `${Math.floor(f.originX ?? f.x)},${Math.floor(f.originY ?? f.y)}`;
     const a = clamp(f.life / (f.maxLife || 1), 0, 1);
     shakeMap.set(key, Math.max(shakeMap.get(key) || 0, a));
   }
@@ -279,6 +283,26 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
         }
       });
     }
+  }
+
+  // The original object is already removed and rewards already granted. This
+  // y-sorted snapshot has no collision and cannot mutate or delay gameplay.
+  if (!reduced) for (const f of fx) {
+    if (f.kind !== 'fallingTree') continue;
+    const pivotX = Math.round(f.x * TILE + 8), pivotY = Math.round(f.y * TILE + 12);
+    if (pivotX + 48 < view.x || pivotX - 48 > view.x + view.w
+      || pivotY + 48 < view.y || pivotY - 48 > view.y + view.h) continue;
+    const sprite = art.fallingTrees.frame(f.variant, f.season || season.name, f.direction, treeFallFrame(f.age || 0));
+    const bounds = { x: pivotX + sprite.bounds.x, y: pivotY + sprite.bounds.y,
+      w: sprite.bounds.right - sprite.bounds.x, h: sprite.bounds.bottom - sprite.bounds.y };
+    const targetBox = { x: targetTile.x * TILE, y: targetTile.y * TILE, w: TILE, h: TILE };
+    const fade = Math.min(canopyFadeAlpha(playerBox, bounds, 0.58), canopyFadeAlpha(targetBox, bounds));
+    entities.push({ y: f.y * TILE + TILE, draw: () => {
+      ctx.save();
+      ctx.globalAlpha = fade * clamp(f.life / TREE_FALL.fade, 0, 1);
+      ctx.drawImage(sprite.canvas, pivotX - 48, pivotY - 48, sprite.canvas.width, sprite.canvas.height);
+      ctx.restore();
+    } });
   }
 
   for (const npc of data.npcs) {
@@ -462,7 +486,7 @@ function drawFx(ctx, px, fx, TILE, C, t, p, effects, reduced) {
       px(f.x * TILE + TILE - 1, f.y * TILE, 1, TILE, alphaOf(C('--color-gold'), a));
       continue;
     }
-    if (f.kind === 'swing') continue;
+    if (f.kind === 'swing' || f.kind === 'fallingTree') continue;
     const ax = f.x * TILE;
     const ay = f.y * TILE + 4;
     if (f.text) {
@@ -473,11 +497,26 @@ function drawFx(ctx, px, fx, TILE, C, t, p, effects, reduced) {
       ctxFontText(px, f.text, ax, ay, size, col, a, C(OUTLINE_TOKEN));
       continue;
     }
-    const frame = reduced ? 0 : (Math.floor(t * 12 + (f.ox || 0)) % 2);
+    const height = reduced ? 0 : (f.z || 0);
+    const opacity = f.physics ? clamp(f.life / Math.min(f.maxLife, 0.35), 0, 1) : a;
+    if (f.kind === 'drop') {
+      const icon = effects.drop(f.itemId);
+      px(ax - 3, ay + 2, 6, 1, alphaOf(C(OUTLINE_TOKEN), 0.16));
+      ctx.save();
+      ctx.globalAlpha = f.stage === 'static' ? clamp(f.life / 0.15, 0, 1) : 1;
+      ctx.drawImage(icon, Math.round(ax - 8), Math.round(ay - height - 8), icon.width, icon.height);
+      ctx.restore();
+      continue;
+    }
+    const frame = reduced ? 0 : ((Math.floor((f.age ?? t) * 12 + (f.phase || 0)) % 2) + 2) % 2;
     const sprite = effects.particle(f.kind, frame);
+    const flutter = !reduced && f.physics && f.kind === 'leaf'
+      ? Math.sin(f.age * 6 + f.phase) * 2 : 0;
+    if (f.physics && f.kind !== 'dust') px(ax - 1, ay + 2, 3, 1,
+      alphaOf(C(OUTLINE_TOKEN), opacity * 0.12));
     ctx.save();
-    ctx.globalAlpha = a;
-    ctx.drawImage(sprite, Math.round(ax + (f.ox || 0) - 4), Math.round(ay + (f.oy || 0) - 4),
+    ctx.globalAlpha = opacity;
+    ctx.drawImage(sprite, Math.round(ax + (f.ox || 0) + flutter - 4), Math.round(ay + (f.oy || 0) - height - 4),
       sprite.width, sprite.height);
     ctx.restore();
   }

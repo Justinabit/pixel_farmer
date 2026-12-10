@@ -64,6 +64,8 @@ export function createAudio(settings) {
     chop: () => { noise({ dur: 0.1, vol: 0.22, filter: 900 }); tone({ freq: 190, dur: 0.1, type: 'square', vol: 0.16, slide: -70 }); tone({ freq: 120, dur: 0.12, type: 'triangle', vol: 0.12, delay: 0.06 }); },
     mine: () => { tone({ freq: 780, dur: 0.08, type: 'square', vol: 0.12, slide: -320 }); noise({ dur: 0.12, vol: 0.16, filter: 2200 }); },
     scythe: () => { noise({ dur: 0.16, vol: 0.14, filter: 3200 }); tone({ freq: 520, dur: 0.1, type: 'triangle', vol: 0.08, slide: -180 }); },
+    pickup: () => tone({ freq: 940, dur: 0.055, type: 'triangle', vol: 0.045, slide: 160 }),
+    treeLand: () => { noise({ dur: 0.15, vol: 0.1, filter: 420 }); tone({ freq: 95, dur: 0.12, type: 'triangle', vol: 0.07, slide: -30 }); },
     forage: () => { tone({ freq: 659, dur: 0.08, type: 'triangle', vol: 0.13 }); tone({ freq: 880, dur: 0.12, type: 'triangle', vol: 0.12, delay: 0.07 }); },
     water: () => { noise({ dur: 0.28, vol: 0.1, filter: 2600 }); tone({ freq: 620, dur: 0.1, type: 'sine', vol: 0.08, slide: -220 }); },
     plant: () => { tone({ freq: 330, dur: 0.09, type: 'triangle', vol: 0.16 }); tone({ freq: 494, dur: 0.11, type: 'triangle', vol: 0.14, delay: 0.07 }); },
