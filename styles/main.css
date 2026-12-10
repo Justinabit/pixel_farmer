@@ -401,35 +401,65 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--color-gold)
     padding: 8px 12px 14px;
     background: var(--color-wood); border-top: 2px solid var(--color-ink);
   }
-  .dpad { display: grid; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(2, 40px); gap: 4px; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(2, 44px); gap: 4px; }
   .dpad-btn, .touch-actions button {
+    min-width: 44px; min-height: 44px;
     background: var(--color-cream); border: var(--border);
     box-shadow: var(--shadow-hard); font-weight: 700; font-size: 12px;
+    touch-action: none; user-select: none;
   }
   .dpad-btn.up { grid-column: 2; grid-row: 1; }
   .dpad-btn.left { grid-column: 1; grid-row: 2; }
   .dpad-btn.down { grid-column: 2; grid-row: 2; }
   .dpad-btn.right { grid-column: 3; grid-row: 2; }
   .touch-actions { display: flex; gap: 8px; }
-  .touch-actions button { width: 68px; height: 56px; }
+  .touch-actions button { width: 68px; height: 48px; }
 }
 
 /* ---- small screens --------------------------------------------------------- */
 @media (max-width: 720px) {
-  .hud-logo { display: none; }
-  .hud-chip { font-size: 10px; padding: 2px 4px; gap: 3px; }
-  .bar { width: 64px; }
-  .hud-actions { overflow-x: auto; flex-wrap: nowrap; justify-content: flex-start; padding-bottom: 2px; }
-  .hud-actions .btn { flex: 0 0 auto; padding: 4px 6px; font-size: 10px; }
-  .slot { width: 58px; min-height: 54px; }
-  .slot-label { font-size: 9px; }
-  .slot > .pixel-icon { transform: scale(.86); }
-  #hud-sub { font-size: 10px; gap: 5px; }
-  #hud-trend { display: none; }
+  #hud { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 2px 4px; }
+  #stage { min-height: 60vh; }
+  .hud-time-group, .hud-stats-group, .hud-actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .hud-time-group { gap: 2px; }
+  .hud-stats-group { flex-wrap: wrap; gap: 2px; }
+  .hud-chip { font-size: 9px; padding: 1px 3px; gap: 2px; }
+  .hud-chip .pixel-icon { width: 14px; height: 14px; flex-basis: 14px; }
+  .bar { width: 44px; }
+  .level-chip .bar { width: 36px; }
+  .level-chip small { font-size: 8px; }
+  .hud-actions { overflow: visible; flex-wrap: nowrap; gap: 5px; padding: 0; }
+  .hud-actions .btn { flex: 0 0 auto; padding: 3px 7px; font-size: 10px; }
+  #hud-sub { display: none; }
+  #hotbar {
+    flex-wrap: nowrap; justify-content: flex-start; gap: 3px;
+    min-height: 52px; padding: 2px 5px; overflow-x: auto; overflow-y: hidden;
+    overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin; touch-action: pan-x;
+  }
+  .slot { flex: 0 0 54px; width: 54px; min-height: 46px; }
+  .slot-label { font-size: 8px; }
+  .slot > .pixel-icon { transform: scale(.78); }
+  #touch-controls {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 6px; padding: 4px 8px 6px;
+    background: var(--color-wood); border-top: 2px solid var(--color-ink);
+  }
+  .dpad { grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(2, 44px); gap: 2px; }
+  .touch-actions { gap: 4px; }
+  .touch-actions button { width: 62px; height: 46px; padding: 2px; font-size: 10px; }
   .panel-foot { justify-content: flex-start; }
   .panel { max-height: 92vh; }
   .auth-screen, .menu-screen { padding: 12px; }
   .auth-card, .menu-card { padding: 16px; }
+}
+@media (max-height: 500px) and (pointer: coarse) {
+  #hud-sub { display: none; }
+  #touch-controls { padding-top: 3px; padding-bottom: 3px; }
+  .dpad { grid-template-rows: repeat(2, 44px); }
+  .touch-actions button { height: 44px; }
+  #hotbar { min-height: 48px; }
+  .slot { min-height: 42px; }
 }
 
 /* ---- reduced motion -------------------------------------------------------- */

@@ -34,6 +34,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   let rebirthStep = 0;
   let dialogueLine = 0;
   let bannerTimer = null;
+  let lastHotbarActive = null;
 
   // ---- generic pieces -----------------------------------------------------
   const head = (title, sub = '') => `
@@ -145,6 +146,8 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const g = getGame();
     if (!g) return;
     const slots = g.getHotbar();
+    const activeIndex = g.s.activeTool;
+    const savedScrollLeft = hotbar.scrollLeft;
     hotbar.innerHTML = slots.map((slot) => `
       <button class="slot ${slot.index === g.s.activeTool ? 'active' : ''} ${slot.tool ? '' : 'empty'}"
               data-action="set-tool" data-index="${slot.index}" title="${esc(slot.label)}">
@@ -153,6 +156,21 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         <span class="slot-label">${esc(slot.label)}</span>
         ${slot.count !== null ? `<span class="slot-count">${slot.count}</span>` : ''}
       </button>`).join('');
+    hotbar.scrollLeft = savedScrollLeft;
+    if (lastHotbarActive !== activeIndex) {
+      const active = hotbar.querySelector('.slot.active');
+      if (active) {
+        const barRect = hotbar.getBoundingClientRect();
+        const activeRect = active.getBoundingClientRect();
+        const left = activeRect.left - barRect.left + hotbar.scrollLeft;
+        const right = left + activeRect.width;
+        if (left < hotbar.scrollLeft) hotbar.scrollLeft = Math.max(0, left - 5);
+        else if (right > hotbar.scrollLeft + hotbar.clientWidth) {
+          hotbar.scrollLeft = right - hotbar.clientWidth + 5;
+        }
+      }
+      lastHotbarActive = activeIndex;
+    }
   }
 
   function toast(text, kind = '') {
