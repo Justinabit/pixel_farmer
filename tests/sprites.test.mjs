@@ -392,6 +392,67 @@ for (const [label, opt] of [
   ok(shot.data.some((v, i) => i % 4 === 3 && v > 0), `${label}: the scene still renders`);
 }
 
+// Render at display refresh rates while movement updates at the loop's 60 Hz.
+// Observe actual source-frame selections, not just the standalone frame helper.
+for (const hz of [60, 120, 144]) {
+  const g = quietGame();
+  const canvas = new FakeCanvas();
+  canvas.width = 64; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const view = { x: 46 * 16, y: 33 * 16, w: 64, h: 64 };
+  let col = -1;
+  ctx.drawImage = (image, ...args) => {
+    if (image === solid) col = args[0] / FARMER_SHEET.frameW;
+  };
+  const draw = (t, reducedMotion = false, fx = []) => {
+    drawWorldScene(ctx, g, data, theme, t, fx, view,
+      { playerSheet: sheet, reducedMotion });
+    return col;
+  };
+  draw(10);
+  let updates = 0;
+  const seen = new Set();
+  for (let frame = 1; frame <= hz; frame++) {
+    const due = Math.floor(frame * 60 / hz + 1e-9);
+    while (updates < due) { g.s.player.x += 0.01; updates++; }
+    seen.add(draw(10 + frame / hz));
+    if (frame > hz / 3) {
+      const elapsed = (frame - Math.ceil(hz / 60) + 1) / hz;
+      const expected = walkColumn(elapsed);
+      // Allow floating-point rounding at an exact frame boundary.
+      const previous = walkColumn(elapsed - 1e-9);
+      ok(col === expected || col === previous,
+        `${hz} Hz: frame ${frame} tracks elapsed walking time without resets`);
+    }
+  }
+  eq([...seen].sort(), [0, 1, 2, 3], `${hz} Hz: all four walking columns play`);
+  eq(draw(11.02), walkColumn(1.02), `${hz} Hz: a brief no-update gap preserves the cycle`);
+  eq(draw(11.12), 0, `${hz} Hz: a stopped or blocked farmer returns to standing`);
+  g.s.player.x += 0.01;
+  eq(draw(11.14, true), 0, `${hz} Hz: reduced motion holds standing even when moving`);
+}
+
+// Both particle and floating-text x coordinates arrive already centred by addFx.
+{
+  const g = quietGame();
+  const canvas = new FakeCanvas();
+  canvas.width = 64; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const view = { x: 46 * 16, y: 33 * 16, w: 64, h: 64 };
+  const draws = [];
+  const texts = [];
+  ctx.drawImage = (...args) => draws.push(args);
+  ctx.fillText = (...args) => texts.push(args);
+  const f = { x: 47.5, y: 34.5, life: 1, maxLife: 1, kind: 'chip', ox: 0, oy: 0 };
+  drawWorldScene(ctx, g, data, theme, 10, [f], view, { reducedMotion: true });
+  const particle = draws.at(-1);
+  eq(particle[1], f.x * 16 - 4, 'hit particle is centred on the originating tile, not half a tile right');
+  drawWorldScene(ctx, g, data, theme, 10, [{ ...f, text: '+1 Wood' }], view,
+    { reducedMotion: true });
+  eq(texts.at(-1)[1], f.x * 16, 'floating text is centred on the originating tile');
+  eq(texts.at(-2)[1], f.x * 16 + 1, 'floating text shadow retains its one-pixel offset');
+}
+
 // ---- 12. zoom persists with the other settings --------------------------
 eq(normalizeSettings({}, 1280).zoom, 3, 'old settings on desktop get 3x');
 eq(normalizeSettings({}, 420).zoom, 2, 'old settings on a phone get 2x');

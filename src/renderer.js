@@ -131,7 +131,9 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   const motionDt = Math.min(0.1, motion.lastT ? t - motion.lastT : 1 / 60);
   motion.lastT = t;
   if (motion.lastX !== null) {
-    motion.moving = Math.abs(motion.lastX - p.x) + Math.abs(motion.lastY - p.y) > 0.0025;
+    const moved = Math.abs(motion.lastX - p.x) + Math.abs(motion.lastY - p.y) > 0.0025;
+    motion.still = moved ? 0 : (motion.still ?? 1) + motionDt;
+    motion.moving = motion.still < 0.05;
   }
   motion.lastX = p.x;
   motion.lastY = p.y;
@@ -419,7 +421,7 @@ function drawFx(ctx, px, fx, TILE, C, t, p, effects, reduced) {
       continue;
     }
     if (f.kind === 'swing') continue;
-    const ax = f.x * TILE + 8;
+    const ax = f.x * TILE;
     const ay = f.y * TILE + 4;
     if (f.text) {
       const col = f.kind === 'cash' ? C('--color-gold')
