@@ -1,0 +1,46 @@
+{
+  "pageErrors": [],
+  "consoleErrors": [],
+  "failedRequests": [],
+  "fontNote": "External Google Fonts CSS replaced with empty CSS for the sandbox; production fallback font is used.",
+  "wandering": [
+    {
+      "id": "mara",
+      "x": 51.5175,
+      "y": 25.5,
+      "dir": "right",
+      "walk": 0.016666666666666666,
+      "idle": 0,
+      "wait": 0,
+      "moving": true
+    },
+    {
+      "id": "fen",
+      "x": 47.5,
+      "y": 19.5,
+      "dir": "down",
+      "walk": 0,
+      "idle": 0.8166666666666675,
+      "wait": 0.43333333333333274,
+      "moving": false
+    },
+    {
+      "id": "pip",
+      "x": 57.5,
+      "y": 21.5,
+      "dir": "down",
+      "walk": 0,
+      "idle": 0.8166666666666675,
+      "wait": 0.8833333333333356,
+      "moving": false
+    }
+  ],
+  "pauseFreezesAllClocks": true,
+  "dialogue": {
+    "id": "mara",
+    "dir": "up",
+    "moving": false
+  },
+  "escapeReleasesDialogue": true,
+  "reducedMotionStationary": true
+}

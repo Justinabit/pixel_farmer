@@ -305,14 +305,18 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
     } });
   }
 
-  for (const npc of data.npcs) {
+  for (const npc of game.npcs || data.npcs) {
     if (npc.x < x0 - 1 || npc.x > x1 + 1 || npc.y < y0 - 2 || npc.y > y1 + 1) continue;
-    const npcIdle = reduced ? 0 : Math.floor(t * 1.2 + npc.x) % 2;
-    const profile = { id: npc.id, palette: npc.palette, moving: false };
-    const npcSprite = art.characters.sprite(profile, npc.dir || 'down', 0, npcIdle, null, reduced);
+    const live = !!game.npcs;
+    const npcIdle = reduced ? 0 : idlePose(npc.idle ?? t).breathe ? 1 : 0;
+    const profile = { id: npc.id, palette: npc.palette, moving: !!npc.moving };
+    const frame = reduced || !npc.moving ? 0 : Math.floor((npc.walk || 0) * 8) % 4;
+    const npcSprite = art.characters.sprite(profile, npc.dir || 'down', frame, npcIdle, null, reduced);
+    const nx = Math.round(npc.x * TILE - (live ? 10 : 1));
+    const ny = Math.round(npc.y * TILE - (live ? 11 : 0));
     entities.push({
       y: npc.y * TILE + TILE,
-      draw: () => ctx.drawImage(npcSprite, npc.x * TILE - 1, npc.y * TILE,
+      draw: () => ctx.drawImage(npcSprite, nx, ny,
         npcSprite.width, npcSprite.height)
     });
   }

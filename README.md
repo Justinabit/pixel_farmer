@@ -274,3 +274,36 @@ rendering needs no images and has a pixel-copy tree raster fallback.
 large-step equivalence, contact/bounce/arrival timing, pause, reduced motion,
 actual-distance footsteps, caps, original/fallback art and reward/save safety.
 Browser evidence and verification limitations: [`screenshots/phase4`](screenshots/phase4/README.md).
+
+### Phase 5 — living village
+
+`src/systems/villagers.js` constructs a runtime actor per NPC, using its existing
+village definition position as a home-area anchor (the data does not assign
+individual homes). Mara, Old Fen and Pip wander up to three tiles from those
+anchors with short pauses and distinct walking speeds. Small swept steps test
+their footprint against terrain, objects, crops, buildings, station access tiles,
+other NPCs and the player. Boxed-in actors wait and retry rather than teleport.
+The existing procedural art supplies four-direction walk/idle poses; replacement
+16x32 NPC sheets remain Phase 6 work.
+
+Within two tiles of the player, villagers cancel their route, stop and face the
+player. Dialogue holds its actor explicitly; every panel-stack close/replace
+route synchronizes that hold, including Escape and backdrop clicks. The normal
+panel gate freezes all villagers and their walk/idle/wait clocks. Reduced motion
+keeps villagers stationary while still allowing them to face the player. Turning
+it off lets wandering resume.
+
+`game.npcs` and `game.npcAt()` expose live positions for rendering, collision,
+keyboard/mouse/touch targeting and HUD hints; `data.npcs` stays unchanged as the
+content/home definitions. NPC collision also prevents the player walking through
+a villager. The normal movement speed, interaction controls, dialogue content,
+requests and rewards are unchanged. NPC runtime positions, decisions and dialogue
+holds are not serialized; reload reconstructs them at their home anchors.
+
+The simulation carries elapsed-time residuals through a 60Hz internal cadence,
+independent of render rate. Rendering reads rounded whole-pixel positions and
+runtime pose clocks without advancing simulation, including without image files.
+`tests/villagers.test.mjs` checks 60/120/144Hz equivalence, actual wandering/pauses,
+home bounds, generated terrain, live targeting/collision, changing obstacles,
+head-on NPC routes, pause/dialogue/reduced motion and save isolation. Browser
+evidence: [`screenshots/phase5`](screenshots/phase5/README.md).

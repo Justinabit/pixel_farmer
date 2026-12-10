@@ -627,6 +627,9 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
 
   // ---- panel stack --------------------------------------------------------
   function renderPanels() {
+    // Synchronize through every close/replace/push route, including Escape and
+    // backdrop clicks. A covered dialogue remains active until removed.
+    getGame()?.setDialogueNpc(stack.find(p => p.name === 'dialogue')?.npc?.id ?? null);
     if (!stack.length) {
       panelLayer.innerHTML = '';
       panelLayer.classList.add('hidden');

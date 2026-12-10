@@ -59,6 +59,7 @@ function onSettingsChange() {
   document.body.classList.toggle('reduced-motion', !!settings.reducedMotion);
   renderer?.setReducedMotion?.(settings.reducedMotion);
   feedback?.setReducedMotion(settings.reducedMotion);
+  game?.setReducedMotion(settings.reducedMotion);
   // Zoom applies immediately: the renderer re-measures and re-scales in place.
   renderer?.setZoom?.(settings.zoom);
   homepage?.refresh();
@@ -107,6 +108,7 @@ async function startGame(username, slot, rawState) {
   if (!rawState) Save.writeSlot(username, slot, state);
 
   game = new Game(data, state);
+  game.setReducedMotion(settings.reducedMotion);
   feedback = createWorldFx({ data, getGame: () => game,
     onSound: (name) => audio.play(name), reducedMotion: settings.reducedMotion });
   fx = feedback.items;
