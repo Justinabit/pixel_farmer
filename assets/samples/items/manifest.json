@@ -1,0 +1,49 @@
+{
+  "status": "pending-approval",
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "items": [
+    {
+      "id": "axe",
+      "name": "Axe",
+      "src": "axe.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "id": "wateringCan",
+      "name": "Watering can",
+      "src": "wateringCan.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "id": "seed:turnip",
+      "name": "Turnip seeds",
+      "src": "seed-turnip.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "id": "crop:turnip",
+      "name": "Turnip",
+      "src": "crop-turnip.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "id": "wood",
+      "name": "Wood",
+      "src": "wood.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "id": "stone",
+      "name": "Stone",
+      "src": "stone.png",
+      "width": 32,
+      "height": 32
+    }
+  ]
+}

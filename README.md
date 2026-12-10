@@ -350,3 +350,16 @@ assertion was intentionally updated from the old 20x22 fallback to the requested
 Browser screenshots, normal/missing-sheet results, and limitations are documented
 in [`screenshots/phase6`](screenshots/phase6/README.md). Phase 7 has not begun; its
 six-sample item-icon approval gate still applies before replacing inventory icons.
+
+### Phase 7 — awaiting sample approval
+
+The first six original 32x32 transparent samples (axe, watering can, turnip seeds,
+turnip, wood, stone) are isolated in `assets/samples/items/`. They are **not**
+installed in the game. Review the native/4x preview and browser evidence in
+[`screenshots/phase7`](screenshots/phase7/README.md), or open
+[`samples.html`](screenshots/phase7/samples.html) through the running server.
+`node tools/item-samples.mjs` reproduces them using only the existing theme palette.
+
+This is the requested approval checkpoint, not the completed Phase 7. The full
+atlas, inventory grid/accessibility work, world reuse and icon replacement wait
+for approval. Existing gameplay, controls and saves remain unchanged.
