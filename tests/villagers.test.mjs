@@ -168,10 +168,10 @@ for(const n of g.npcs)for(const dir of ['up','down','left','right']){
  const n=g.npcs[0];n.x=49.75;n.y=25.5;n.moving=true;n.walk=.26;
  const canvas=new FakeCanvas();canvas.width=192;canvas.height=144;
  const ctx=canvas.getContext('2d'),draw=ctx.drawImage.bind(ctx),calls=[];
- ctx.drawImage=(im,...a)=>{if(im.width===20&&im.height===22)calls.push([im,...a]);draw(im,...a)};
+ ctx.drawImage=(im,...a)=>{if(im.width===16&&im.height===32)calls.push([im,...a]);draw(im,...a)};
  g.s.player={x:48.5,y:26.5,dir:'up'};const state=structuredClone(g.s), actors=g.npcs.map(pose);
  drawWorldScene(ctx,g,g.data,theme,10,[],{x:44*16,y:20*16,w:192,h:144});
- ok(calls.some(c=>c[1]===Math.round(n.x*16-10)&&c[2]===Math.round(n.y*16-11)),'renderer draws rounded live position, not definition tile');
+ ok(calls.some(c=>c[1]===Math.round(n.x*16-8)&&c[2]===Math.round(n.y*16-24)),'renderer draws rounded live position, not definition tile');
  ok(calls.every(c=>c.slice(1).every(Number.isInteger)),'NPC destinations are whole pixels');
  eq(g.npcs.map(pose),actors,'rendering never advances NPC simulation');eq(g.s,state,'headless scene cannot mutate gameplay');
 }

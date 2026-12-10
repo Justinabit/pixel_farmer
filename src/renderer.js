@@ -1,7 +1,7 @@
 // =============================================================================
 // Canvas 2D renderer — Stardew-style top-down pixel world.
-// EVERY sprite is drawn procedurally from small pixel rects and every color
-// comes from the @theme palette read via getComputedStyle().
+// Original sheets have procedural fallbacks; scenery is drawn from small
+// pixel rects. Every drawing color comes from the @theme palette.
 //
 // The world is WIDE, so a smooth camera follows the player and only the tiles
 // on screen are drawn (viewport culling). The scene renders at 1 art pixel per
@@ -17,6 +17,7 @@ import { createArtSprites } from './art/sprites.js';
 import { createBuildingArt } from './art/buildings.js';
 import { createSceneryLayer } from './art/scenery.js';
 import { createCharacterArt } from './art/characters.js';
+import { createNpcArt, npcFrame } from './art/npcs.js';
 import { createEffectArt } from './art/effects.js';
 import { drawLighting } from './art/lighting.js';
 import {
@@ -63,6 +64,7 @@ function getSceneArt(game, data, theme, C) {
       buildings,
       scenery: createSceneryLayer(data, theme, C, buildings),
       characters: createCharacterArt(data, theme, C),
+      npcs: createNpcArt(data, theme, C),
       effects: createEffectArt(theme, C),
       toolActions: createToolActionArt(C),
       motion: { lastX: null, lastY: null, lastT: 0, walk: 0, moving: false }
@@ -309,15 +311,22 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
     if (npc.x < x0 - 1 || npc.x > x1 + 1 || npc.y < y0 - 2 || npc.y > y1 + 1) continue;
     const live = !!game.npcs;
     const npcIdle = reduced ? 0 : idlePose(npc.idle ?? t).breathe ? 1 : 0;
-    const profile = { id: npc.id, palette: npc.palette, moving: !!npc.moving };
-    const frame = reduced || !npc.moving ? 0 : Math.floor((npc.walk || 0) * 8) % 4;
-    const npcSprite = art.characters.sprite(profile, npc.dir || 'down', frame, npcIdle, null, reduced);
-    const nx = Math.round(npc.x * TILE - (live ? 10 : 1));
-    const ny = Math.round(npc.y * TILE - (live ? 11 : 0));
+    const f = npcFrame(npc, reduced);
+    const npcSheet = opts.npcSheets?.[npc.id];
+    const ready = npcSheet?.ready && npcSheet.image;
+    const nx = Math.round((npc.x + (live ? 0 : 0.5)) * TILE - 8);
+    const ny = Math.round((npc.y + (live ? 0 : 0.5)) * TILE - 24);
+    // The sheet's column zero is also the resting stance. Idle breathing uses
+    // the identical procedural authoring, keeping boots grounded and clocks
+    // paused with panels, without an extra idle asset or a sheet-load flash.
+    const procedural = !ready || (!npc.moving && npcIdle);
+    const npcSprite = procedural ? art.npcs.sprite(npc.id, npc.dir, f.sx / 16, npcIdle, reduced) : null;
     entities.push({
-      y: npc.y * TILE + TILE,
-      draw: () => ctx.drawImage(npcSprite, nx, ny,
-        npcSprite.width, npcSprite.height)
+      y: (npc.y + (live ? 0 : 0.5)) * TILE + TILE,
+      draw: () => {
+        if (procedural) ctx.drawImage(npcSprite, nx, ny, 16, 32);
+        else ctx.drawImage(npcSheet.image, f.sx, f.sy, f.sw, f.sh, nx, ny, 16, 32);
+      }
     });
   }
 
@@ -799,7 +808,7 @@ export function createRenderer(canvas, data, opts = {}) {
     drawWorldScene(ctx, game, data, theme, t, fx,
       { x: cam.x, y: cam.y, w: viewW, h: viewH },
       { reducedMotion: opts.reducedMotion, playerSheet: opts.playerSheet,
-        playerIdleSheet: opts.playerIdleSheet, playerToolSheet: opts.playerToolSheet });
+        playerIdleSheet: opts.playerIdleSheet, playerToolSheet: opts.playerToolSheet, npcSheets: opts.npcSheets });
     if (!opts.reducedMotion) drawAmbient(t);
 
     dctx.setTransform(1, 0, 0, 1, 0, 0);

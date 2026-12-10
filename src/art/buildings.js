@@ -46,79 +46,91 @@ export function createBuildingArt(data, theme, C) {
   }
 
   function drawFarmhouse(px, ctx, st, b, seasonal, night, seasonName) {
-    const w = b.w, h = b.h;
-    const wallX = 10, wallY = 38, wallW = w - 20, wallH = h - 48;
-    softShadow(px, 4, h - 8, w - 8, alphaOf(ink, 0.2));
-    // Stone foundation and plaster walls with subtle speckles.
-    px(wallX - 2, wallY + wallH - 8, wallW + 4, 10, R('stone', 0));
-    px(wallX, wallY, wallW, wallH - 6, C('--color-cream'));
-    wallTexture(px, wallX + 2, wallY + 4, wallW - 4, wallH - 12, `farm-wall|${seasonName}`);
-    // Timber framing: dark posts, diagonal braces and sill beams.
-    for (const x of [wallX + 2, wallX + wallW / 2 - 2, wallX + wallW - 5]) {
-      px(x, wallY + 2, 4, wallH - 8, R('wood', 0));
-      px(x + 1, wallY + 3, 1, wallH - 10, R('wood', 2));
+    const w=b.w, h=b.h, wallX=10, wallY=38, wallW=w-20;
+    softShadow(px,4,h-8,w-8,alphaOf(ink,0.2));
+    // Plaster panels: one warm lit plane, a cool right edge and narrow seams.
+    px(8,wallY,w-16,h-wallY-10,R('wood',0));
+    px(wallX,wallY,wallW,h-wallY-16,C('--color-cream'));
+    px(wallX,wallY,4,h-wallY-16,C('--color-white'));
+    px(w-19,wallY,9,h-wallY-16,R('stone',3));
+    for(let y=44;y<104;y+=8)for(let x=14;x<w-20;x+=15){
+      if(seededRandom(`plaster|${x}|${y}`)>.5)px(x,y,2,1,R('stone',4));
     }
-    for (const y of [wallY + 2, wallY + 34, wallY + wallH - 10]) {
-      px(wallX + 2, y, wallW - 4, 3, R('wood', 0));
-      px(wallX + 3, y, wallW - 6, 1, R('wood', 3));
+    // Raised stone footing, individually staggered blocks with lit top edges.
+    px(8,106,w-16,12,R('stone',0));
+    for(let row=0;row<2;row++)for(let x=9-row*5;x<w-10;x+=11){
+      const xx=Math.max(9,x),ww=Math.min(x+10,w-9)-xx;
+      px(xx,107+row*5,ww,4,R('stone',row?2:3));
+      px(xx,107+row*5,ww-1,1,R('stone',4));
     }
-    for (let i = 0; i < 8; i++) {
-      const yy = wallY + 8 + i * 5;
-      px(wallX + 6, yy, 1, 3, R('wood', 1));
-      px(wallX + 7, yy + 2, 2, 1, R('wood', 1));
-      px(w - 18, yy, 1, 3, R('wood', 1));
-      px(w - 20, yy + 2, 2, 1, R('wood', 1));
+    // Oak posts, sill and exposed joinery. Highlights stay on upper/left faces.
+    for(const x of [10,47,w-51,w-14]){
+      px(x,39,4,68,R('wood',0));px(x+1,40,1,65,R('wood',3));
+      for(let y=45;y<100;y+=15)px(x+2,y,1,5,R('wood',1));
+      px(x+1,71,2,1,C('--color-gold'));
     }
-
-    // Broad shingled roof with a 8px overhang and dark eave.
-    for (let row = 0; row < 6; row++) {
-      const rx = 2 + row * 5;
-      const ry = 30 - row * 5;
-      const rw = w - 4 - row * 10;
-      px(rx, ry, rw, 6, R('roof', 0));
-      px(rx + 1, ry, rw - 2, 4, R('roof', 1 + (row % 2)));
-      px(rx + 2, ry, Math.max(3, Math.floor(rw / 3)), 1, R('roof', 4));
-      for (let sx = rx + 4; sx < rx + rw - 3; sx += 9) {
-        px(sx, ry + 1, 1, 3, alphaOf(R('roof', 0), 0.7));
-        px(sx + 4, ry + 4, 3, 1, alphaOf(R('roof', 0), 0.45));
+    for(const y of [39,70,104]){px(10,y,w-20,4,R('wood',0));px(11,y,w-22,1,R('wood',3));}
+    // Diagonal lower-panel braces are pixel staircases, not antialiased lines.
+    for(let i=0;i<13;i++){
+      px(15+i,78+i*2,2,3,R('wood',0));px(15+i,78+i*2,1,2,R('wood',3));
+      px(w-17-i,78+i*2,2,3,R('wood',0));
+    }
+    // Broad original hipped roof, six courses of staggered terracotta shingles.
+    for(let row=5;row>=0;row--){
+      const rx=2+row*5,ry=30-row*5,rw=w-4-row*10;
+      px(rx,ry,rw,7,R('roof',0));
+      px(rx+1,ry+1,rw-2,4,R('roof',2));
+      px(rx+Math.floor(rw*.58),ry+1,Math.ceil(rw*.4)-1,4,R('roof',1));
+      for(let x=rx+2-(row%2)*4;x<rx+rw-2;x+=8){
+        const xx=Math.max(rx+1,x),ww=Math.min(x+7,rx+rw-1)-xx;
+        px(xx,ry+1,ww,1,R('roof',4));px(xx,ry+4,ww,1,R('roof',1));
+        if(x>=rx+1)px(x,ry+2,1,3,R('roof',0));
       }
     }
-    px(2, 30, w - 4, 3, R('roof', 0));
-    px(4, 30, w - 8, 1, R('roof', 4));
-    if (seasonName === 'Winter') {
-      px(4, 28, w - 8, 2, C('--color-white'));
-      px(16, 8, w - 32, 1, C('--color-white'));
+    // Ridge caps and deep projecting eave with carved brackets.
+    px(27,0,w-54,3,R('roof',0));px(28,0,w-56,1,R('roof',4));
+    px(2,35,w-4,5,R('wood',0));px(3,35,w-6,1,R('wood',4));
+    px(5,39,w-10,3,alphaOf(ink,.3));
+    for(const x of [12,43,w-47,w-16]){px(x,40,3,6,R('wood',0));px(x,40,1,4,R('wood',3));}
+    // Small front gable, with a leaded attic window and timber verge.
+    for(let i=0;i<12;i++){
+      px(w/2-i,10+i,i*2+1,1,R('wood',0));
+      if(i>2)px(w/2-i+2,10+i,i*2-3,1,C('--color-cream'));
     }
-
-    // Chimney, cap and three soft smoke puffs.
-    px(w - 36, 2, 12, 28, R('stone', 0));
-    px(w - 35, 3, 10, 26, R('stone', 2));
-    px(w - 35, 3, 3, 26, R('stone', 4));
-    px(w - 38, 0, 16, 4, R('wood', 0));
-    px(w - 36, 1, 12, 1, R('stone', 4));
-    for (let i = 0; i < 3; i++) {
-      px(w - 33 + i * 3, -1 - i * 5, 4 + i, 3 + i, alphaOf(C('--color-white'), 0.32 - i * 0.07));
+    px(w/2-11,22,23,3,R('wood',0));px(w/2-10,22,21,1,R('wood',3));
+    px(w/2-3,16,7,6,R('wood',0));px(w/2-2,17,5,4,R('water',2));
+    px(w/2,17,1,4,R('wood',0));px(w/2-2,18,5,1,R('wood',0));
+    // Masonry chimney, two brick faces and a heavy rain cap.
+    px(w-36,2,12,28,R('stone',0));px(w-35,3,10,26,R('stone',2));
+    px(w-35,3,3,26,R('stone',4));
+    for(let y=7;y<29;y+=5){px(w-35,y,10,1,R('stone',1));px(w-31+(y%2)*2,y-4,1,4,R('stone',1));}
+    px(w-38,0,16,4,R('wood',0));px(w-37,0,14,1,R('stone',4));
+    px(w-35,2,10,1,R('stone',1));
+    // Shutters and seasonal boxes use unchanged, lighting-aligned windows.
+    const glass=night?C('--color-gold'):C('--color-sky-day');
+    for(const x of [20,w-38]){
+      for(const sx of [x-5,x+19]){
+        px(sx,46,4,15,R('wood',0));px(sx+1,47,2,13,R('water',2));
+        for(let y=48;y<59;y+=3)px(sx+1,y,2,1,R('water',0));
+        px(sx+1,47,1,1,R('water',4));
+      }
+      windowFrame(px,x,46,18,14,glass,seasonal,night);
     }
-
-    // Porch, door step, framed door and brass knob.
-    px(wallX + 30, h - 18, w - 60, 8, R('wood', 0));
-    px(wallX + 32, h - 17, w - 64, 5, R('wood', 3));
-    px(w / 2 - 14, h - 12, 28, 5, R('stone', 0));
-    px(w / 2 - 12, h - 11, 24, 3, R('stone', 3));
-    px(w / 2 - 10, wallY + 42, 20, 36, R('wood', 0));
-    px(w / 2 - 8, wallY + 44, 16, 34, R('wood', 2));
-    px(w / 2 - 8, wallY + 44, 3, 34, R('wood', 3));
-    px(w / 2 - 5, wallY + 48, 10, 9, R('wood', 1));
-    px(w / 2 + 4, wallY + 64, 2, 2, C('--color-gold'));
-
-    const glass = night ? C('--color-gold') : C('--color-sky-day');
-    windowFrame(px, 20, 46, 18, 14, glass, seasonal, night);
-    windowFrame(px, w - 38, 46, 18, 14, glass, seasonal, night);
-    // Porch lanterns flank the door; lighting uses their real positions.
-    for (const lx of [w / 2 - 22, w / 2 + 18]) {
-      px(lx, wallY + 48, 4, 8, R('wood', 0));
-      px(lx + 1, wallY + 49, 2, 5, night ? C('--color-gold') : C('--color-cream'));
-      px(lx, wallY + 47, 4, 2, R('stone', 1));
+    // Porch boards and short side rails frame (not obstruct) the original door.
+    px(40,h-18,w-72,8,R('wood',0));px(41,h-17,w-74,5,R('wood',3));
+    for(let x=43;x<w-42;x+=5)px(x,h-16,1,4,R('wood',1));
+    px(w/2-14,h-12,28,5,R('stone',0));px(w/2-12,h-11,24,3,R('stone',3));
+    px(w/2-11,79,22,37,R('wood',0));px(w/2-9,81,18,34,R('wood',2));
+    px(w/2-9,81,2,33,R('wood',4));
+    for(const y of [85,101]){px(w/2-6,y,12,10,R('wood',0));px(w/2-5,y+1,10,8,R('wood',1));px(w/2-5,y+1,9,1,R('wood',3));}
+    px(w/2+5,98,2,2,C('--color-gold'));px(w/2+5,98,1,1,C('--color-cream'));
+    for(const lx of [w/2-22,w/2+18]){
+      px(lx,86,4,8,R('wood',0));px(lx+1,87,2,5,night?C('--color-gold'):C('--color-cream'));
+      px(lx,85,4,2,R('stone',1));px(lx+1,87,1,2,C('--color-white'));
+    }
+    if(seasonName==='Winter'){
+      px(4,34,w-8,2,C('--color-white'));px(29,0,w-58,1,C('--color-white'));
+      px(w-37,0,14,1,C('--color-white'));px(42,h-18,w-76,1,C('--color-white'));
     }
   }
 

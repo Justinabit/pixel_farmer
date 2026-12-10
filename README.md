@@ -2,7 +2,7 @@
 
 A single-player, open-ended farming life simulation / light RPG built with **vanilla HTML, CSS and JavaScript** and a **Canvas 2D renderer**. No game engine, no build step. Everything (accounts, saves, audio, art) runs fully client-side.
 
-The player uses original walk and idle sprite sheets, [`assets/sprites/farmer.png`](assets/sprites/farmer.png) and [`farmer_idle.png`](assets/sprites/farmer_idle.png), each 64x128 (4x4 frames of 16x32), plus a 64x896 [tool-pose sheet](assets/sprites/farmer_tools.png). Every other sprite — villagers, trees, crops, buildings, tools, particles — is still drawn procedurally in code.
+The player uses original walk and idle sprite sheets, [`assets/sprites/farmer.png`](assets/sprites/farmer.png) and [`farmer_idle.png`](assets/sprites/farmer_idle.png), each 64x128 (4x4 frames of 16x32), plus a 64x896 [tool-pose sheet](assets/sprites/farmer_tools.png). Villagers use original 64x128 sheets (`npc_mara.png`, `npc_fen.png`, `npc_pip.png`), with identical procedural fallbacks. Trees, crops, buildings, tools and particles are drawn procedurally in code.
 
 Inspired by Stardew Valley: a **wide overgrown world** you must **clear before you can farm** — trees, stumps, branches, rocks, weeds and bushes cover the land until you cut them down with your tools. Gather **Wood / Stone / Fiber**, forage wild plants, weather the seasons, and grow a homestead out of the wilderness.
 
@@ -307,3 +307,46 @@ runtime pose clocks without advancing simulation, including without image files.
 home bounds, generated terrain, live targeting/collision, changing obstacles,
 head-on NPC routes, pause/dialogue/reduced motion and save isolation. Browser
 evidence: [`screenshots/phase5`](screenshots/phase5/README.md).
+
+### Phase 6 — original village and scenery art
+
+Each villager now has an original transparent 64x128 PNG sheet in
+`assets/sprites/npc_{mara,fen,pip}.png`: four columns of 16x32 poses, with rows
+**down, left, right, up**. Mara retains her cream baker's cap, dark hair, red
+clothing and apron, with a bread roll; Old Fen keeps his brown gardening hat,
+white beard and teal coat, with a walking stick; Pip keeps a teal cap, blond hair
+and green shirt, with a small satchel. Opposing arms/legs and one-pixel upper-body
+bounce distinguish the four walk frames. Column zero is the resting stance.
+Idle breathing moves the upper body only, leaving boots grounded.
+
+`src/art/npcs.js` is the original pixel-authoring source and fallback. The optional
+manual command `node tools/npc-sheets.mjs` exports the checked-in PNGs; **there is
+no runtime build step or new dependency**. The fallback matches the sheet pixels
+exactly, not a lower-detail substitute. NPC sheets use the existing dimension-
+validated, timeout-safe loader and relative asset URLs. Missing or malformed
+sheets warn once per NPC and do not disable other sheets or block gameplay.
+
+Tree crowns now have bounded leaf clusters, top-left light and shaded undersides,
+with distinct oak/fir/birch silhouettes, bark furrows, knots, roots and seasonal
+blossoms/snow. Farmhouse art now includes staggered terracotta shingles, a front
+gable, masonry chimney/footing, timber joinery, shutters, porch boards and paneled
+door. Scenery remains procedural, so no scenery image can fail to load. Palette
+values still come only from `styles/theme.css`; no third-party art was used.
+
+The tree base/canopy dimensions and offsets, farmhouse draw bounds, structure
+collision, station access, window/lantern light anchors, canopy fade logic and
+falling-tree snapshot API are unchanged. Actor positions/collision and saved data
+are also unchanged. Sheet and fallback poses use the Phase 5 elapsed clocks, so
+panels and reduced motion retain their behavior; destinations are rounded and
+image smoothing remains disabled.
+
+`tests/village-art.test.mjs` covers exact asset/fallback pixels, transparency,
+distinct poses/identities, loader failures, native source/destination rectangles,
+scenery determinism and geometry/light invariants. The existing villager renderer
+assertion was intentionally updated from the old 20x22 fallback to the requested
+16x32 frame and matching player anchor. No behavioral tests were removed.
+
+`node tools/village-art-preview.mjs` creates an integer-scale inspection preview.
+Browser screenshots, normal/missing-sheet results, and limitations are documented
+in [`screenshots/phase6`](screenshots/phase6/README.md). Phase 7 has not begun; its
+six-sample item-icon approval gate still applies before replacing inventory icons.

@@ -1,0 +1,45 @@
+{
+  "warnings": [],
+  "pageErrors": [],
+  "consoleErrors": [],
+  "failedRequests": [],
+  "fontNote": "External Google Fonts CSS replaced with empty CSS for the sandbox; production fallback font is used.",
+  "sheets": {
+    "mara": {
+      "columns": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "dimensions": [
+        64,
+        128
+      ]
+    },
+    "fen": {
+      "columns": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "dimensions": [
+        64,
+        128
+      ]
+    },
+    "pip": {
+      "columns": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "dimensions": [
+        64,
+        128
+      ]
+    }
+  }
+}

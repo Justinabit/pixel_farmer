@@ -6,7 +6,7 @@
   "description": "Client-side pixel-art farming life simulation (vanilla HTML/CSS/JS + Canvas 2D)",
   "scripts": {
     "start": "node server.js",
-    "test": "node tests/loop.test.mjs && node tests/progression.test.mjs && node tests/time.test.mjs && node tests/visual-contract.test.mjs && node tests/sprites.test.mjs && node tests/tool-actions.test.mjs && node tests/world-fx.test.mjs && node tests/villagers.test.mjs"
+    "test": "node tests/loop.test.mjs && node tests/progression.test.mjs && node tests/time.test.mjs && node tests/visual-contract.test.mjs && node tests/sprites.test.mjs && node tests/tool-actions.test.mjs && node tests/world-fx.test.mjs && node tests/villagers.test.mjs && node tests/village-art.test.mjs"
   },
   "engines": {
     "node": ">=18"

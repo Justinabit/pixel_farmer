@@ -1,0 +1,12 @@
+{
+  "warnings": [
+    "[PixelFarmer] npc_mara.png could not be loaded from ./assets/sprites/npc_mara.png; drawing the built-in villager instead.",
+    "[PixelFarmer] npc_fen.png could not be loaded from ./assets/sprites/npc_fen.png; drawing the built-in villager instead.",
+    "[PixelFarmer] npc_pip.png could not be loaded from ./assets/sprites/npc_pip.png; drawing the built-in villager instead."
+  ],
+  "pageErrors": [],
+  "consoleErrors": [],
+  "failedRequests": [],
+  "fontNote": "External Google Fonts CSS replaced with empty CSS for the sandbox; production fallback font is used.",
+  "proceduralFallback": true
+}
