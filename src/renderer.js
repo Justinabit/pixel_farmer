@@ -368,6 +368,7 @@ export function createRenderer(canvas, data, opts = {}) {
   const ROWS = data.config.world.rows;
   const WORLD_W = COLS * TILE;
   const WORLD_H = ROWS * TILE;
+  const farmhouse = data.structures.find((structure) => structure.id === 'house');
 
   const dctx = canvas.getContext('2d', { alpha: false });
   const offscreen = document.createElement('canvas');
@@ -554,16 +555,44 @@ export function createRenderer(canvas, data, opts = {}) {
   }
 
   function render(game, t, fx) {
+    const firstFrame = !lastT;
     const dt = Math.min(0.1, lastT ? t - lastT : 1 / 60);
     lastT = t;
     const s = game.s;
 
-    // smooth camera toward the player
+    // Follow the player, easing a little higher while close to the farmhouse
+    // so its full overhanging roof and chimney stay in view near spawn.
     cam.tx = clamp(s.player.x * TILE - viewW / 2, 0, Math.max(0, WORLD_W - viewW));
-    cam.ty = clamp(s.player.y * TILE - viewH / 2, 0, Math.max(0, WORLD_H - viewH));
+    const centeredY = s.player.y * TILE - viewH / 2;
+    let targetY = centeredY;
+    if (farmhouse) {
+      const left = farmhouse.x * TILE;
+      const right = (farmhouse.x + farmhouse.w) * TILE;
+      const top = farmhouse.y * TILE;
+      const bottom = (farmhouse.y + farmhouse.h) * TILE;
+      const dx = Math.max(left - s.player.x * TILE, 0, s.player.x * TILE - right);
+      const dy = Math.max(top - s.player.y * TILE, 0, s.player.y * TILE - bottom);
+      const distance = Math.max(dx, dy);
+      const inner = TILE * 3;
+      const outer = TILE * 8;
+      const nearHouse = 1 - clamp((distance - inner) / (outer - inner), 0, 1);
+      const easedNear = nearHouse * nearHouse * (3 - 2 * nearHouse);
+      const roofTop = farmhouse.y * TILE - 16;
+      targetY = lerp(centeredY, Math.min(centeredY, roofTop), easedNear);
+    }
+    // Where world bounds permit, keep the farmer inside the central 60% of
+    // the viewport even when the camera is biased toward the house.
+    targetY = clamp(targetY, s.player.y * TILE - viewH * 0.8, s.player.y * TILE - viewH * 0.2);
+    cam.ty = clamp(targetY, 0, Math.max(0, WORLD_H - viewH));
     const k = 1 - Math.exp(-9 * dt);
-    cam.x = lerp(cam.x, cam.tx, k);
-    cam.y = lerp(cam.y, cam.ty, k);
+    if (firstFrame) {
+      cam.x = Math.round(cam.tx);
+      cam.y = Math.round(cam.ty);
+    } else {
+      // Rendering, clicks, particles and minimap all share this pixel camera.
+      cam.x = Math.round(lerp(cam.x, cam.tx, k));
+      cam.y = Math.round(lerp(cam.y, cam.ty, k));
+    }
 
     if (!opts.reducedMotion) updateAmbient(game, t, dt);
     else ambient = [];
