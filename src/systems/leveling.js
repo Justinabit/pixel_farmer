@@ -1,7 +1,12 @@
 // Formula-based XP curve and level-up unlock tables.
 
+import { levelCap, maxEnergy, xpLinearStart, xpLinearStep } from './progression.js';
+
 export function xpToNext(data, level) {
   const { base, growth } = data.levels.curve;
+  const anchorLevel = xpLinearStart(data);
+  const anchor = Math.round(base * Math.pow(growth, anchorLevel - 1));
+  if (level > anchorLevel) return anchor + xpLinearStep(data) * (level - anchorLevel);
   return Math.round(base * Math.pow(growth, level - 1));
 }
 
@@ -42,12 +47,18 @@ export function unlocksForLevels(data, levels, tier) {
 
 /** Mutates xp/level; returns the levels gained (empty array if none). */
 export function applyXp(data, state, amount) {
-  const cap = data.config.levelCap;
+  const cap = levelCap(data, state);
   state.xp += Math.max(0, amount);
   const gained = [];
   while (state.level < cap && state.xp >= xpToNext(data, state.level)) {
+    const oldMaxEnergy = maxEnergy(data, state);
     state.xp -= xpToNext(data, state.level);
     state.level += 1;
+    const newMaxEnergy = maxEnergy(data, state);
+    const energyIncrease = Math.max(0, newMaxEnergy - oldMaxEnergy);
+    if (data.config.stamina.enabled && energyIncrease > 0) {
+      state.stamina = Math.min(newMaxEnergy, (Number(state.stamina) || 0) + energyIncrease);
+    }
     gained.push(state.level);
   }
   if (state.level >= cap) state.xp = Math.min(state.xp, xpToNext(data, cap));

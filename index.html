@@ -12,6 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="./styles/theme.css" />
+  <link rel="stylesheet" href="./styles/ui-icons.css" />
   <link rel="stylesheet" href="./styles/main.css" />
 </head>
 <body>
@@ -25,10 +26,8 @@
     <div class="auth-wrap">
       <div class="auth-card">
         <h1 class="logo">PIXEL FARMER</h1>
-        <p class="todo-note tagline">TODO: tagline / feature blurb placeholder</p>
-        <!-- TODO: marketing-style copy, screenshots or a feature list would go here.
-             Deliberately left as a placeholder: no invented stats, testimonials,
-             reviews, logos or status indicators. -->
+        <p class="tagline">Plant a cozy little corner of the valley, one season at a time.</p>
+        <p class="auth-intro">Grow crops, clear the wild edges, and turn a quiet patch of earth into a farm with a story.</p>
 
         <div class="auth-tabs" role="tablist">
           <button class="tab active" data-action="auth-tab" data-tab="login" role="tab">Login</button>
@@ -60,7 +59,7 @@
           <button class="btn primary wide" type="submit">Create account</button>
         </form>
 
-        <p class="auth-note">Saves stay in this browser. TODO: a real backend is required for true authentication (see README).</p>
+        <p class="auth-note">Saves stay safely in this browser on this device.</p>
       </div>
     </div>
   </section>
@@ -70,8 +69,7 @@
     <div class="menu-card">
       <h1 class="logo">PIXEL FARMER</h1>
       <p id="menu-welcome" class="menu-welcome"></p>
-      <!-- TODO: marketing-style copy placeholder. No invented stats or status indicators. -->
-      <p class="todo-note">TODO: feature blurb placeholder</p>
+      <p class="menu-blurb">Your fields, tools, journal, and valley are ready for another morning.</p>
 
       <button id="btn-continue" class="btn primary wide" data-action="continue">Continue</button>
       <h2 class="section-title">Save slots</h2>
@@ -81,7 +79,7 @@
         <button class="btn" data-action="new-farm">New Farm</button>
         <button class="btn" data-action="logout">Logout</button>
       </div>
-      <p class="auth-note">Three local save slots. TODO: cloud saves would require a backend.</p>
+      <p class="auth-note">Three local save slots, kept on this device.</p>
     </div>
   </section>
 
@@ -137,6 +135,7 @@
       <div class="touch-actions">
         <button data-touch="tool">TOOL</button>
         <button data-touch="act">ACT</button>
+        <button data-touch="drink">DRINK</button>
       </div>
     </div>
   </section>

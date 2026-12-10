@@ -2,9 +2,14 @@
    PIXEL FARMER - SINGLE SOURCE OF TRUTH FOR COLOR
    Every color used by the game (CSS *and* Canvas) lives in this one @theme
    block. No other file may contain a literal color value.
+
+   Ramps are ordered dark -> light. Light comes from the top-left: index 0 is
+   the colored outline / deepest shadow, 1-2 are body shades, 3 is the lit
+   face and 4 is the warm highlight. Hues stay in earth, leaf, sky and
+   harvest families.
    ========================================================================= */
 @theme {
-  /* Core palette (as specified) */
+  /* Core palette */
   --color-soil-dark: #4a3222;
   --color-soil: #7a5230;
   --color-soil-wet: #5b3c24;
@@ -22,8 +27,7 @@
   --color-ink: #2a2118;
   --color-white: #fffdf6;
 
-  /* Additional tokens for procedural crop sprites, seasons and NPCs.
-     Still no purple / violet / indigo anywhere in this palette. */
+  /* Additional core tokens for procedural crops, seasons and NPCs. */
   --color-sprout: #b9d96a;
   --color-teal: #4f9c8b;
   --color-orange: #de8b3c;
@@ -36,6 +40,77 @@
   --color-water: #4a86c8;
   --color-water-dark: #33629e;
   --color-sand: #e6cf9c;
+
+  /* Material ramps: dark outline, shadow, body, light, highlight. */
+  --color-outline: #241b14;
+  --color-grass-1: #2f5f24;
+  --color-grass-2: #3f7a2e;
+  --color-grass-3: #5f9e3f;
+  --color-grass-4: #7fbd50;
+  --color-grass-5: #a8d96a;
+  --color-foliage-1: #2c5b2a;
+  --color-foliage-2: #477f33;
+  --color-foliage-3: #6fb646;
+  --color-foliage-4: #8fcf5a;
+  --color-foliage-5: #b9d96a;
+  --color-wood-1: #3f2818;
+  --color-wood-2: #6b4526;
+  --color-wood-3: #9b6a3c;
+  --color-wood-4: #c08a50;
+  --color-wood-5: #d9b66a;
+  --color-stone-1: #4b4b43;
+  --color-stone-2: #6b6b60;
+  --color-stone-3: #8f8b7a;
+  --color-stone-4: #b2ab96;
+  --color-stone-5: #c9d8d2;
+  --color-soil-1: #332216;
+  --color-soil-2: #4a3222;
+  --color-soil-3: #7a5230;
+  --color-soil-4: #9b7042;
+  --color-soil-5: #b88a55;
+  --color-soil-wet-1: #24180f;
+  --color-soil-wet-2: #3a2819;
+  --color-soil-wet-3: #5b3c24;
+  --color-soil-wet-4: #725032;
+  --color-soil-wet-5: #8d6a44;
+  --color-water-1: #234b7a;
+  --color-water-2: #33629e;
+  --color-water-3: #4a86c8;
+  --color-water-4: #74add8;
+  --color-water-5: #b3dbe5;
+  --color-roof-1: #6e2e28;
+  --color-roof-2: #9a3c31;
+  --color-roof-3: #c8473a;
+  --color-roof-4: #de704f;
+  --color-roof-5: #e3a05a;
+
+  /* Seasonal identity: each season gets its own ground, foliage, bloom,
+     accent and dormant/detail shade. All are drawn from the warm ramps. */
+  --color-spring-grass: #5f9e3f;
+  --color-spring-shade: #2f5f24;
+  --color-spring-leaf: #8fcf5a;
+  --color-spring-bloom: #d8707a;
+  --color-spring-accent: #b9d96a;
+  --color-summer-grass: #7fbd50;
+  --color-summer-shade: #3f7a2e;
+  --color-summer-leaf: #6fb646;
+  --color-summer-bloom: #e2b33c;
+  --color-summer-accent: #d9b66a;
+  --color-autumn-grass: #d9b66a;
+  --color-autumn-shade: #9b6a3c;
+  --color-autumn-leaf: #de8b3c;
+  --color-autumn-bloom: #c8473a;
+  --color-autumn-accent: #9b7042;
+  --color-winter-grass: #c9d8d2;
+  --color-winter-shade: #6b6b60;
+  --color-winter-leaf: #b2ab96;
+  --color-winter-bloom: #fffdf6;
+  --color-winter-accent: #74add8;
+
+  /* Wood-and-parchment UI frame shades. */
+  --color-parchment: #f6ecd2;
+  --color-parchment-shade: #d9b66a;
+  --color-parchment-edge: #9b7042;
 
   /* Alpha variants (8-digit hex) of --color-ink / --color-white. Used for
      day-night tinting and panel backdrops without introducing new colors. */
@@ -50,7 +125,6 @@
    unknown at-rules, so its declarations would never become usable custom
    properties without a build step. This :root block mirrors the exact same
    values so the palette works in vanilla CSS. Keep these two blocks in sync.
-   TODO: if a Tailwind v4 / Vite build step is added later, delete this mirror.
    ------------------------------------------------------------------------- */
 :root {
   --color-soil-dark: #4a3222;
@@ -79,6 +153,70 @@
   --color-water: #4a86c8;
   --color-water-dark: #33629e;
   --color-sand: #e6cf9c;
+  --color-outline: #241b14;
+  --color-grass-1: #2f5f24;
+  --color-grass-2: #3f7a2e;
+  --color-grass-3: #5f9e3f;
+  --color-grass-4: #7fbd50;
+  --color-grass-5: #a8d96a;
+  --color-foliage-1: #2c5b2a;
+  --color-foliage-2: #477f33;
+  --color-foliage-3: #6fb646;
+  --color-foliage-4: #8fcf5a;
+  --color-foliage-5: #b9d96a;
+  --color-wood-1: #3f2818;
+  --color-wood-2: #6b4526;
+  --color-wood-3: #9b6a3c;
+  --color-wood-4: #c08a50;
+  --color-wood-5: #d9b66a;
+  --color-stone-1: #4b4b43;
+  --color-stone-2: #6b6b60;
+  --color-stone-3: #8f8b7a;
+  --color-stone-4: #b2ab96;
+  --color-stone-5: #c9d8d2;
+  --color-soil-1: #332216;
+  --color-soil-2: #4a3222;
+  --color-soil-3: #7a5230;
+  --color-soil-4: #9b7042;
+  --color-soil-5: #b88a55;
+  --color-soil-wet-1: #24180f;
+  --color-soil-wet-2: #3a2819;
+  --color-soil-wet-3: #5b3c24;
+  --color-soil-wet-4: #725032;
+  --color-soil-wet-5: #8d6a44;
+  --color-water-1: #234b7a;
+  --color-water-2: #33629e;
+  --color-water-3: #4a86c8;
+  --color-water-4: #74add8;
+  --color-water-5: #b3dbe5;
+  --color-roof-1: #6e2e28;
+  --color-roof-2: #9a3c31;
+  --color-roof-3: #c8473a;
+  --color-roof-4: #de704f;
+  --color-roof-5: #e3a05a;
+  --color-spring-grass: #5f9e3f;
+  --color-spring-shade: #2f5f24;
+  --color-spring-leaf: #8fcf5a;
+  --color-spring-bloom: #d8707a;
+  --color-spring-accent: #b9d96a;
+  --color-summer-grass: #7fbd50;
+  --color-summer-shade: #3f7a2e;
+  --color-summer-leaf: #6fb646;
+  --color-summer-bloom: #e2b33c;
+  --color-summer-accent: #d9b66a;
+  --color-autumn-grass: #d9b66a;
+  --color-autumn-shade: #9b6a3c;
+  --color-autumn-leaf: #de8b3c;
+  --color-autumn-bloom: #c8473a;
+  --color-autumn-accent: #9b7042;
+  --color-winter-grass: #c9d8d2;
+  --color-winter-shade: #6b6b60;
+  --color-winter-leaf: #b2ab96;
+  --color-winter-bloom: #fffdf6;
+  --color-winter-accent: #74add8;
+  --color-parchment: #f6ecd2;
+  --color-parchment-shade: #d9b66a;
+  --color-parchment-edge: #9b7042;
   --color-overlay: #2a2118b8;
   --color-shade: #2a211840;
   --color-highlight: #fffdf633;
