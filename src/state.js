@@ -1,54 +1,80 @@
 // Fresh save-state factory + a defensive loader for older / partial saves.
+// State now carries the whole persistent world: the terrain grid (as a compact
+// string) and the mutable object layer (trees / rocks / weeds / forage) on top
+// of every tile, plus gathered resources, weather and the goal chain.
 
 import { deepClone } from './util.js';
+import { generateWorld, worldSeedFor, spawnDailyForage } from './world.js';
 
 export function createNewState(data, meta = {}) {
   const c = data.config;
   const { cols, rows } = c.world;
   const now = Date.now();
-  return {
+  const worldSeed = meta.worldSeed ?? worldSeedFor(meta.username || 'guest', meta.slot ?? 0);
+  const world = generateWorld(worldSeed, c);
+
+  const state = {
     version: c.version,
     username: meta.username || 'guest',
     slot: meta.slot ?? 0,
     createdAt: now,
     updatedAt: now,
 
+    worldSeed,
+    terrain: world.terrain,
     cols,
     rows,
-    cash: c.startingCash,                  // TODO: tuned in data/config.json
+    cash: c.startingCash,
     level: 1,
     xp: 0,
     rebirth: { count: 0 },
     time: { day: 1, season: 0, minutes: c.time.startHour * 60 },
     player: { x: c.player.x, y: c.player.y, dir: c.player.dir },
     stamina: c.stamina.max,
+    weather: 'sun',
 
-    tiles: Array.from({ length: cols * rows }, () => ({
-      tilled: false, watered: false, fert: null, crop: null
+    tiles: Array.from({ length: cols * rows }, (_, i) => ({
+      tilled: false, watered: false, fert: null, crop: null,
+      object: world.objects[i]
+        ? { ...world.objects[i], hp: data.items.objectHp[world.objects[i].kind] || 1 }
+        : null
     })),
 
     expansions: c.plots.filter((p) => p.startOwned).map((p) => p.id),
     inventory: {
       seeds: deepClone(c.startingSeeds),
       crops: {},
-      fertilizer: deepClone(c.startingFertilizer)
+      fertilizer: deepClone(c.startingFertilizer),
+      forage: {}
     },
+    resources: { wood: 0, stone: 0, fiber: 0 },
     compost: [],
     compostUpgraded: false,
     journal: { discovered: [], harvested: [] },
-    upgrades: { hoe: 0, wateringCan: 0 },
+    upgrades: { hoe: 0, wateringCan: 0, axe: 0, pickaxe: 0 },
     requests: [],
-    stats: { totalHarvested: 0, totalEarned: 0, totalSold: 0, totalDays: 0, totalRebirths: 0 },
+    stats: {
+      totalHarvested: 0, totalEarned: 0, totalSold: 0, totalDays: 0, totalRebirths: 0,
+      cleared: 0, tilled: 0, planted: 0, watered: 0, chopped: 0, mined: 0, foraged: 0
+    },
+    goals: { index: 0, progress: 0, done: [] },
     activeTool: 0,
     selectedSeed: Object.keys(c.startingSeeds)[0],
     selectedFertilizer: 'basic',
     flags: { tutorialDone: false }
   };
+
+  // A first scattering of wild plants so the map feels alive on day 1.
+  spawnDailyForage(state, data, 0, c.forage?.perDay ?? 7);
+  return state;
 }
 
 /** Merge a loaded save over a fresh state so missing fields never crash the game. */
 export function sanitizeState(data, raw) {
-  const base = createNewState(data, { username: raw?.username, slot: raw?.slot });
+  const base = createNewState(data, {
+    username: raw?.username, slot: raw?.slot,
+    worldSeed: typeof raw?.worldSeed === 'number' ? raw.worldSeed : undefined
+  });
   if (!raw || typeof raw !== 'object') return base;
   const out = { ...base, ...raw };
   out.rebirth = { ...base.rebirth, ...(raw.rebirth || {}) };
@@ -57,26 +83,50 @@ export function sanitizeState(data, raw) {
   out.inventory = {
     seeds: { ...base.inventory.seeds, ...(raw.inventory?.seeds || {}) },
     crops: { ...(raw.inventory?.crops || {}) },
-    fertilizer: { ...base.inventory.fertilizer, ...(raw.inventory?.fertilizer || {}) }
+    fertilizer: { ...base.inventory.fertilizer, ...(raw.inventory?.fertilizer || {}) },
+    forage: { ...(raw.inventory?.forage || {}) }
   };
+  out.resources = { ...base.resources, ...(raw.resources || {}) };
   out.journal = {
     discovered: Array.isArray(raw.journal?.discovered) ? [...raw.journal.discovered] : [],
     harvested: Array.isArray(raw.journal?.harvested) ? [...raw.journal.harvested] : []
   };
   out.upgrades = { ...base.upgrades, ...(raw.upgrades || {}) };
   out.stats = { ...base.stats, ...(raw.stats || {}) };
+  out.goals = {
+    index: Number(raw.goals?.index) || 0,
+    progress: Number(raw.goals?.progress) || 0,
+    done: Array.isArray(raw.goals?.done) ? [...raw.goals.done] : []
+  };
   out.flags = { ...base.flags, ...(raw.flags || {}) };
   out.expansions = Array.isArray(raw.expansions) ? [...raw.expansions] : base.expansions;
   out.compost = Array.isArray(raw.compost) ? [...raw.compost] : [];
   out.requests = Array.isArray(raw.requests) ? [...raw.requests] : [];
+  out.worldSeed = typeof raw.worldSeed === 'number' ? raw.worldSeed : base.worldSeed;
+  out.weather = typeof raw.weather === 'string' ? raw.weather : base.weather;
   out.cols = base.cols;
   out.rows = base.rows;
+
+  // Terrain string from the save (or regenerate from the seed for old saves).
+  if (typeof raw.terrain === 'string' && raw.terrain.length === base.cols * base.rows) {
+    out.terrain = raw.terrain;
+  } else {
+    out.terrain = base.terrain;
+    out.tiles = base.tiles;
+    return out;
+  }
+
   if (!Array.isArray(out.tiles) || out.tiles.length !== base.cols * base.rows) {
     out.tiles = base.tiles;
   } else {
+    // The object layer is authoritative from the save: a cleared tile (null)
+    // must stay cleared and never be respawned from the fresh map.
     out.tiles = out.tiles.map((t) => ({
       tilled: !!t?.tilled, watered: !!t?.watered,
-      fert: t?.fert || null, crop: t?.crop || null
+      fert: t?.fert || null, crop: t?.crop || null,
+      object: t?.object && typeof t.object === 'object'
+        ? { kind: t.object.kind, hp: Number(t.object.hp) || 1, v: Number(t.object.v) || 0 }
+        : null
     }));
   }
   return out;

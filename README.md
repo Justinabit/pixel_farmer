@@ -2,6 +2,8 @@
 
 A single-player, open-ended farming life simulation / light RPG built with **vanilla HTML, CSS and JavaScript** and a **Canvas 2D renderer**. No game engine, no build step, no external assets. Everything (accounts, saves, audio, art) runs fully client-side.
 
+Inspired by Stardew Valley: a **wide overgrown world** you must **clear before you can farm** — trees, stumps, branches, rocks, weeds and bushes cover the land until you cut them down with your tools. Gather **Wood / Stone / Fiber**, forage wild plants, weather the seasons, and grow a homestead out of the wilderness.
+
 ---
 
 ## 1. File structure (outline)
@@ -14,31 +16,33 @@ pixel-farmer/
 ├── README.md                   # this file
 ├── styles/
 │   ├── theme.css               # @theme palette (ONLY place with color values)
-│   └── main.css                # layout, HUD, hotbar, panels, modals
+│   └── main.css                # layout, HUD, hotbar, minimap, panels, modals
 ├── data/                       # ALL balance numbers + content (JSON)
-│   ├── config.json             # world, time, starting cash, toggles, plots
+│   ├── config.json             # wide world, weather, goals, tools, plots, time
 │   ├── crops.json              # crop definitions & season preferences
-│   ├── items.json              # fertilizers, tool upgrades, labels
+│   ├── items.json              # tools, upgrades, resources, clearing drops
 │   ├── levels.json             # XP curve + per-action XP rewards
 │   ├── rebirth.json            # prestige tiers & cash multiplier
 │   └── npcs.json               # villagers, placeholder dialogue, requests
 ├── src/
-│   ├── main.js                 # bootstrap + fixed-timestep rAF loop
+│   ├── main.js                 # bootstrap + fixed-timestep rAF loop + fx
 │   ├── config.js               # fetch/parse JSON -> one `data` object
+│   ├── world.js                # seeded world generator: terrain + overgrowth
 │   ├── util.js                 # seeded RNG, clamp, format, hash
 │   ├── theme.js                # read @theme colors via getComputedStyle
-│   ├── state.js                # fresh save-state factory
+│   ├── state.js                # save-state factory (terrain, objects, goals…)
 │   ├── save.js                 # localStorage accounts + 3 save slots
 │   ├── auth.js                 # register / login / logout (Web Crypto)
 │   ├── game.js                 # DOM-free core: all state mutations
-│   ├── renderer.js             # Canvas 2D procedural farm sprites
+│   ├── renderer.js             # camera-follow Canvas 2D procedural world
 │   ├── homepage.js             # animated parallax landing scene
 │   ├── audio.js                # Web Audio SFX + optional ambient loop
 │   ├── input.js                # keyboard, hotbar, mouse, touch D-pad
-│   ├── ui.js                   # HUD, panels, modals, toasts
+│   ├── ui.js                   # HUD, panels, modals, toasts, farm goals
 │   ├── screens.js              # login/register, slots, continue/new/delete
 │   └── systems/                # pure, DOM-free calculations
 │       ├── time.js             # clock, day/night, seasons
+│       ├── weather.js          # seeded daily sun / rain / snow
 │       ├── growth.js           # watering, fertilizer, withering
 │       ├── economy.js          # seeded daily prices, buy/sell, land
 │       ├── leveling.js         # XP curve + unlock tables
@@ -50,40 +54,48 @@ pixel-farmer/
     └── loop.test.mjs           # headless end-to-end loop test (Node)
 ```
 
-Build order used: **config/data + game systems first → UI second → animated homepage last → end-to-end test**.
+Build order used: **config/data + world generator + game systems first → UI second → animated renderer → end-to-end test**.
 
 ---
 
-## 2. The `@theme` block
+## 2. The world
+
+The map is **72×44 tiles — wide and open to explore**. A smooth camera follows
+the player and a **minimap** sits in the corner of the screen. The world is
+generated deterministically from a per-save seed (`src/world.js`), so every
+account has its own valley but saves stay stable:
+
+- an **overgrown farm** (your home field plus four fields you can buy),
+- a **north / south / west forest** with trees, rocks, stumps and berry bushes,
+- a **lake and a forest pond** with sandy shores and animated water,
+- a **village** with cottages, a well, villagers and the market stall.
+
+Every tile carries a mutable **object layer** (`tree, stump, branch, bush, weed,
+rock, berryBush, flower, herb`). Objects block walking and farming — **you must
+clear them first**. Trees/stumps/branches take the **Axe**, rocks the
+**Pickaxe**, weeds the **Scythe**; tool upgrades reduce the number of swings.
+Clearing yields Wood / Stone / Fiber (and occasionally bonus seeds); flowers
+and herbs can be picked by hand and sold as forage goods.
+
+**Weather** (seeded daily) brings sun, rain or winter snow — rain and snow
+water every tilled tile overnight — and the renderer shows rain streaks,
+snowfall, spring petals, autumn leaves, night fireflies, butterflies, chimney
+smoke, swaying trees and crops, a day/night tint and warm lit windows at night.
+
+---
+
+## 3. The `@theme` block
 
 Defined up front in [`styles/theme.css`](styles/theme.css), and it is the **only** place in the project that contains literal color values. Every CSS rule uses `var(--color-*)`, and the Canvas renderer reads the same tokens with `getComputedStyle()` in `src/theme.js`.
 
-```css
-@theme {
-  --color-soil-dark: #4a3222;
-  --color-soil: #7a5230;
-  --color-soil-wet: #5b3c24;
-  --color-grass: #5f9e3f;
-  --color-grass-dark: #3f7a2e;
-  --color-leaf: #8fcf5a;
-  --color-sky-day: #8ec9e8;
-  --color-sky-dusk: #e8a86b;
-  --color-sky-night: #1f2f4a;
-  --color-cream: #f6ecd2;
-  --color-wood: #9b6a3c;
-  --color-wood-dark: #6b4526;
-  --color-gold: #e2b33c;
-  --color-red: #c8473a;
-  --color-ink: #2a2118;
-  --color-white: #fffdf6;
-}
-```
-
-The block also holds a handful of extra tokens for procedural sprites, seasons and alpha overlays. `theme.css` contains a commented `:root` compatibility mirror: `@theme` is a Tailwind v4 at-rule that plain browsers skip, so the mirror makes the custom properties usable with no build step.
+The block holds the core palette (soil, grass, wood, gold, red…), season and
+sprite tokens (sprout, teal, orange, berry, hay, stone, frost), water/sand
+tokens for the outdoor map, and alpha overlays. A commented `:root` mirror keeps
+the tokens working with no build step.
 
 ---
 
-## 3. Run instructions
+## 4. Run instructions
 
 ```bash
 cd pixel-farmer
@@ -102,13 +114,14 @@ node tests/loop.test.mjs    # or: npm test
 
 ---
 
-## 4. Controls
+## 5. Controls
 
 | Key | Action |
 | --- | --- |
-| `W A S D` / arrow keys | Move |
-| `E` / `Space` | Interact with the faced tile (tool action, bed, stall, bin, NPC) |
-| `1`–`9` | Select hotbar slot (1–5 tools, 6–9 quick seed packets) |
+| `W A S D` / arrow keys | Move (free run across the whole map) |
+| `E` / `Space` | Interact: clear, till, plant, water, harvest, forage, talk, use stations |
+| `1`–`9` | Select hotbar slot (1 Axe, 2 Pickaxe, 3 Hoe, 4 Watering Can, 5 Scythe, 6 Seed Bag, 7 Fertilizer, 8–9 quick seeds) |
+| `G` | Farm Goals (the opening quest chain) |
 | `I` | Inventory |
 | `J` | Crop Journal |
 | `R` | Daily requests |
@@ -120,24 +133,36 @@ node tests/loop.test.mjs    # or: npm test
 | Mouse | Click an adjacent tile to face + interact; click hotbar to select |
 | Touch | On-screen D-pad, `ACT` and `TOOL` buttons |
 
-`C`, `M`, `B` and `N` are shortcuts for the in-world stations (market stall, compost bin and farmhouse bed); `E` facing the building still works. The clock pauses while any panel is open.
+**Phase 1 — house, player, tools.** Every new game starts at your farmhouse with
+a full toolbelt and an overgrown field. The **Farm Goals** chain (`G`) walks you
+through the whole loop: clear the land → till → plant → water → harvest → sell →
+chop / mine / forage → build your fortune.
 
-**Full loop:** till with the Hoe → plant with the Seed Bag → water with the Can → (optional) fertilize → sleep in the farmhouse to advance a day → repeat watering until mature → harvest with the Scythe → sell at the market stall **or** compost into fertilizer → buy seeds / land / upgrades → level up → rebirth at the level cap.
+**Full loop:** clear debris with Axe / Pickaxe / Scythe → till with the Hoe →
+plant with the Seed Bag → water with the Can (or let rain do it) → (optional)
+fertilize → sleep in the farmhouse to advance a day → harvest ripe crops with
+the Scythe → sell at the market stall **or** compost into fertilizer → buy
+seeds, field deeds, tool upgrades → level up → rebirth at the level cap.
+
+`C`, `M`, `B`, `G` and `N` are shortcuts for the in-world stations; `E` facing
+the building still works. The clock pauses while any panel is open.
 
 ---
 
-## 5. TODO placeholders
+## 6. TODO placeholders
 
 A consolidated list is kept here; each item is also marked in the relevant source file.
 
-- [ ] `data/config.json`: tune `startingCash`, `levelCap`, `time.minutesPerSecond`, `time.daysPerSeason`, `economy.priceFluctuation`, `expansion.costScale`, stamina costs, and the optional `growth.witherEnabled` rule.
+- [ ] `data/config.json`: tune `startingCash`, `levelCap`, `time.minutesPerSecond`, `economy.priceFluctuation`, `expansion.costScale`, stamina costs, `weather.chanceRain/chanceSnow`, `forage.perDay` and the goal rewards.
 - [ ] `data/levels.json`: tune the XP curve and per-action rewards.
 - [ ] `data/rebirth.json`: tune `cashMultiplierPerTier`; add a tier-4 crop.
 - [ ] `data/npcs.json`: replace all placeholder dialogue with written character dialogue.
 - [ ] `data/crops.json`: add more crops / a tier-4 crop and better procedural palettes.
+- [ ] `data/items.json`: tune clearing drops, resource prices and upgrade costs.
 - [ ] JSON cannot contain `//` comments, so tuning notes live in `_TODO` arrays/fields inside each data file (and as `// TODO` comments in the JS that consumes them).
 - [ ] `index.html` + `src/screens.js`: marketing-style copy / tagline / feature blurb placeholders (deliberately left empty — no invented stats, testimonials or status indicators).
 - [ ] `src/save.js` / `src/auth.js`: **client-side SHA-256 + salt is NOT production-grade authentication**. A real backend, server-side password hashing (Argon2/bcrypt), rate limiting and session tokens are required for true accounts.
 - [ ] `src/renderer.js` / `src/homepage.js`: every sprite is drawn procedurally; each `draw*()` function is marked where a real pixel-art spritesheet could replace it.
 - [ ] `styles/theme.css`: remove the `:root` mirror if a Tailwind v4 build step is introduced.
 - [ ] Touch controls are a basic stretch implementation; no pathfinding or gamepad support yet.
+- [ ] Mining cave, fishing, crafting (fences / scarecrows) and house upgrades are natural next steps on top of the resource layer.

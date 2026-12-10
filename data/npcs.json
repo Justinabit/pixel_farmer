@@ -5,7 +5,7 @@
   ],
   "npcs": [
     {
-      "id": "mara", "name": "Mara", "role": "Baker", "x": 18, "y": 5,
+      "id": "mara", "name": "Mara", "role": "Baker", "x": 51, "y": 25,
       "palette": { "hair": "--color-wood-dark", "shirt": "--color-red", "hat": "--color-cream" },
       "dialogue": [
         "TODO placeholder: The oven is warm. Something sweet would sell fast today.",
@@ -15,7 +15,7 @@
       "requestLine": "TODO placeholder: Could you bring me {qty} {crop} before sundown?"
     },
     {
-      "id": "fen", "name": "Old Fen", "role": "Gardener", "x": 18, "y": 8,
+      "id": "fen", "name": "Old Fen", "role": "Gardener", "x": 47, "y": 19,
       "palette": { "hair": "--color-white", "shirt": "--color-teal", "hat": "--color-wood" },
       "dialogue": [
         "TODO placeholder: Compost is patience you can hold in your hands.",
@@ -25,7 +25,7 @@
       "requestLine": "TODO placeholder: Bring me {qty} {crop} and I will share my coin purse."
     },
     {
-      "id": "pip", "name": "Pip", "role": "Village Kid", "x": 18, "y": 11,
+      "id": "pip", "name": "Pip", "role": "Village Kid", "x": 57, "y": 21,
       "palette": { "hair": "--color-gold", "shirt": "--color-leaf", "hat": "--color-red" },
       "dialogue": [
         "TODO placeholder: One day I will run the biggest farm in the valley.",

@@ -1,7 +1,8 @@
 {
   "_TODO": [
     "TODO: tune fertilizer costs / growthReduction percentages.",
-    "TODO: tune tool upgrade costs, level gates and area sizes."
+    "TODO: tune tool upgrade costs, level gates and area sizes.",
+    "TODO: tune resource sell prices and clearing drop amounts."
   ],
   "fertilizers": {
     "basic": {
@@ -14,11 +15,13 @@
     }
   },
   "toolLabels": {
+    "axe": "Axe",
+    "pickaxe": "Pickaxe",
     "hoe": "Hoe",
     "wateringCan": "Watering Can",
     "seed": "Seed Bag",
     "fertilizer": "Fertilizer",
-    "scythe": "Harvest Scythe"
+    "scythe": "Scythe"
   },
   "toolUpgrades": {
     "hoe": [
@@ -28,10 +31,51 @@
     "wateringCan": [
       { "name": "Copper Can", "cost": 200, "requiredLevel": 3, "area": { "w": 3, "h": 1 }, "note": "Waters a 3x1 row." },
       { "name": "Rain Can", "cost": 560, "requiredLevel": 6, "area": { "w": 3, "h": 3 }, "note": "Waters a 3x3 patch." }
+    ],
+    "axe": [
+      { "name": "Iron Axe", "cost": 260, "requiredLevel": 3, "area": { "w": 1, "h": 1 }, "note": "Chops trees in half the swings." },
+      { "name": "Steel Axe", "cost": 640, "requiredLevel": 6, "area": { "w": 1, "h": 1 }, "note": "Fells trees in a single swing." }
+    ],
+    "pickaxe": [
+      { "name": "Iron Pickaxe", "cost": 260, "requiredLevel": 3, "area": { "w": 1, "h": 1 }, "note": "Cracks rocks in half the swings." },
+      { "name": "Steel Pickaxe", "cost": 640, "requiredLevel": 6, "area": { "w": 1, "h": 1 }, "note": "Breaks rocks in a single swing." }
     ]
   },
   "compostUpgrade": {
     "name": "Rich Compost Bin", "cost": 300, "requiredLevel": 5,
     "yieldMultiplier": 2, "note": "Doubles fertilizer produced by the compost bin."
+  },
+  "resources": {
+    "wood": { "name": "Wood", "price": 4, "swatch": "--color-wood" },
+    "stone": { "name": "Stone", "price": 5, "swatch": "--color-stone" },
+    "fiber": { "name": "Fiber", "price": 3, "swatch": "--color-leaf" },
+    "wildFlower": { "name": "Wild Flower", "price": 14, "swatch": "--color-berry" },
+    "herb": { "name": "Wild Herb", "price": 18, "swatch": "--color-teal" },
+    "berries": { "name": "Wild Berries", "price": 22, "swatch": "--color-red" }
+  },
+  "objectDrops": {
+    "tree": { "resource": "wood", "min": 3, "max": 5, "bonusSeed": 0.12 },
+    "stump": { "resource": "wood", "min": 1, "max": 2, "bonusSeed": 0.05 },
+    "branch": { "resource": "wood", "min": 1, "max": 2, "bonusSeed": 0.05 },
+    "bush": { "resource": "fiber", "min": 2, "max": 3, "bonusSeed": 0.08 },
+    "weed": { "resource": "fiber", "min": 1, "max": 2, "bonusSeed": 0.1 },
+    "rock": { "resource": "stone", "min": 2, "max": 4, "bonusSeed": 0.1 },
+    "berryBush": { "resource": "fiber", "min": 1, "max": 2, "bonusSeed": 0.1, "forage": "berries" },
+    "flower": { "resource": null, "min": 0, "max": 0, "bonusSeed": 0, "forage": "wildFlower" },
+    "herb": { "resource": null, "min": 0, "max": 0, "bonusSeed": 0, "forage": "herb" }
+  },
+  "objectHp": {
+    "tree": 3, "stump": 2, "branch": 1, "bush": 1, "weed": 1, "rock": 3, "berryBush": 1, "flower": 1, "herb": 1
+  },
+  "objectTools": {
+    "tree": "axe", "stump": "axe", "branch": "axe", "bush": "axe",
+    "weed": "scythe", "rock": "pickaxe",
+    "berryBush": null, "flower": null, "herb": null
+  },
+  "blockingObjects": ["tree", "stump", "branch", "bush", "weed", "rock", "berryBush"],
+  "objectNames": {
+    "tree": "Tree", "stump": "Tree Stump", "branch": "Branch", "bush": "Bush",
+    "weed": "Weeds", "rock": "Rock", "berryBush": "Berry Bush",
+    "flower": "Wild Flower", "herb": "Wild Herb"
   }
 }

@@ -12,6 +12,10 @@
     "harvest": 8,
     "sell": 2,
     "request": 30,
-    "discover": 10
+    "discover": 10,
+    "chop": 4,
+    "mine": 4,
+    "clear": 2,
+    "forage": 3
   }
 }

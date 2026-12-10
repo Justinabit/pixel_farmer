@@ -2,9 +2,13 @@
 // Game core: ALL state mutations live here. Completely DOM-free so the exact
 // same code runs in the browser and in tests/loop.test.mjs.
 // The UI layer only listens to emitted events and calls these public methods.
+//
+// Core loop (Stardew-style): clear the overgrown land -> till -> plant ->
+// water -> sleep -> harvest -> sell / compost -> upgrade -> expand -> rebirth.
 // =============================================================================
 
-import { formatMoney, clamp } from './util.js';
+import { formatMoney, clamp, randInt, seededRandom } from './util.js';
+import { isBlockingObject, spawnDailyForage } from './world.js';
 import * as Time from './systems/time.js';
 import * as Growth from './systems/growth.js';
 import * as Economy from './systems/economy.js';
@@ -13,8 +17,16 @@ import * as Rebirth from './systems/rebirth.js';
 import * as Compost from './systems/compost.js';
 import * as Requests from './systems/requests.js';
 import * as Journal from './systems/journal.js';
+import * as Weather from './systems/weather.js';
 
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+
+// goal stat name -> cumulative stat field on state.stats
+const GOAL_STAT = {
+  cleared: 'cleared', tilled: 'tilled', planted: 'planted', watered: 'watered',
+  harvested: 'totalHarvested', earned: 'totalEarned', chopped: 'chopped',
+  mined: 'mined', foraged: 'foraged'
+};
 
 export class Game {
   constructor(data, state) {
@@ -45,14 +57,24 @@ export class Game {
     if (x < 0 || y < 0 || x >= s.cols || y >= s.rows) return null;
     return s.tiles[y * s.cols + x];
   }
+  terrainAt(x, y) {
+    const s = this.s;
+    if (x < 0 || y < 0 || x >= s.cols || y >= s.rows) return null;
+    return s.terrain[y * s.cols + x];
+  }
   isTillable(x, y) {
     const plot = this.data.plotAt(x, y);
-    return !!plot && this.s.expansions.includes(plot.id);
+    if (!plot || !this.s.expansions.includes(plot.id)) return false;
+    const ch = this.terrainAt(x, y);
+    if (ch !== 'G' && ch !== 'D') return false;
+    const t = this.tile(x, y);
+    return !!t && !t.object;
   }
   absoluteDay() { return Time.absoluteDay(this.s, this.data); }
   seasonName() { return Time.seasonName(this.s, this.data); }
   multiplier() { return Economy.multiplier(this.data, this.s); }
   canRebirth() { return Rebirth.canRebirth(this.data, this.s); }
+  weatherLabel() { return Weather.label(this.s.weather); }
 
   facingTile() {
     const p = this.s.player;
@@ -61,7 +83,11 @@ export class Game {
   }
 
   blocked(x, y) {
-    return this.data.isSolid(Math.floor(x), Math.floor(y));
+    const fx = Math.floor(x), fy = Math.floor(y);
+    if (this.data.isSolid(fx, fy)) return true;
+    if (this.terrainAt(fx, fy) === 'W') return true;
+    const t = this.tile(fx, fy);
+    return !!(t && t.object && isBlockingObject(t.object.kind, this.data));
   }
 
   move(dx, dy, dt) {
@@ -93,7 +119,8 @@ export class Game {
 
   // ---- tools / hotbar -----------------------------------------------------
   quickSeeds() {
-    return this.data.crops.filter((c) => Economy.isCropUnlocked(this.data, this.s, c)).slice(0, 4);
+    const quickCount = Math.max(0, 9 - this.config.hotbar.length);
+    return this.data.crops.filter((c) => Economy.isCropUnlocked(this.data, this.s, c)).slice(0, quickCount);
   }
 
   resolveTool() {
@@ -107,7 +134,8 @@ export class Game {
   getHotbar() {
     const s = this.s;
     const labels = this.data.items.toolLabels;
-    const slots = this.config.hotbar.map((tool, i) => ({
+    const base = this.config.hotbar;
+    const slots = base.map((tool, i) => ({
       index: i,
       tool,
       label: labels[tool] || tool,
@@ -116,25 +144,26 @@ export class Game {
       seedId: tool === 'seed' ? s.selectedSeed : null
     }));
     const quick = this.quickSeeds();
-    for (let i = 0; i < 4; i++) {
-      const c = quick[i];
+    for (let i = slots.length; i < 9; i++) {
+      const c = quick[i - base.length];
       slots.push(c
-        ? { index: 5 + i, tool: 'seed', label: c.name, count: s.inventory.seeds[c.id] || 0, seedId: c.id }
-        : { index: 5 + i, tool: null, label: '---', count: null, seedId: null });
+        ? { index: i, tool: 'seed', label: c.name, count: s.inventory.seeds[c.id] || 0, seedId: c.id }
+        : { index: i, tool: null, label: '---', count: null, seedId: null });
     }
     return slots;
   }
 
   setTool(i) {
     const idx = clamp(Math.floor(i), 0, 8);
+    const base = this.config.hotbar;
     const quick = this.quickSeeds();
-    if (idx >= 5 && !quick[idx - 5]) {
+    if (idx >= base.length && !quick[idx - base.length]) {
       this.emit('toast', 'That seed slot is still locked.');
       this.emit('sound', 'error');
       return;
     }
     this.s.activeTool = idx;
-    if (idx >= 5) this.s.selectedSeed = quick[idx - 5].id;
+    if (idx >= base.length) this.s.selectedSeed = quick[idx - base.length].id;
     this.emit('sound', 'click');
     this.emit('dirty');
   }
@@ -171,12 +200,16 @@ export class Game {
 
   useTool(x, y) {
     const { tool, seedId } = this.resolveTool();
+    const t = this.tile(x, y);
+    if (t && t.object) return this.clearObject(x, y, tool);
+    this.emit('fx', { kind: 'swing', tool });
     switch (tool) {
       case 'hoe': return this.till(x, y);
       case 'wateringCan': return this.water(x, y);
       case 'seed': return this.plant(x, y, seedId);
       case 'fertilizer': return this.fertilize(x, y);
       case 'scythe': return this.harvest(x, y);
+      case 'axe': case 'pickaxe': return this.clearObject(x, y, tool);
       default: return false;
     }
   }
@@ -195,6 +228,20 @@ export class Game {
       this.emit('sound', 'click');
       this.emit('dialogue', { npc });
       return;
+    }
+    const t = this.tile(f.x, f.y);
+    const obj = t?.object;
+    if (obj) {
+      const drop = this.data.items.objectDrops[obj.kind];
+      const needed = this.data.items.objectTools[obj.kind];
+      if (drop?.forage && !needed) {
+        this.pickForage(f.x, f.y);
+        return;
+      }
+      if (needed) {
+        this.clearObject(f.x, f.y, this.resolveTool().tool);
+        return;
+      }
     }
     this.useTool(f.x, f.y);
   }
@@ -243,20 +290,76 @@ export class Game {
     this.emit('dirty');
   }
 
+  // ---- goals (the opening quest chain) ------------------------------------
+  goalView() {
+    const list = this.config.goals || [];
+    const cur = list[this.s.goals.index] || null;
+    return {
+      current: cur
+        ? { ...cur, have: Math.min(this.s.stats[GOAL_STAT[cur.stat]] || 0, cur.target) }
+        : null,
+      doneCount: this.s.goals.done.length,
+      total: list.length
+    };
+  }
+
+  checkGoals() {
+    const list = this.config.goals || [];
+    let guard = 0;
+    while (this.s.goals.index < list.length && guard++ < 40) {
+      const g = list[this.s.goals.index];
+      const val = this.s.stats[GOAL_STAT[g.stat]] || 0;
+      if (val < g.target) break;
+      this.completeGoal(g);
+    }
+  }
+
+  completeGoal(g) {
+    this.s.goals.done.push(g.id);
+    this.s.goals.index += 1;
+    this.s.goals.progress = 0;
+    const r = g.reward || {};
+    if (r.cash) this.s.cash += r.cash;
+    if (r.seeds) {
+      for (const [id, n] of Object.entries(r.seeds)) {
+        this.s.inventory.seeds[id] = (this.s.inventory.seeds[id] || 0) + n;
+      }
+    }
+    const bits = [`Farm Goal complete: ${g.desc}!`];
+    if (r.cash) bits.push(`+${formatMoney(r.cash)}`);
+    if (r.xp) bits.push(`+${r.xp} XP`);
+    if (r.seeds) bits.push(`+${Object.values(r.seeds).reduce((a, b) => a + b, 0)} seeds`);
+    this.emit('toast', bits.join(' '));
+    this.emit('fx', { text: 'GOAL COMPLETE!', kind: 'cash' });
+    this.emit('sound', 'levelup');
+    if (r.xp) this.addXp(r.xp, 'request');
+    this.emit('dirty');
+  }
+
   // ---- farm actions -------------------------------------------------------
   till(x, y) {
     const candidates = this.aoeTiles(x, y, 'hoe').filter(({ x: tx, y: ty }) => {
       const t = this.tile(tx, ty);
       return t && this.isTillable(tx, ty) && !t.tilled && !t.crop;
     });
-    if (!candidates.length) { this.emit('toast', 'Nothing to till here. Buy more land at the market.'); return 0; }
+    if (!candidates.length) {
+      const t = this.tile(x, y);
+      if (t?.object) {
+        this.emit('toast', `Clear the ${this.data.items.objectNames[t.object.kind] || t.object.kind} first.`);
+      } else {
+        this.emit('toast', 'Nothing to till here. Clear the land and stay on your fields.');
+      }
+      return 0;
+    }
     if (!this.spend('till')) return 0;
     for (const { x: tx, y: ty } of candidates) {
       this.tile(tx, ty).tilled = true;
       this.emit('fx', { x: tx, y: ty, kind: 'till' });
     }
+    this.s.stats.tilled += candidates.length;
     this.addXp(Leveling.xpFor(this.data, 'till') * candidates.length, 'till', x, y);
     this.emit('sound', 'till');
+    this.checkGoals();
     this.emit('dirty');
     return candidates.length;
   }
@@ -264,7 +367,7 @@ export class Game {
   water(x, y) {
     const candidates = this.aoeTiles(x, y, 'wateringCan').filter(({ x: tx, y: ty }) => {
       const t = this.tile(tx, ty);
-      return t && this.isTillable(tx, ty) && t.tilled && !t.watered;
+      return t && t.tilled && !t.watered;
     });
     if (!candidates.length) { this.emit('toast', 'No dry tilled soil here.'); return 0; }
     if (!this.spend('water')) return 0;
@@ -272,8 +375,10 @@ export class Game {
       this.tile(tx, ty).watered = true;
       this.emit('fx', { x: tx, y: ty, kind: 'water' });
     }
+    this.s.stats.watered += candidates.length;
     this.addXp(Leveling.xpFor(this.data, 'water') * candidates.length, 'water', x, y);
     this.emit('sound', 'water');
+    this.checkGoals();
     this.emit('dirty');
     return candidates.length;
   }
@@ -282,7 +387,11 @@ export class Game {
     const t = this.tile(x, y);
     const crop = this.data.cropsById[seedId];
     if (!crop) { this.emit('toast', 'Select a seed in your inventory first.'); return false; }
-    if (!t || !this.isTillable(x, y)) { this.emit('toast', 'Seeds only grow on your own farmland.'); return false; }
+    if (!t || !this.isTillable(x, y)) {
+      if (t?.object) this.emit('toast', `Clear the ${this.data.items.objectNames[t.object.kind] || t.object.kind} first.`);
+      else this.emit('toast', 'Seeds only grow on tilled soil inside your fields.');
+      return false;
+    }
     if (!t.tilled) { this.emit('toast', 'Till the soil with the Hoe first.'); return false; }
     if (t.crop) { this.emit('toast', 'That tile is already planted.'); return false; }
     if (!Economy.isCropUnlocked(this.data, this.s, crop)) {
@@ -302,6 +411,7 @@ export class Game {
     t.crop = Growth.createCrop(seedId);
 
     const first = Journal.discover(this.s, seedId);
+    this.s.stats.planted += 1;
     this.addXp(Leveling.xpFor(this.data, 'plant') + (first ? Leveling.xpFor(this.data, 'discover') : 0), 'plant', x, y);
     this.emit('fx', { x, y, text: first ? `Discovered ${crop.name}!` : `Planted ${crop.name}`, kind: 'text' });
     if (first) this.emit('toast', `Crop Journal updated: ${crop.name}.`);
@@ -309,6 +419,7 @@ export class Game {
       this.emit('toast', `${crop.name} is out of season (${crop.seasons.join('/')}); growth is paused.`);
     }
     this.emit('sound', 'plant');
+    this.checkGoals();
     this.emit('dirty');
     return true;
   }
@@ -317,7 +428,7 @@ export class Game {
     const t = this.tile(x, y);
     const tier = this.s.selectedFertilizer;
     const fert = this.data.items.fertilizers[tier];
-    if (!t || !t.tilled || !this.isTillable(x, y)) { this.emit('toast', 'Fertilizer goes on tilled soil.'); return false; }
+    if (!t || !t.tilled) { this.emit('toast', 'Fertilizer goes on tilled soil.'); return false; }
     if (!fert) { this.emit('toast', 'Select a fertilizer tier first.'); return false; }
     if (t.fert) { this.emit('toast', 'This soil is already fertilized.'); return false; }
     if ((this.s.inventory.fertilizer[tier] || 0) < 1) {
@@ -362,8 +473,102 @@ export class Game {
     this.addXp(Leveling.xpFor(this.data, 'harvest'), 'harvest', x, y);
     this.emit('fx', { x, y, text: `+${qty} ${crop.name}`, kind: 'harvest' });
     this.emit('sound', 'harvest');
+    this.checkGoals();
     this.emit('dirty');
     return qty;
+  }
+
+  // ---- clearing & foraging ------------------------------------------------
+  /**
+   * Strike the object on (x, y) with `tool`. Trees/stumps/branches/bushes need
+   * the Axe, rocks need the Pickaxe, weeds need the Scythe. Upgrade levels add
+   * one damage per swing. Returns true when the object is fully cleared.
+   */
+  clearObject(x, y, tool = this.resolveTool().tool) {
+    const t = this.tile(x, y);
+    const obj = t?.object;
+    if (!obj) {
+      this.emit('toast', 'Nothing to clear here.');
+      return false;
+    }
+    const needed = this.data.items.objectTools[obj.kind];
+    const drop = this.data.items.objectDrops[obj.kind];
+    if (!needed) {
+      if (drop?.forage) return this.pickForage(x, y);
+      this.emit('toast', 'Nothing to clear here.');
+      return false;
+    }
+    if (tool !== needed) {
+      this.emit('toast', `You need the ${this.data.items.toolLabels[needed]} for that.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    const action = needed === 'axe' ? 'chop' : needed === 'pickaxe' ? 'mine' : 'clear';
+    if (!this.spend(action)) return false;
+    this.emit('fx', { kind: 'swing', tool: needed });
+
+    const dmg = 1 + (this.s.upgrades[needed] || 0);
+    obj.hp -= dmg;
+    this.emit('sound', action === 'chop' ? 'chop' : action === 'mine' ? 'mine' : 'scythe');
+    this.emit('fx', {
+      x, y, kind: action === 'chop' ? 'chip' : action === 'mine' ? 'spark' : 'leaf'
+    });
+    if (obj.hp > 0) {
+      this.emit('fx', { x, y, text: `${obj.hp} more hit${obj.hp === 1 ? '' : 's'}`, kind: 'text' });
+      this.emit('dirty');
+      return false;
+    }
+
+    // ---- object cleared: hand out the drops --------------------------------
+    t.object = null;
+    this.s.stats.cleared += 1;
+    if (action === 'chop') this.s.stats.chopped += 1;
+    if (action === 'mine') this.s.stats.mined += 1;
+
+    if (drop) {
+      if (drop.resource) {
+        const n = randInt(`drop|${x}|${y}|${this.s.stats.cleared}`, drop.min, drop.max);
+        this.s.resources[drop.resource] = (this.s.resources[drop.resource] || 0) + n;
+        const name = this.data.items.resources[drop.resource]?.name || drop.resource;
+        this.emit('fx', { x, y, text: `+${n} ${name}`, kind: 'text' });
+      }
+      if (drop.forage) {
+        this.s.inventory.forage[drop.forage] = (this.s.inventory.forage[drop.forage] || 0) + 1;
+        const name = this.data.items.resources[drop.forage]?.name || drop.forage;
+        this.emit('fx', { x, y, text: `+1 ${name}`, kind: 'harvest' });
+      }
+      if (drop.bonusSeed && seededRandom(`bonus|${x}|${y}|${this.s.stats.cleared}`) < drop.bonusSeed) {
+        this.s.inventory.seeds.turnip = (this.s.inventory.seeds.turnip || 0) + 1;
+        this.emit('fx', { x, y, text: '+1 Turnip Seed', kind: 'harvest' });
+      }
+    }
+    this.addXp(Leveling.xpFor(this.data, action), action, x, y);
+    this.checkGoals();
+    this.emit('dirty');
+    return true;
+  }
+
+  /** Hand-pick a wild plant (flower / herb / berry bush). */
+  pickForage(x, y) {
+    const t = this.tile(x, y);
+    const obj = t?.object;
+    const drop = obj ? this.data.items.objectDrops[obj.kind] : null;
+    if (!obj || !drop?.forage) {
+      this.emit('toast', 'Nothing to gather here.');
+      return false;
+    }
+    if (!this.spend('forage')) return false;
+    t.object = null;
+    const id = drop.forage;
+    this.s.inventory.forage[id] = (this.s.inventory.forage[id] || 0) + 1;
+    this.s.stats.foraged += 1;
+    const name = this.data.items.resources[id]?.name || id;
+    this.addXp(Leveling.xpFor(this.data, 'forage'), 'forage', x, y);
+    this.emit('fx', { x, y, text: `+1 ${name}`, kind: 'harvest' });
+    this.emit('sound', 'forage');
+    this.checkGoals();
+    this.emit('dirty');
+    return true;
   }
 
   // ---- time / sleeping ----------------------------------------------------
@@ -371,15 +576,29 @@ export class Game {
     const growth = Growth.processDay(this.s, this.data);
     const info = Time.nextDay(this.s, this.data);
     this.s.requests = Requests.generateDaily(this.s, this.data);
+
+    // Weather for the new day; rain / snow waters every tilled tile overnight.
+    const w = Weather.weatherFor(this.s, this.data, info.absoluteDay);
+    this.s.weather = w;
+    let weatherWatered = 0;
+    if (Weather.watersFields(w)) {
+      for (const t of this.s.tiles) {
+        if (t.tilled && !t.watered) { t.watered = true; weatherWatered++; }
+      }
+    }
+    const spawned = spawnDailyForage(this.s, this.data, info.absoluteDay, this.config.forage?.perDay ?? 7);
+
     const parts = [];
     if (growth.grown) parts.push(`${growth.grown} crop${growth.grown === 1 ? '' : 's'} grew`);
     if (growth.matured) parts.push(`${growth.matured} ready to harvest`);
     if (growth.paused) parts.push(`${growth.paused} paused (dry or out of season)`);
     if (growth.withered) parts.push(`${growth.withered} withered`);
-    this.emit('day', { info, growth, auto });
+    if (weatherWatered) parts.push(`${Weather.label(w).toLowerCase()} watered ${weatherWatered} tiles`);
+    if (spawned) parts.push(`${spawned} wild plants appeared`);
+    this.emit('day', { info, growth, auto, weather: w });
     this.emit('toast', auto
-      ? `You fell asleep at 2:00. Day ${info.day}, ${info.season}.`
-      : `Day ${info.day}, ${info.season}. ${parts.length ? parts.join(', ') + '.' : ''}`);
+      ? `You fell asleep at 2:00. Day ${info.day}, ${info.season}. ${Weather.label(w)}.`
+      : `Day ${info.day}, ${info.season} · ${Weather.label(w)}. ${parts.length ? parts.join(', ') + '.' : ''}`);
     if (info.seasonChanged) this.emit('toast', `Season changed to ${info.season}! Check crop preferences.`);
     this.emit('sound', 'save');
     this.emit('save');
@@ -411,6 +630,7 @@ export class Game {
     this.addXp(Leveling.xpFor(this.data, 'sell') * n, 'sell');
     this.emit('fx', { text: `+${formatMoney(total)}`, kind: 'cash' });
     this.emit('sound', 'sell');
+    this.checkGoals();
     this.emit('dirty');
     return total;
   }
@@ -421,6 +641,29 @@ export class Game {
       total += this.sellCrop(id, this.s.inventory.crops[id] || 0);
     }
     if (total) this.emit('toast', `Sold the whole basket for ${formatMoney(total)}.`);
+    return total;
+  }
+
+  /** Sell gathered resources (wood / stone / fiber) or forage goods. */
+  sellResource(id, qty = 1) {
+    const res = this.data.items.resources[id];
+    if (!res) return 0;
+    const have = (this.s.resources[id] || 0) + (this.s.inventory.forage[id] || 0);
+    const n = Math.min(have, Math.max(1, Math.floor(qty)));
+    if (n < 1) { this.emit('toast', `No ${res.name} to sell.`); this.emit('sound', 'error'); return 0; }
+    let left = n;
+    const fromBulk = Math.min(this.s.resources[id] || 0, left);
+    this.s.resources[id] = (this.s.resources[id] || 0) - fromBulk;
+    left -= fromBulk;
+    if (left > 0) this.s.inventory.forage[id] = (this.s.inventory.forage[id] || 0) - left;
+    const total = Math.round(res.price * n * this.multiplier());
+    this.s.cash += total;
+    this.s.stats.totalEarned += total;
+    this.addXp(Leveling.xpFor(this.data, 'sell') * n, 'sell');
+    this.emit('fx', { text: `+${formatMoney(total)}`, kind: 'cash' });
+    this.emit('sound', 'sell');
+    this.checkGoals();
+    this.emit('dirty');
     return total;
   }
 
@@ -503,7 +746,7 @@ export class Game {
     if (this.s.cash < cost) { this.emit('toast', `Need ${formatMoney(cost)} for ${plot.name}.`); this.emit('sound', 'error'); return false; }
     this.s.cash -= cost;
     this.s.expansions.push(plot.id);
-    this.emit('toast', `${plot.name} unlocked! ${plot.w * plot.h} new tillable tiles.`);
+    this.emit('toast', `${plot.name} is yours! ${plot.w * plot.h} tiles — clear the overgrowth to farm it.`);
     this.emit('sound', 'levelup');
     this.emit('dirty');
     return true;
@@ -604,6 +847,15 @@ export class Game {
       this.data.npcAt(Math.floor(this.s.player.x), Math.floor(this.s.player.y));
     if (npc) return `E  Talk to ${npc.name}`;
     const t = this.tile(f.x, f.y);
+    const obj = t?.object;
+    if (obj) {
+      const names = this.data.items.objectNames;
+      const name = names[obj.kind] || obj.kind;
+      const needed = this.data.items.objectTools[obj.kind];
+      const drop = this.data.items.objectDrops[obj.kind];
+      if (!needed && drop?.forage) return `E  Pick ${name}`;
+      if (needed) return `E  ${this.data.items.toolLabels[needed]}: clear ${name}`;
+    }
     const { tool } = this.resolveTool();
     if (t && this.isTillable(f.x, f.y) && t.crop && Growth.isMature(this.data, t)) {
       return `E  Harvest ${this.data.cropsById[t.crop.id].name}`;
