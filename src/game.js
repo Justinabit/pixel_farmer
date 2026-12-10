@@ -18,6 +18,7 @@ import * as Compost from './systems/compost.js';
 import * as Requests from './systems/requests.js';
 import * as Journal from './systems/journal.js';
 import * as Weather from './systems/weather.js';
+import { levelCap, maxEnergy } from './systems/progression.js';
 
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
@@ -73,6 +74,8 @@ export class Game {
   absoluteDay() { return Time.absoluteDay(this.s, this.data); }
   seasonName() { return Time.seasonName(this.s, this.data); }
   multiplier() { return Economy.multiplier(this.data, this.s); }
+  maxEnergy() { return maxEnergy(this.data, this.s); }
+  levelCap() { return levelCap(this.data, this.s); }
   canRebirth() { return Rebirth.canRebirth(this.data, this.s); }
   weatherLabel() { return Weather.label(this.s.weather); }
 
@@ -268,7 +271,7 @@ export class Game {
     if (!this.config.stamina.enabled) return true;
     const cost = this.config.stamina.costs[action] || 0;
     if (this.s.stamina < cost) {
-      this.emit('toast', 'Too tired. Sleep in the farmhouse to restore stamina.');
+      this.emit('toast', 'Too tired. Sleep in the farmhouse or drink an Energy Drink to restore energy.');
       this.emit('sound', 'error');
       return false;
     }
@@ -278,11 +281,18 @@ export class Game {
 
   addXp(amount, reason, x, y) {
     if (amount <= 0) return;
+    const levelBefore = this.s.level;
+    const previousMaxEnergy = maxEnergy(this.data, this.s);
     const levels = Leveling.applyXp(this.data, this.s, amount);
     this.emit('fx', { x, y, text: `+${Math.round(amount)} XP`, kind: 'xp' });
     if (levels.length) {
+      const currentMaxEnergy = maxEnergy(this.data, this.s);
       this.emit('levelup', {
         levels,
+        levelBefore,
+        previousMaxEnergy,
+        maxEnergy: currentMaxEnergy,
+        energyIncrease: Math.max(0, currentMaxEnergy - previousMaxEnergy),
         unlocks: Leveling.unlocksForLevels(this.data, levels, this.s.rebirth.count)
       });
       this.emit('sound', 'levelup');
@@ -701,6 +711,58 @@ export class Game {
     return true;
   }
 
+  buyEnergyDrink(qty = 1) {
+    const item = this.data.items.energyDrink;
+    if (!item) return false;
+    const boughtToday = Math.max(0, Number(this.s.energyDrinkPurchases) || 0);
+    const room = Math.max(0, item.maxPerDay - boughtToday);
+    if (!room) {
+      this.emit('toast', `The market has a daily limit of ${item.maxPerDay} ${item.name}s.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    const n = Math.min(room, Math.max(1, Math.floor(qty)));
+    const cost = item.cost * n;
+    if (this.s.cash < cost) {
+      this.emit('toast', `Need ${formatMoney(cost)} for that.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    this.s.cash -= cost;
+    this.s.inventory.energyDrinks = (this.s.inventory.energyDrinks || 0) + n;
+    this.s.energyDrinkPurchases = boughtToday + n;
+    this.emit('toast', `Bought ${n} ${item.name}${n === 1 ? '' : 's'}.`);
+    this.emit('sound', 'sell');
+    this.emit('dirty');
+    return true;
+  }
+
+  drinkEnergy() {
+    const item = this.data.items.energyDrink;
+    const count = Math.max(0, Number(this.s.inventory.energyDrinks) || 0);
+    if (!item || count < 1) {
+      this.emit('toast', 'No Energy Drinks in your inventory. Buy one at the market.');
+      this.emit('sound', 'error');
+      return 0;
+    }
+    const maximum = this.maxEnergy();
+    const current = Math.max(0, Number(this.s.stamina) || 0);
+    if (current >= maximum) {
+      this.emit('toast', 'Energy is already full. Save the drink for later.');
+      this.emit('sound', 'error');
+      return 0;
+    }
+    const restored = Math.min(item.energy, maximum - current);
+    if (restored <= 0) return 0;
+    this.s.inventory.energyDrinks = count - 1;
+    this.s.stamina = Math.min(maximum, current + restored);
+    this.emit('fx', { text: `+${restored} energy`, kind: 'energy' });
+    this.emit('sound', 'drink');
+    this.emit('toast', `Restored ${restored} energy.`);
+    this.emit('dirty');
+    return restored;
+  }
+
   upgradeInfo(tool) {
     const lvl = this.s.upgrades[tool] || 0;
     const list = this.data.items.toolUpgrades[tool] || [];
@@ -806,7 +868,7 @@ export class Game {
     const nextCount = count + 1;
     return {
       eligible: this.canRebirth(),
-      levelCap: this.config.levelCap,
+      levelCap: this.levelCap(),
       count,
       nextCount,
       currentMultiplier: Rebirth.currentMultiplier(this.data, this.s),
@@ -822,7 +884,7 @@ export class Game {
   doRebirth() {
     const fresh = Rebirth.performRebirth(this.data, this.s);
     if (!fresh) {
-      this.emit('toast', `Rebirth unlocks at Level ${this.config.levelCap}.`);
+      this.emit('toast', `Rebirth unlocks at Level ${this.levelCap()}.`);
       this.emit('sound', 'error');
       return false;
     }

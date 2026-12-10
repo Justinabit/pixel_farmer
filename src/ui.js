@@ -52,8 +52,16 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     return swatch(crop.palette.fruit);
   }
 
-  function shortName(name, n = 9) {
-    return name.length > n ? `${name.slice(0, n - 1)}.` : name;
+  function iconClass(value) {
+    return String(value || 'empty').toLowerCase().replace(/[^a-z0-9-]/g, '-');
+  }
+
+  function pixelIcon(kind, label = '') {
+    return `<span class="pixel-icon icon-${iconClass(kind)}" aria-hidden="true"></span>${label ? `<span>${esc(label)}</span>` : ''}`;
+  }
+
+  function itemIcon(kind) {
+    return `<span class="item-icon">${pixelIcon(kind)}</span>`;
   }
 
   function tabsHtml(list, active) {
@@ -66,11 +74,15 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const g = getGame();
     if (!g) return;
     const s = g.s;
-    hud.date.textContent = `Day ${s.time.day}  ${g.seasonName()}  ${Time.dayPhase(s).name}`;
-    hud.time.textContent = formatClock(s.time.minutes);
+    hud.date.innerHTML = `${pixelIcon('calendar')}<span>Day ${s.time.day} · ${esc(g.seasonName())} · ${Time.dayPhase(s).name}</span>`;
+    hud.time.innerHTML = `${pixelIcon('clock')}<span>${formatClock(s.time.minutes)}</span>`;
     hud.hint.textContent = g.hint();
     hud.trend.textContent = `Market today: ${g.trendText()}  |  prices shift each day`;
-    if (hud.weather) hud.weather.textContent = `Weather: ${g.weatherLabel()}`;
+    if (hud.weather) {
+      const weather = s.weather || 'sun';
+      const weatherIcon = weather === 'rain' ? 'rain' : weather === 'snow' ? 'snow' : 'sun';
+      hud.weather.innerHTML = `${pixelIcon(weatherIcon)}<span>${esc(g.weatherLabel())}</span>`;
+    }
     if (hud.goal) {
       const gv = g.goalView();
       hud.goal.textContent = gv.current
@@ -85,20 +97,24 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const s = g.s;
     const data = g.data;
     refreshClock();
-    hud.cash.textContent = formatMoney(s.cash);
-    hud.level.textContent = `LV ${s.level}${s.level >= data.config.levelCap ? ' MAX' : ''}`;
+    hud.cash.innerHTML = `${pixelIcon('gold')}<span>${formatMoney(s.cash)}</span>`;
+    hud.level.innerHTML = `${pixelIcon('xp')}<span>LV ${s.level}${s.level >= g.levelCap() ? ' MAX' : ''}</span>`;
     const need = Leveling.xpToNext(data, s.level);
     hud.xpFill.style.width = `${clamp((s.xp / need) * 100, 0, 100)}%`;
     hud.xpText.textContent = `${Math.floor(s.xp)} / ${need} XP`;
     if (data.config.stamina.enabled) {
-      hud.stamina.innerHTML = `<span class="bar-label">Energy ${Math.round(s.stamina)}/${data.config.stamina.max}</span>
-        <span class="bar small"><span style="width:${clamp(s.stamina / data.config.stamina.max * 100, 0, 100)}%"></span></span>`;
+      const maximum = g.maxEnergy();
+      hud.stamina.innerHTML = `${pixelIcon('energy')}<span class="bar-label">Energy ${Math.round(s.stamina)}/${maximum}</span>
+        <span class="bar small"><span style="width:${clamp(s.stamina / maximum * 100, 0, 100)}%"></span></span>`;
     } else {
       hud.stamina.textContent = 'Energy: unlimited';
     }
     hud.multiplier.textContent = `Sales x${g.multiplier().toFixed(2)}  RB ${s.rebirth.count}`;
     if (hud.resources) {
-      hud.resources.textContent = `Wood ${s.resources.wood || 0}  Stone ${s.resources.stone || 0}  Fiber ${s.resources.fiber || 0}`;
+      hud.resources.innerHTML = [
+        ['wood', s.resources.wood || 0], ['stone', s.resources.stone || 0], ['fiber', s.resources.fiber || 0],
+        ['energy-drink', s.inventory.energyDrinks || 0]
+      ].map(([kind, count]) => `${pixelIcon(kind)}<span>${count}</span>`).join('');
     }
     hud.mute.textContent = settings.muted ? 'Sound: Off' : 'Sound: On';
     renderHotbar();
@@ -115,6 +131,15 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     return '--color-wood-dark';
   }
 
+  function hotbarIconKind(slot) {
+    if (!slot.tool) return 'empty';
+    if (slot.tool === 'wateringCan') return 'watering-can';
+    if (slot.tool === 'fertilizer') return 'fertilizer';
+    if (slot.tool === 'pickaxe') return 'pickaxe';
+    if (slot.tool === 'seed') return 'seed';
+    return slot.tool;
+  }
+
   function renderHotbar() {
     const g = getGame();
     if (!g) return;
@@ -123,8 +148,8 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       <button class="slot ${slot.index === g.s.activeTool ? 'active' : ''} ${slot.tool ? '' : 'empty'}"
               data-action="set-tool" data-index="${slot.index}" title="${esc(slot.label)}">
         <span class="slot-num">${slot.index + 1}</span>
-        <span class="slot-swatch" style="background:var(${token(iconToken(slot, g.data))})"></span>
-        <span class="slot-label">${esc(shortName(slot.label, 8))}</span>
+        ${pixelIcon(hotbarIconKind(slot))}
+        <span class="slot-label">${esc(slot.label)}</span>
         ${slot.count !== null ? `<span class="slot-count">${slot.count}</span>` : ''}
       </button>`).join('');
   }
@@ -221,6 +246,12 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
 
     return head('Inventory', `Day ${s.time.day}, ${g.seasonName()} · ${formatMoney(s.cash)} in your pocket`) + `
       <div class="panel-body">
+        <h3>Energy</h3>
+        <div class="row energy-row">${pixelIcon('energy-drink')}
+          <div class="row-main"><b>Energy Drinks</b><small>Restores up to ${data.items.energyDrink.energy} energy · ${s.energyDrinkPurchases || 0}/${data.items.energyDrink.maxPerDay} bought today</small></div>
+          <span class="row-num">x${s.inventory.energyDrinks || 0}</span>
+          <button class="btn small" data-action="drink-energy" ${(s.inventory.energyDrinks || 0) < 1 || s.stamina >= g.maxEnergy() ? 'disabled' : ''}>Drink</button>
+        </div>
         <h3>Seed packets <span class="muted">select one, then plant with 6 / E</span></h3>${seedRows}
         <h3>Harvest basket</h3>${cropRows}
         <h3>Resources <span class="muted">from clearing trees, rocks and weeds</span></h3>${resRows}
@@ -289,7 +320,16 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           </div></div>`;
       }).join('')}</div>`;
     } else if (tab === 'supplies') {
-      body = `<h3>Fertilizer</h3>` + Object.entries(data.items.fertilizers).map(([tier, f]) => `
+      const drink = data.items.energyDrink;
+      const boughtDrinks = s.energyDrinkPurchases || 0;
+      const drinkRoom = Math.max(0, drink.maxPerDay - boughtDrinks);
+      body = `<h3>Energy</h3>
+        <div class="row energy-row">${pixelIcon('energy-drink')}
+          <div class="row-main"><b>${esc(drink.name)}</b><small>${esc(drink.note)} · ${drink.energy} energy · ${boughtDrinks}/${drink.maxPerDay} bought today</small></div>
+          <span class="row-num">${drink.cost}g</span>
+          <button class="btn small" data-action="buy-energy-drink" data-qty="1" ${drinkRoom < 1 ? 'disabled' : ''}>Buy 1</button>
+          <button class="btn small" data-action="buy-energy-drink" data-qty="${drinkRoom}" ${drinkRoom < 1 ? 'disabled' : ''}>Buy ${drinkRoom || 'max'}</button></div>
+        <h3>Fertilizer</h3>` + Object.entries(data.items.fertilizers).map(([tier, f]) => `
         <div class="row">${swatch(f.swatch)}<div class="row-main"><b>${esc(f.name)}</b><small>${esc(f.note)} · have ${s.inventory.fertilizer[tier] || 0}</small></div>
           <span class="row-num">${f.cost}g</span>
           <button class="btn small" data-action="buy-fert" data-tier="${tier}" data-qty="1">Buy 1</button>
@@ -404,7 +444,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     }).join('');
     return head('Crop Journal', `Discovered ${p.discovered} / ${p.total} · Harvested ${p.harvested} / ${p.total}`) + `
       <div class="panel-body"><p class="hint-line">Plant a crop to discover it; harvest it once to complete the entry. This log is kept through rebirth.</p>
-      <div class="card-grid">${cards}</div></div>` + foot(`<span class="muted">TODO: add more crops in data/crops.json.</span><button class="btn" data-action="close-panel">Close</button>`);
+      <div class="card-grid">${cards}</div></div>` + foot(`<span class="muted">The journal grows with every new seed you discover.</span><button class="btn" data-action="close-panel">Close</button>`);
   }
 
   function requestsHTML(g) {
@@ -416,7 +456,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       const line = Requests.requestLine(s, data, r).replace(/^TODO placeholder:\s*/i, '');
       return `<div class="request-card ${r.completed ? 'done' : ''}">
         <div class="request-head">${swatch(npc?.palette.shirt || '--color-wood')}<b>${esc(r.npcName)}</b><span class="muted">${esc(npc?.role || '')}</span></div>
-        <p class="request-line">"${esc(line)}" <span class="todo-tag">TODO placeholder dialogue</span></p>
+        <p class="request-line">"${esc(line)}"</p>
         <div class="row">${swatchForCrop(data.cropsById[r.cropId])}
           <div class="row-main"><b>Deliver ${r.qty} ${esc(r.cropName)}</b><small>You have ${have} · Reward ${formatMoney(r.rewardCash)} + ${r.rewardXp} XP</small></div>
           <button class="btn small ${r.completed || have < r.qty ? 'disabled' : ''}" data-action="deliver-request" data-id="${esc(r.id)}">${r.completed ? 'Delivered' : 'Deliver'}</button></div>
@@ -424,13 +464,13 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     }).join('') : '<p class="empty">No requests today.</p>';
     return head('Village Requests', `Day ${s.time.day}, ${g.seasonName()} · refresh each morning`) + `
       <div class="panel-body"><p class="hint-line">Talk to villagers near the market, or deliver straight from here. Rewards give cash and XP.</p>${rows}</div>` +
-      foot(`<span class="muted">TODO: replace placeholder dialogue in data/npcs.json.</span><button class="btn" data-action="close-panel">Close</button>`);
+      foot(`<span class="muted">Requests refresh with the morning bell.</span><button class="btn" data-action="close-panel">Close</button>`);
   }
 
   function dialogueHTML(g, npc) {
     const s = g.s;
     const data = g.data;
-    const lines = npc.dialogue || ['TODO placeholder dialogue.'];
+    const lines = npc.dialogue || ['The valley feels peaceful today.'];
     const line = lines[dialogueLine % lines.length].replace(/^TODO placeholder:\s*/i, '');
     const req = s.requests.find((r) => r.npcId === npc.id && !r.completed);
     const have = req ? (s.inventory.crops[req.cropId] || 0) : 0;
@@ -438,7 +478,6 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       <div class="panel-body dialogue">
         <div class="portrait">${swatch(npc.palette.hat)}<div class="portrait-face">${swatch(npc.palette.hair)}<div class="portrait-shirt">${swatch(npc.palette.shirt)}</div></div></div>
         <blockquote>"${esc(line)}"</blockquote>
-        <span class="todo-tag">TODO: placeholder dialogue — see data/npcs.json</span>
         ${req ? `<div class="row">${swatchForCrop(data.cropsById[req.cropId])}
           <div class="row-main"><b>${esc(Requests.requestLine(s, data, req).replace(/^TODO placeholder:\s*/i, ''))}</b>
           <small>${req.qty} ${esc(req.cropName)} (have ${have}) · ${formatMoney(req.rewardCash)} + ${req.rewardXp} XP</small></div>
@@ -461,7 +500,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <button class="btn" data-action="open-panel" data-panel="logout">Logout</button>
         </div>
         <h3>Controls</h3>
-        <p class="hint-line">WASD / arrows move · E or Space interact (clear, plant, talk, forage) · 1-9 hotbar (1 Axe, 2 Pickaxe, 3 Hoe, 4 Watering Can, 5 Scythe, 6 Seeds, 7 Fertilizer) · I inventory · G goals · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click a nearby tile to face and interact with it.</p>
+        <p class="hint-line">WASD / arrows move · E or Space interact (clear, plant, talk, forage) · Q drink Energy Drink · 1-9 hotbar (1 Axe, 2 Pickaxe, 3 Hoe, 4 Watering Can, 5 Scythe, 6 Seeds, 7 Fertilizer) · I inventory · G goals · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click a nearby tile to face and interact with it.</p>
       </div>` + foot('<span class="muted">Progress autosaves on sleep and every few minutes.</span>');
   }
 
@@ -486,8 +525,11 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const unlocks = info.unlocks.length
       ? info.unlocks.map((u) => `<li><span class="pill">LV ${u.level}</span> <b>${esc(u.type)}</b> ${esc(u.name)}</li>`).join('')
       : '<li>No new unlocks at this level. Keep farming!</li>';
+    const energyLine = info.energyIncrease
+      ? `<div class="rebirth-figure energy-levelup"><span>Maximum energy</span><b>+${info.energyIncrease} · now ${info.maxEnergy}</b></div>`
+      : '';
     return `<div class="panel-head"><div><h2>LEVEL ${level}</h2><p class="panel-sub">${info.levels.length > 1 ? `Gained ${info.levels.length} levels` : 'A new level!'}</p></div></div>
-      <div class="panel-body"><p class="hint-line">Newly unlocked:</p><ul class="unlock-list">${unlocks}</ul></div>` +
+      <div class="panel-body">${energyLine}<p class="hint-line">Newly unlocked:</p><ul class="unlock-list">${unlocks}</ul></div>` +
       foot('<button class="btn primary" data-action="close-panel">Back to the farm</button>');
   }
 
@@ -497,7 +539,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     if (!i.eligible) {
       return head('Rebirth', 'Prestige your farm') + `
         <div class="panel-body">
-          <p class="hint-line">Rebirth becomes available at <b>Level ${i.levelCap}</b> (TODO: tune levelCap in data/config.json). You are currently Level ${s.level}.</p>
+          <p class="hint-line">Rebirth becomes available at <b>Level ${i.levelCap}</b>. You are currently Level ${s.level}.</p>
           <div class="bar big"><span style="width:${clamp(s.level / i.levelCap * 100, 0, 100)}%"></span></div>
           <div class="split-cols">
             <div><h3>Resets</h3><ul class="plain">${i.resets.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>
@@ -509,7 +551,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     if (rebirthStep === 0) {
       const newCrops = i.newCrops.length
         ? i.newCrops.map((c) => `<div class="row">${swatchForCrop(c)}<div class="row-main"><b>${esc(c.name)}</b><small>${esc(c.seasons.join(' / '))} · needs LV ${c.requiredLevel} · base ${c.baseSellPrice}g</small></div></div>`).join('')
-        : '<p class="empty">TODO: add a crop for this tier in data/crops.json. You still gain the permanent cash bonus.</p>';
+        : '<p class="empty">No new seed tier yet, but you still gain the permanent cash bonus.</p>';
       return head('Rebirth', `${esc(i.currentTier.name)} → ${esc(i.nextTier.name)}`) + `
         <div class="panel-body">
           <div class="rebirth-figure"><span>Sales multiplier</span>
@@ -619,6 +661,8 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       case 'sell-resource': g.sellResource(d.id, Number(d.qty)); break;
       case 'buy-seed': g.buySeed(d.id, Number(d.qty)); break;
       case 'buy-fert': g.buyFertilizer(d.tier, Number(d.qty)); break;
+      case 'buy-energy-drink': g.buyEnergyDrink(Number(d.qty)); break;
+      case 'drink-energy': g.drinkEnergy(); break;
       case 'buy-upgrade': g.buyUpgrade(d.tool); break;
       case 'buy-compost-upgrade': g.buyCompostUpgrade(); break;
       case 'buy-expansion': g.buyExpansion(d.id); break;

@@ -1,5 +1,7 @@
 // Clock, day/night phases and seasons. Pure functions over `state` + `data`.
 
+import { maxEnergy } from './progression.js';
+
 export function absoluteDay(state, data) {
   return state.time.season * data.config.time.daysPerSeason + (state.time.day - 1);
 }
@@ -16,14 +18,37 @@ export function hour(state) {
   return Math.floor(state.time.minutes / 60);
 }
 
-/** Day/night tint used by the renderer. */
+function smoothstep(value) {
+  const t = Math.max(0, Math.min(1, value));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Visual day/night tint. The clock remains the game's existing clock; only
+ * the renderer-facing alpha is smoothed across two-hour dawn and three-hour
+ * dusk windows so a minute tick cannot pop the scene between flat colors.
+ */
 export function dayPhase(state) {
-  const h = hour(state);
-  if (h < 6) return { name: 'Night', alpha: 0.48, tint: '--color-sky-night' };
-  if (h < 8) return { name: 'Dawn', alpha: 0.14, tint: '--color-sky-dusk' };
-  if (h < 17) return { name: 'Day', alpha: 0, tint: '--color-sky-day' };
-  if (h < 20) return { name: 'Dusk', alpha: 0.2, tint: '--color-sky-dusk' };
-  return { name: 'Night', alpha: 0.48, tint: '--color-sky-night' };
+  const minutes = ((state.time.minutes % 1440) + 1440) % 1440;
+  let name = 'Night';
+  let tint = '--color-sky-night';
+  let alpha = 0.48;
+
+  if (minutes >= 360 && minutes < 480) {
+    name = 'Dawn';
+    tint = '--color-sky-dusk';
+    alpha = 0.48 * (1 - smoothstep((minutes - 360) / 120));
+  } else if (minutes >= 480 && minutes < 1020) {
+    name = 'Day';
+    tint = '--color-sky-day';
+    alpha = 0;
+  } else if (minutes >= 1020 && minutes < 1200) {
+    name = 'Dusk';
+    tint = '--color-sky-dusk';
+    alpha = 0.48 * smoothstep((minutes - 1020) / 180);
+  }
+
+  return { name, alpha, tint, nightStrength: alpha / 0.48 };
 }
 
 /** Advance the clock by real seconds. Returns true when the day should end. */
@@ -40,7 +65,8 @@ export function nextDay(state, data) {
     state.time.season = (state.time.season + 1) % data.config.time.seasons.length;
   }
   state.time.minutes = data.config.time.startHour * 60;
-  state.stamina = data.config.stamina.max;
+  state.stamina = maxEnergy(data, state);
+  state.energyDrinkPurchases = 0;
   state.stats.totalDays = (state.stats.totalDays || 0) + 1;
   return {
     day: state.time.day,

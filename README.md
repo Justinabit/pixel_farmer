@@ -121,6 +121,7 @@ node tests/loop.test.mjs    # or: npm test
 | `W A S D` / arrow keys | Move (free run across the whole map) |
 | `E` / `Space` | Interact: clear, till, plant, water, harvest, forage, talk, use stations |
 | `1`–`9` | Select hotbar slot (1 Axe, 2 Pickaxe, 3 Hoe, 4 Watering Can, 5 Scythe, 6 Seed Bag, 7 Fertilizer, 8–9 quick seeds) |
+| `Q` | Drink an Energy Drink from your inventory |
 | `G` | Farm Goals (the opening quest chain) |
 | `I` | Inventory |
 | `J` | Crop Journal |
@@ -131,7 +132,7 @@ node tests/loop.test.mjs    # or: npm test
 | `N` | Sleep / advance a day (or walk to the farmhouse door) |
 | `P` / `Escape` | Pause menu / close panel |
 | Mouse | Click an adjacent tile to face + interact; click hotbar to select |
-| Touch | On-screen D-pad, `ACT` and `TOOL` buttons |
+| Touch | On-screen D-pad, `ACT`, `TOOL` and `DRINK` buttons |
 
 **Phase 1 — house, player, tools.** Every new game starts at your farmhouse with
 a full toolbelt and an overgrown field. The **Farm Goals** chain (`G`) walks you
@@ -142,7 +143,7 @@ chop / mine / forage → build your fortune.
 plant with the Seed Bag → water with the Can (or let rain do it) → (optional)
 fertilize → sleep in the farmhouse to advance a day → harvest ripe crops with
 the Scythe → sell at the market stall **or** compost into fertilizer → buy
-seeds, field deeds, tool upgrades → level up → rebirth at the level cap.
+seeds, field deeds, tool upgrades → level up → rebirth at the dynamic level cap (10 levels per rebirth tier).
 
 `C`, `M`, `B`, `G` and `N` are shortcuts for the in-world stations; `E` facing
 the building still works. The clock pauses while any panel is open.

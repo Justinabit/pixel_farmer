@@ -85,7 +85,14 @@ export function createHomepage(canvas, settings) {
     px(cx - 7, cy - 6, 14, 12, body);
     px(cx - 6, cy - 7, 12, 14, body);
     px(cx - 9, cy - 3, 18, 6, body);
-    if (!isDay) px(cx + 3, cy - 5, 5, 10, sky); // crescent bite
+    if (!isDay) {
+      px(cx + 3, cy - 5, 5, 10, sky); // crescent bite
+      px(cx - 2, cy - 3, 2, 2, alphaOf(sky, 0.38));
+      px(cx - 5, cy + 2, 2, 1, alphaOf(sky, 0.32));
+    } else {
+      px(cx - 3, cy - 2, 2, 2, alphaOf(C('--color-white'), 0.35));
+      px(cx + 3, cy + 2, 2, 1, alphaOf(C('--color-white'), 0.28));
+    }
     return { light, nightW, horizon, isDay };
   }
 
@@ -95,12 +102,17 @@ export function createHomepage(canvas, settings) {
       const speed = 1.6 + i * 0.55;
       const cw = 26 + (i % 3) * 10;
       const cy = 12 + i * 13 + Math.sin(t * 0.15 + i) * 2;
-      let cx = (seededRandom(`cloud-${i}`) * (W + 80) + t * speed) % (W + 80) - 40;
+      const cx = (seededRandom(`cloud-${i}`) * (W + 80) + t * speed) % (W + 80) - 40;
       const col = alphaOf(C('--color-white'), 0.82);
-      px(cx, cy + 4, cw, 6, col);
-      px(cx + 5, cy + 1, cw - 12, 5, col);
-      px(cx + 12, cy - 2, cw - 22, 5, col);
-      px(cx + cw - 4, cy + 6, 5, 4, col);
+      const shade = alphaOf(C('--color-sky-dusk'), 0.18);
+      // Stepped puffs create a readable cloud silhouette at 16-bit scale.
+      px(cx + 2, cy + 7, cw - 4, 5, shade);
+      px(cx, cy + 5, cw, 6, col);
+      px(cx + 4, cy + 2, 10, 7, col);
+      px(cx + 12, cy - 1, 13, 10, col);
+      px(cx + 23, cy + 2, 12, 8, col);
+      px(cx + cw - 8, cy + 5, 8, 5, col);
+      px(cx + 7, cy + 10, cw - 17, 2, shade);
     }
   }
 
@@ -123,17 +135,44 @@ export function createHomepage(canvas, settings) {
   function drawBarn(horizon) {
     const bx = Math.floor(W * 0.69);
     const by = horizon - 31;
+    const outlineCol = C('--color-outline');
     px(bx, by + 12, 46, 25, C('--color-red'));
-    outline(bx, by + 12, 46, 25, C('--color-wood-dark'), 2);
-    // roof (stepped)
-    for (let i = 0; i < 5; i++) px(bx - 3 + i * 3, by + 12 - i * 3, 52 - i * 6, 4, C('--color-wood-dark'));
+    px(bx + 2, by + 14, 42, 21, C('--color-red'));
+    outline(bx, by + 12, 46, 25, outlineCol, 2);
+    // Shingled stepped roof with a small cupola.
+    for (let i = 0; i < 5; i++) {
+      px(bx - 3 + i * 3, by + 12 - i * 3, 52 - i * 6, 4, C('--color-wood-dark'));
+      px(bx + i * 3, by + 12 - i * 3, 46 - i * 6, 1, C('--color-wood'));
+    }
+    px(bx + 20, by - 5, 8, 7, C('--color-wood-dark'));
+    px(bx + 22, by - 4, 4, 4, C('--color-sky-day'));
+    // Timber cross braces and a loft window.
+    px(bx + 3, by + 15, 3, 20, C('--color-wood-dark'));
+    px(bx + 40, by + 15, 3, 20, C('--color-wood-dark'));
+    px(bx + 4, by + 17, 38, 2, C('--color-wood-dark'));
+    px(bx + 7, by + 32, 31, 2, C('--color-wood-dark'));
+    px(bx + 20, by + 15, 3, 7, C('--color-wood-dark'));
+    px(bx + 24, by + 15, 3, 7, C('--color-wood-dark'));
+    px(bx + 19, by + 17, 10, 6, C('--color-sky-day'));
+    px(bx + 23, by + 17, 2, 6, C('--color-wood-dark'));
+    // Hayloft window and a bale beside the door.
     px(bx + 4, by + 16, 10, 8, C('--color-hay'));
     px(bx + 5, by + 17, 8, 6, C('--color-gold'));
-    // doors
+    px(bx + 6, by + 17, 2, 6, C('--color-cream'));
+    px(bx + 4, by + 28, 10, 6, C('--color-hay'));
+    px(bx + 5, by + 29, 8, 1, C('--color-wood'));
+    px(bx + 5, by + 32, 8, 1, C('--color-wood'));
+    // Split doors with iron hinges and a small latch.
     px(bx + 17, by + 22, 14, 15, C('--color-cream'));
     px(bx + 23, by + 22, 2, 15, C('--color-red'));
     px(bx + 17, by + 29, 14, 2, C('--color-red'));
+    px(bx + 18, by + 25, 2, 2, C('--color-wood-dark'));
+    px(bx + 28, by + 25, 2, 2, C('--color-wood-dark'));
+    px(bx + 22, by + 29, 2, 2, C('--color-gold'));
+    // Chimney and a short smoke stack.
     px(bx + 35, by + 4, 6, 10, C('--color-wood-dark'));
+    px(bx + 36, by + 5, 4, 8, C('--color-stone-3'));
+    px(bx + 35, by + 3, 6, 2, C('--color-stone-1'));
   }
 
   // TODO: replace with a fence sprite strip.

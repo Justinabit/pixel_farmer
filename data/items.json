@@ -4,6 +4,14 @@
     "TODO: tune tool upgrade costs, level gates and area sizes.",
     "TODO: tune resource sell prices and clearing drop amounts."
   ],
+  "energyDrink": {
+    "name": "Energy Drink",
+    "cost": 40,
+    "energy": 40,
+    "maxPerDay": 3,
+    "swatch": "--color-gold",
+    "note": "Restores energy, up to your maximum."
+  },
   "fertilizers": {
     "basic": {
       "name": "Basic Fertilizer", "cost": 18, "growthReduction": 0.2,

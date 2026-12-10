@@ -1,9 +1,10 @@
 // Prestige: reset the run, keep the journal + rebirth count + permanent bonus.
 
 import { createNewState } from '../state.js';
+import { levelCap } from './progression.js';
 
 export function canRebirth(data, state) {
-  return state.level >= data.config.levelCap; // TODO: levelCap tuned in config.json
+  return state.level >= levelCap(data, state);
 }
 
 export function currentMultiplier(data, state) {

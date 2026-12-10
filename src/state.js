@@ -5,6 +5,7 @@
 
 import { deepClone } from './util.js';
 import { generateWorld, worldSeedFor, spawnDailyForage } from './world.js';
+import { maxEnergy } from './systems/progression.js';
 
 export function createNewState(data, meta = {}) {
   const c = data.config;
@@ -30,7 +31,8 @@ export function createNewState(data, meta = {}) {
     rebirth: { count: 0 },
     time: { day: 1, season: 0, minutes: c.time.startHour * 60 },
     player: { x: c.player.x, y: c.player.y, dir: c.player.dir },
-    stamina: c.stamina.max,
+    stamina: maxEnergy(data, { level: 1 }),
+    energyDrinkPurchases: 0,
     weather: 'sun',
 
     tiles: Array.from({ length: cols * rows }, (_, i) => ({
@@ -45,7 +47,8 @@ export function createNewState(data, meta = {}) {
       seeds: deepClone(c.startingSeeds),
       crops: {},
       fertilizer: deepClone(c.startingFertilizer),
-      forage: {}
+      forage: {},
+      energyDrinks: 0
     },
     resources: { wood: 0, stone: 0, fiber: 0 },
     compost: [],
@@ -84,7 +87,8 @@ export function sanitizeState(data, raw) {
     seeds: { ...base.inventory.seeds, ...(raw.inventory?.seeds || {}) },
     crops: { ...(raw.inventory?.crops || {}) },
     fertilizer: { ...base.inventory.fertilizer, ...(raw.inventory?.fertilizer || {}) },
-    forage: { ...(raw.inventory?.forage || {}) }
+    forage: { ...(raw.inventory?.forage || {}) },
+    energyDrinks: Math.max(0, Number(raw.inventory?.energyDrinks) || 0)
   };
   out.resources = { ...base.resources, ...(raw.resources || {}) };
   out.journal = {
@@ -106,6 +110,12 @@ export function sanitizeState(data, raw) {
   out.weather = typeof raw.weather === 'string' ? raw.weather : base.weather;
   out.cols = base.cols;
   out.rows = base.rows;
+  out.energyDrinkPurchases = Math.max(0, Number(raw.energyDrinkPurchases) || 0);
+  const loadedMaxEnergy = maxEnergy(data, out);
+  const loadedEnergy = Number(raw.stamina);
+  out.stamina = Number.isFinite(loadedEnergy)
+    ? Math.max(0, Math.min(loadedMaxEnergy, loadedEnergy))
+    : loadedMaxEnergy;
 
   // Terrain string from the save (or regenerate from the seed for old saves).
   if (typeof raw.terrain === 'string' && raw.terrain.length === base.cols * base.rows) {

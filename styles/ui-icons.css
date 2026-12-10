@@ -1,0 +1,58 @@
+/* Pixel UI symbols: block silhouettes built from theme tokens, never emoji or
+   external images. These are intentionally small so the HUD remains compact. */
+
+.pixel-icon {
+  position: relative;
+  display: inline-block;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+  image-rendering: pixelated;
+}
+.pixel-icon::before, .pixel-icon::after { content: ""; position: absolute; display: block; }
+.icon-empty::before { inset: 4px; border: 2px dashed var(--color-wood); }
+.icon-calendar::before { left: 2px; top: 4px; width: 14px; height: 11px; background: var(--color-parchment); border: 2px solid var(--color-ink); }
+.icon-calendar::after { left: 3px; top: 2px; width: 3px; height: 5px; background: var(--color-ink); box-shadow: 8px 0 0 var(--color-ink), 1px 6px 0 var(--color-gold), 5px 6px 0 var(--color-gold); }
+.icon-clock::before { left: 2px; top: 2px; width: 14px; height: 14px; background: var(--color-cream); border: 2px solid var(--color-ink); }
+.icon-clock::after { left: 8px; top: 5px; width: 2px; height: 7px; background: var(--color-ink); box-shadow: 2px 5px 0 var(--color-ink); transform: rotate(35deg); transform-origin: 1px 6px; }
+.icon-gold::before { left: 3px; top: 3px; width: 12px; height: 12px; background: var(--color-gold); border: 2px solid var(--color-ink); }
+.icon-gold::after { left: 8px; top: 5px; width: 2px; height: 8px; background: var(--color-cream); box-shadow: -2px 2px 0 var(--color-cream), 2px 4px 0 var(--color-cream); }
+.icon-energy::before { left: 6px; top: 1px; width: 7px; height: 11px; background: var(--color-gold); border: 2px solid var(--color-ink); transform: skew(-14deg); }
+.icon-energy::after { left: 4px; top: 9px; width: 8px; height: 7px; background: var(--color-gold); border-right: 2px solid var(--color-ink); transform: skew(-14deg); }
+.icon-xp::before { left: 2px; top: 2px; width: 14px; height: 14px; background: var(--color-spring-bloom); border: 2px solid var(--color-ink); transform: rotate(45deg) scale(.72); }
+.icon-xp::after { left: 7px; top: 7px; width: 4px; height: 4px; background: var(--color-white); }
+.icon-sun::before { left: 5px; top: 5px; width: 8px; height: 8px; background: var(--color-gold); border: 2px solid var(--color-ink); box-shadow: 0 -5px 0 -1px var(--color-gold), 0 5px 0 -1px var(--color-gold), -5px 0 0 -1px var(--color-gold), 5px 0 0 -1px var(--color-gold); }
+.icon-sun::after { left: 2px; top: 2px; width: 2px; height: 2px; background: var(--color-gold); box-shadow: 12px 0 0 var(--color-gold), 0 12px 0 var(--color-gold), 12px 12px 0 var(--color-gold); }
+.icon-rain::before { left: 2px; top: 4px; width: 14px; height: 7px; background: var(--color-cream); border: 2px solid var(--color-ink); box-shadow: 3px -3px 0 -1px var(--color-cream), 8px -2px 0 -1px var(--color-cream); }
+.icon-rain::after { left: 4px; top: 13px; width: 2px; height: 4px; background: var(--color-water-4); box-shadow: 5px -1px 0 var(--color-water-4), 10px 0 0 var(--color-water-4); transform: skew(-18deg); }
+.icon-snow::before { left: 4px; top: 4px; width: 10px; height: 10px; background: var(--color-white); border: 2px solid var(--color-ink); }
+.icon-snow::after { left: 8px; top: 1px; width: 2px; height: 16px; background: var(--color-frost); box-shadow: -5px 5px 0 -1px var(--color-frost), 5px 5px 0 -1px var(--color-frost); transform: rotate(45deg); }
+.icon-axe::before { left: 8px; top: 2px; width: 3px; height: 15px; background: var(--color-wood-2); border: 1px solid var(--color-ink); transform: rotate(25deg); }
+.icon-axe::after { left: 2px; top: 2px; width: 9px; height: 7px; background: var(--color-stone-3); border: 2px solid var(--color-ink); }
+.icon-pickaxe::before { left: 8px; top: 4px; width: 3px; height: 13px; background: var(--color-wood-2); border: 1px solid var(--color-ink); transform: rotate(-22deg); }
+.icon-pickaxe::after { left: 2px; top: 2px; width: 14px; height: 3px; background: var(--color-stone-3); border: 2px solid var(--color-ink); transform: rotate(-10deg); }
+.icon-hoe::before { left: 8px; top: 1px; width: 3px; height: 16px; background: var(--color-wood-2); border: 1px solid var(--color-ink); }
+.icon-hoe::after { left: 3px; top: 13px; width: 12px; height: 3px; background: var(--color-stone-3); border: 2px solid var(--color-ink); }
+.icon-watering-can::before { left: 3px; top: 6px; width: 10px; height: 9px; background: var(--color-water-3); border: 2px solid var(--color-ink); }
+.icon-watering-can::after { left: 1px; top: 3px; width: 5px; height: 3px; border: 2px solid var(--color-stone-3); box-shadow: 11px 5px 0 -1px var(--color-wood-2); }
+.icon-scythe::before { left: 8px; top: 1px; width: 3px; height: 16px; background: var(--color-wood-2); border: 1px solid var(--color-ink); transform: rotate(22deg); }
+.icon-scythe::after { left: 5px; top: 2px; width: 10px; height: 4px; background: var(--color-stone-3); border: 2px solid var(--color-ink); transform: skew(-25deg); }
+.icon-seed::before { left: 3px; top: 8px; width: 12px; height: 8px; background: var(--color-hay); border: 2px solid var(--color-ink); }
+.icon-seed::after { left: 8px; top: 2px; width: 3px; height: 8px; background: var(--color-foliage-3); border: 1px solid var(--color-ink); box-shadow: -4px 4px 0 -1px var(--color-foliage-4), 4px 2px 0 -1px var(--color-foliage-4); }
+.icon-fertilizer::before { left: 3px; top: 5px; width: 12px; height: 11px; background: var(--color-soil-3); border: 2px solid var(--color-ink); }
+.icon-fertilizer::after { left: 6px; top: 2px; width: 7px; height: 4px; background: var(--color-hay); border: 2px solid var(--color-ink); }
+.icon-energy-drink::before { left: 4px; top: 2px; width: 10px; height: 14px; background: var(--color-gold); border: 2px solid var(--color-ink); }
+.icon-energy-drink::after { left: 6px; top: 0; width: 6px; height: 4px; background: var(--color-cream); border: 2px solid var(--color-ink); box-shadow: 2px 7px 0 -1px var(--color-white), 0 10px 0 -1px var(--color-hay); }
+.icon-wood::before { left: 2px; top: 6px; width: 14px; height: 8px; background: var(--color-wood-3); border: 2px solid var(--color-ink); }
+.icon-wood::after { left: 5px; top: 8px; width: 8px; height: 3px; background: var(--color-wood-5); box-shadow: 3px 0 0 var(--color-wood-1); }
+.icon-stone::before { left: 2px; top: 5px; width: 14px; height: 11px; background: var(--color-stone-3); border: 2px solid var(--color-ink); transform: skew(-12deg); }
+.icon-stone::after { left: 5px; top: 7px; width: 4px; height: 2px; background: var(--color-stone-5); box-shadow: 5px 3px 0 var(--color-stone-1); }
+.icon-fiber::before { left: 8px; top: 1px; width: 3px; height: 16px; background: var(--color-foliage-3); border: 1px solid var(--color-ink); transform: rotate(13deg); }
+.icon-fiber::after { left: 3px; top: 6px; width: 7px; height: 3px; background: var(--color-foliage-4); box-shadow: 5px 5px 0 var(--color-foliage-2); transform: rotate(-22deg); }
+.icon-crop::before { left: 7px; top: 5px; width: 3px; height: 12px; background: var(--color-foliage-2); border: 1px solid var(--color-ink); }
+.icon-crop::after { left: 4px; top: 2px; width: 9px; height: 8px; background: var(--color-gold); border: 2px solid var(--color-ink); box-shadow: -3px 6px 0 -1px var(--color-foliage-4), 5px 7px 0 -1px var(--color-foliage-4); }
+
+.item-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 24px; }
+.hud-chip .pixel-icon { width: 16px; height: 16px; flex-basis: 16px; transform: scale(.82); transform-origin: center; }
+.slot > .pixel-icon { width: 24px; height: 24px; flex-basis: 24px; }

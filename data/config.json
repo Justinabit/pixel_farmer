@@ -1,6 +1,6 @@
 {
   "_TODO": [
-    "TODO: tune startingCash, levelCap, time.minutesPerSecond and stamina costs for pacing.",
+    "TODO: tune startingCash, progression caps / XP steps, time.minutesPerSecond and stamina costs for pacing.",
     "TODO: tune weather.chanceRain / chanceSnow and forage.perDay.",
     "TODO: tune goal rewards in goals[] (the opening quest chain).",
     "TODO: tune expansion.costScale and economy.priceFluctuation."
@@ -54,6 +54,8 @@
   "stamina": {
     "enabled": true,
     "max": 120,
+    "levelBase": 1,
+    "perLevel": 5,
     "costs": {
       "till": 4, "water": 2, "plant": 2, "fertilize": 2, "harvest": 3,
       "chop": 5, "mine": 6, "clear": 2, "forage": 0
@@ -89,6 +91,12 @@
   "compost": { "delayDays": 2, "qualityThreshold": 120, "maxJobs": 8 },
   "economy": { "priceFluctuation": 0.2 },
   "levelCap": 10,
+  "progression": {
+    "rebirthLevelStep": 10,
+    "rebirthTierOffset": 1,
+    "xpLinearStart": 10,
+    "xpLinearStep": 60
+  },
   "autosaveMinutes": 3,
   "tools": { "baseArea": { "w": 1, "h": 1 } },
   "hotbar": ["axe", "pickaxe", "hoe", "wateringCan", "scythe", "seed", "fertilizer"],
