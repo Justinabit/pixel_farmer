@@ -219,11 +219,24 @@ export function createBuildingArt(data, theme, C) {
     px(4, 6, w - 8, 1, R('wood', 4));
     px(w / 2 - 20, 2, 40, 9, R('wood', 0));
     px(w / 2 - 18, 3, 36, 7, C('--color-cream'));
-    ctx.font = '6px "Pixelify Sans", monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = ink;
-    ctx.fillText('MARKET', w / 2, 7);
+    const glyphs = {
+      M: ['101', '111', '111', '101', '101'],
+      A: ['010', '101', '111', '101', '101'],
+      R: ['110', '101', '110', '101', '101'],
+      K: ['101', '110', '100', '110', '101'],
+      E: ['111', '100', '110', '100', '111'],
+      T: ['111', '010', '010', '010', '010']
+    };
+    const word = 'MARKET';
+    const letterStart = Math.floor(w / 2) - 12;
+    for (let i = 0; i < word.length; i++) {
+      const rows = glyphs[word[i]];
+      for (let row = 0; row < rows.length; row++) {
+        for (let col = 0; col < rows[row].length; col++) {
+          if (rows[row][col] === '1') px(letterStart + i * 4 + col, 4 + row, 1, 1, ink);
+        }
+      }
+    }
 
     // Crates of produce: distinct shapes and colors, no image assets.
     const crate = (x, y, color, accent) => {
@@ -336,12 +349,17 @@ export function createBuildingArt(data, theme, C) {
     const key = `prop|${kind}|${variant % 3}|${seasonName}`;
     return cache.get(key, dims[0], dims[1], (px) => {
       if (kind === 'fenceV') {
+        // A sturdy center post with short side rails reads as a fence corner
+        // segment, not a ladder of repeated rungs.
         softShadow(px, 1, 14, 14, alphaOf(ink, 0.12));
-        px(2, 2, 12, 3, R('wood', 0)); px(2, 11, 12, 3, R('wood', 0));
-        px(3, 3, 10, 1, R('wood', 4)); px(3, 12, 10, 1, R('wood', 3));
-        px(5, 2, 2, 12, R('wood', 1)); px(9, 2, 2, 12, R('wood', 1));
-        px(5, 3, 1, 10, R('wood', 4)); px(9, 3, 1, 10, R('wood', 3));
-        if (seasonName === 'Winter') { px(2, 2, 12, 1, C('--color-white')); px(2, 12, 12, 1, C('--color-white')); }
+        px(6, 2, 4, 13, R('wood', 0));
+        px(7, 3, 2, 11, R('wood', 3));
+        for (const y of [5, 10]) {
+          px(1, y, 6, 2, R('wood', 0)); px(10, y, 5, 2, R('wood', 0));
+          px(1, y, 5, 1, R('wood', 4)); px(10, y, 4, 1, R('wood', 3));
+        }
+        px(6, 2, 4, 1, R('wood', 4));
+        if (seasonName === 'Winter') { px(1, 5, 5, 1, C('--color-white')); px(10, 5, 4, 1, C('--color-white')); }
       } else if (kind === 'fence') {
         softShadow(px, 1, 14, 14, alphaOf(ink, 0.12));
         if (variant % 3 === 2) {

@@ -26,7 +26,7 @@
     },
     {
       "id": "pip", "name": "Pip", "role": "Village Kid", "x": 57, "y": 21,
-      "palette": { "hair": "--color-gold", "shirt": "--color-leaf", "hat": "--color-red" },
+      "palette": { "hair": "--color-gold", "shirt": "--color-leaf", "hat": "--color-teal" },
       "dialogue": [
         "TODO placeholder: One day I will run the biggest farm in the valley.",
         "TODO placeholder: I counted the clouds. There were seven. Maybe eight.",

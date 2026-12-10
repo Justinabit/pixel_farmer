@@ -21,6 +21,18 @@ const SIDES = [
 
 function kindOf(ch) { return CHAR_KIND[ch] || 'grass'; }
 
+function ditherGrass(px, x, y, seedKey, colors) {
+  // Half the usual speckle candidates keeps the grass field calmer while
+  // retaining its seeded texture and deterministic tile signatures.
+  for (let i = 0; i < 3; i++) {
+    const r = seededRandom(`${seedKey}|${i}`);
+    if (r <= 0.35) continue;
+    const px0 = x + 1 + Math.floor(seededRandom(`${seedKey}|x|${i}`) * 14);
+    const py0 = y + 1 + Math.floor(seededRandom(`${seedKey}|y|${i}`) * 14);
+    px(px0, py0, 1, 1, colors[Math.floor(r * colors.length) % colors.length]);
+  }
+}
+
 export function createTerrainArt(data, theme, C) {
   const TILE = data.config.world.tile;
   const COLS = data.config.world.cols;
@@ -115,11 +127,11 @@ export function createTerrainArt(data, theme, C) {
   }
 
   function drawGrassTile(px, game, x, y, bx, by, key) {
-    const variant = Math.floor(seededRandom(`${key}|grass|${x}|${y}`) * 5);
+    const variant = Math.floor(seededRandom(`${key}|grass|${x}|${y}`) * 9);
     const r = seededRandom(`${key}|grassdetail|${x}|${y}`);
     const shade = seasonal.shade;
     const lit = seasonal.leaf;
-    dither(px, bx, by, `${key}|grassspeck|${x}|${y}`, [
+    ditherGrass(px, bx, by, `${key}|grassspeck|${x}|${y}`, [
       alphaOf(shade, 0.22), alphaOf(lit, 0.24), alphaOf(R('grass', 4), 0.3)
     ]);
 
@@ -144,7 +156,7 @@ export function createTerrainArt(data, theme, C) {
       px(bx + 8, by + 6, 3, 2, R('foliage', 1));
       px(bx + 9, by + 7, 2, 2, lit);
       px(bx + 6, by + 10, 3, 2, R('foliage', 2));
-      if (seasonal.name === 'Spring' && r > 0.6) px(bx + 7, by + 5, 2, 2, seasonal.bloom);
+      if (seasonal.name === 'Spring' && r > 0.8) px(bx + 7, by + 5, 2, 2, seasonal.bloom);
     } else if (variant === 2) {
       // Pebbles with a soft shadow and lit top-left face.
       px(bx + 3, by + 11, 5, 2, alphaOf(ink, 0.14));
@@ -154,14 +166,16 @@ export function createTerrainArt(data, theme, C) {
       px(bx + 11, by + 5, 2, 2, R('stone', 1));
       px(bx + 11, by + 5, 1, 1, R('stone', 4));
     } else if (variant === 3) {
-      // Wildflower with a season-specific bloom and a tiny white catchlight.
-      px(bx + 8, by + 7, 1, 7, shade);
-      px(bx + 6, by + 10, 2, 1, lit);
-      px(bx + 9, by + 9, 2, 1, lit);
-      px(bx + 6, by + 4, 5, 1, seasonal.bloom);
-      px(bx + 7, by + 3, 3, 3, seasonal.bloom);
-      px(bx + 9, by + 6, 3, 1, seasonal.bloom);
-      px(bx + 8, by + 4, 1, 1, C('--color-gold'));
+      // Decorative ground flowers form a low, two-bloom cluster; forageable
+      // flowers remain taller with a single dark-outlined blossom.
+      px(bx + 7, by + 9, 1, 5, shade);
+      px(bx + 12, by + 10, 1, 4, shade);
+      px(bx + 5, by + 11, 2, 1, lit);
+      px(bx + 8, by + 12, 2, 1, lit);
+      px(bx + 5, by + 7, 2, 2, seasonal.bloom);
+      px(bx + 11, by + 8, 2, 2, seasonal.bloom);
+      px(bx + 6, by + 7, 1, 1, C('--color-gold'));
+      px(bx + 12, by + 8, 1, 1, C('--color-white'));
     } else {
       drawTuft(bx + 2, by + 3, 1);
       drawTuft(bx + 11, by + 8, 1);
@@ -170,7 +184,7 @@ export function createTerrainArt(data, theme, C) {
 
     // Seasonal ground details keep all four seasons visually distinct.
     if (seasonal.name === 'Spring') {
-      if (r > 0.72) {
+      if (r > 0.86) {
         px(bx + 12, by + 3, 2, 1, seasonal.bloom);
         px(bx + 13, by + 4, 1, 1, C('--color-white'));
       }

@@ -111,8 +111,9 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
 
   const season = Time.seasonInfo(s, data);
   const phase = Time.dayPhase(s);
-  const night = phase.lightStrength > 0.01;
+  const night = phase.lightStrength > 0;
   const p = s.player;
+  const targetTile = game.facingTile();
 
   // ---- cached terrain layer ------------------------------------------------
   const art = getSceneArt(game, data, theme, C);
@@ -214,11 +215,19 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
         draw: () => {
           ctx.drawImage(parts.base, bx + parts.ox + sx, by + parts.oy + sy, parts.base.width, parts.base.height);
           if (!parts.canopy) return;
-          // A player standing behind the trunk gets a translucent canopy.
+          // Fade a canopy that occludes the farmer or the tile being targeted.
+          const canopyX = bx + parts.ox + sx;
+          const canopyY = by + parts.oy + sy;
+          const canopyRight = canopyX + parts.canopy.width;
+          const canopyBottom = canopyY + parts.canopy.height;
           const behind = p.y * TILE < by + TILE * 0.75 && Math.abs(p.x * TILE - (bx + 8)) < 20;
+          const targetX = targetTile.x * TILE, targetY = targetTile.y * TILE;
+          const coversTarget = targetTile.x >= 0 && targetTile.y >= 0
+            && targetX < canopyRight && targetX + TILE > canopyX
+            && targetY < canopyBottom && targetY + TILE > canopyY;
           ctx.save();
-          ctx.globalAlpha = behind ? 0.42 : 1;
-          ctx.drawImage(parts.canopy, bx + parts.ox + sx, by + parts.oy + sy, parts.canopy.width, parts.canopy.height);
+          ctx.globalAlpha = behind || coversTarget ? 0.42 : 1;
+          ctx.drawImage(parts.canopy, canopyX, canopyY, parts.canopy.width, parts.canopy.height);
           ctx.restore();
         }
       });
@@ -252,6 +261,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
     draw: () => {
       const bx = Math.round(p.x * TILE - 8);
       const by = Math.round(p.y * TILE - 12);
+      px(bx + 4, by + 19, 12, 2, alphaOf(C(OUTLINE_TOKEN), 0.18));
       ctx.drawImage(playerSprite, bx - 2, by + 1, playerSprite.width, playerSprite.height);
       if (!swing) return;
       const k = 1 - clamp((swing.life ?? 0) / (swing.maxLife || 0.3), 0, 1);
@@ -275,7 +285,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   for (const e of entities) e.draw();
 
   // ---- facing tile highlight ----------------------------------------------
-  const f = game.facingTile();
+  const f = targetTile;
   if (f.x >= 0 && f.y >= 0 && f.x < COLS && f.y < ROWS) {
     outline(f.x * TILE, f.y * TILE, TILE, TILE, alphaOf(C('--color-white'), 0.85), 1);
   }
