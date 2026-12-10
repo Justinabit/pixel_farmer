@@ -3,7 +3,7 @@
 // drawImage, clipping, transforms, alpha compositing and a 3x5 pixel font.
 // The browser game still uses the real Canvas 2D API; this file is tooling only.
 
-import { deflateSync } from 'node:zlib';
+import { deflateSync, inflateSync } from 'node:zlib';
 
 const GLYPHS = {
   A: ['010', '101', '111', '101', '101'], B: ['110', '101', '110', '101', '110'],
@@ -207,6 +207,11 @@ class FakeContext {
     } else if (args.length >= 8) {
       [sx, sy, sw, sh, dx, dy, dw, dh] = args;
     }
+    // Tooling hook: the headless tests inspect the last blit (scale checks).
+    this.lastDraw = {
+      src: { x: sx, y: sy, w: sw, h: sh },
+      dst: { x: dx, y: dy, w: dw, h: dh }
+    };
     const r = this._deviceRect(dx, dy, dw, dh);
     const alpha = this.globalAlpha;
     const dstData = this.canvas.data;
@@ -296,6 +301,66 @@ export function encodePNG(width, height, rgba) {
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))
   ]);
+}
+
+/**
+ * Decode a non-interlaced 8-bit RGB/RGBA PNG into a FakeCanvas, so tooling can
+ * feed real image files (e.g. the farmer sheet) into drawWorldScene.
+ */
+export function decodePNG(buffer) {
+  let pos = 8;
+  let width = 0, height = 0, colorType = 6;
+  const idat = [];
+  while (pos < buffer.length) {
+    const len = buffer.readUInt32BE(pos);
+    const type = buffer.toString('ascii', pos + 4, pos + 8);
+    const data = buffer.subarray(pos + 8, pos + 8 + len);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      colorType = data[9];
+    } else if (type === 'IDAT') idat.push(data);
+    pos += len + 12;
+    if (type === 'IEND') break;
+  }
+  const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : 1;
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = width * channels;
+  const pixels = new Uint8ClampedArray(width * height * channels);
+  for (let y = 0; y < height; y++) {
+    const row = y * (stride + 1);
+    const filter = raw[row];
+    const src = raw.subarray(row + 1, row + 1 + stride);
+    for (let x = 0; x < stride; x++) {
+      const a = x >= channels ? pixels[y * stride + x - channels] : 0;
+      const b = y > 0 ? pixels[(y - 1) * stride + x] : 0;
+      const c = y > 0 && x >= channels ? pixels[(y - 1) * stride + x - channels] : 0;
+      let v = src[x];
+      if (filter === 1) v += a;
+      else if (filter === 2) v += b;
+      else if (filter === 3) v += (a + b) >> 1;
+      else if (filter === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+        v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      }
+      pixels[y * stride + x] = v & 255;
+    }
+  }
+  const canvas = new FakeCanvas();
+  canvas.width = width;
+  canvas.height = height;
+  if (channels === 4) {
+    canvas.data.set(pixels);
+  } else {
+    for (let i = 0; i < width * height; i++) {
+      canvas.data[i * 4] = pixels[i * channels];
+      canvas.data[i * 4 + 1] = pixels[i * channels + 1];
+      canvas.data[i * 4 + 2] = pixels[i * channels + 2];
+      canvas.data[i * 4 + 3] = channels === 3 ? 255 : pixels[i];
+    }
+  }
+  return canvas;
 }
 
 export function installFakeDOM(theme) {

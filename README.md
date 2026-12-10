@@ -1,6 +1,8 @@
 # Pixel Farmer
 
-A single-player, open-ended farming life simulation / light RPG built with **vanilla HTML, CSS and JavaScript** and a **Canvas 2D renderer**. No game engine, no build step, no external assets. Everything (accounts, saves, audio, art) runs fully client-side.
+A single-player, open-ended farming life simulation / light RPG built with **vanilla HTML, CSS and JavaScript** and a **Canvas 2D renderer**. No game engine, no build step. Everything (accounts, saves, audio, art) runs fully client-side.
+
+The only image file in the project is the player's sprite sheet, [`assets/sprites/farmer.png`](assets/sprites/farmer.png) (64x128, 4x4 frames of 16x32). Every other sprite — villagers, trees, crops, buildings, tools, particles — is still drawn procedurally in code.
 
 Inspired by Stardew Valley: a **wide overgrown world** you must **clear before you can farm** — trees, stumps, branches, rocks, weeds and bushes cover the land until you cut them down with your tools. Gather **Wood / Stone / Fiber**, forage wild plants, weather the seasons, and grow a homestead out of the wilderness.
 
@@ -17,6 +19,9 @@ pixel-farmer/
 ├── styles/
 │   ├── theme.css               # @theme palette (ONLY place with color values)
 │   └── main.css                # layout, HUD, hotbar, minimap, panels, modals
+├── assets/
+│   └── sprites/
+│       └── farmer.png          # player sprite sheet, 64x128 (do not edit)
 ├── data/                       # ALL balance numbers + content (JSON)
 │   ├── config.json             # wide world, weather, goals, tools, plots, time
 │   ├── crops.json              # crop definitions & season preferences
@@ -34,7 +39,10 @@ pixel-farmer/
 │   ├── save.js                 # localStorage accounts + 3 save slots
 │   ├── auth.js                 # register / login / logout (Web Crypto)
 │   ├── game.js                 # DOM-free core: all state mutations
-│   ├── renderer.js             # camera-follow Canvas 2D procedural world
+│   ├── renderer.js             # camera-follow Canvas 2D world (sheet + procedural art)
+│   ├── art/
+│   │   ├── sheets.js           # farmer sheet loader, frame layout, player geometry
+│   │   └── view.js             # zoom, integer pixel scale, screen <-> world projection
 │   ├── homepage.js             # animated parallax landing scene
 │   ├── audio.js                # Web Audio SFX + optional ambient loop
 │   ├── input.js                # keyboard, hotbar, mouse, touch D-pad
@@ -51,7 +59,11 @@ pixel-farmer/
 │       ├── requests.js         # daily NPC requests
 │       └── journal.js          # crop discovery log
 └── tests/
-    └── loop.test.mjs           # headless end-to-end loop test (Node)
+    ├── loop.test.mjs           # headless end-to-end loop test (Node)
+    ├── progression.test.mjs    # levels, energy milestones, energy drinks
+    ├── time.test.mjs           # clock and day-phase maths
+    ├── visual-contract.test.mjs # palette, sprites, determinism, reduced motion
+    └── sprites.test.mjs        # farmer sheet, walk frames, zoom, clicks, fallback
 ```
 
 Build order used: **config/data + world generator + game systems first → UI second → animated renderer → end-to-end test**.
@@ -84,7 +96,34 @@ smoke, swaying trees and crops, a day/night tint and warm lit windows at night.
 
 ---
 
-## 3. The `@theme` block
+## 3. The player sprite sheet and the pixel scale
+
+`assets/sprites/farmer.png` is a 64x128 sheet: 16x32 frames on a transparent
+background, columns 0-3 are the walk cycle (0 and 2 are the standing poses) and
+rows are `0 down, 1 left, 2 right, 3 up`. The file is used exactly as supplied —
+never recoloured, resized or regenerated.
+
+- `src/art/sheets.js` loads it with a relative URL before the first game frame.
+  If the file is missing, slow or not exactly 64x128, it logs **one** warning and
+  the game keeps drawing the original procedural farmer. Nothing freezes or
+  blanks out, and `drawWorldScene()` still works headlessly with no image.
+- The farmer is drawn at native 16x32 with `imageSmoothingEnabled = false` at
+  `x = round(x*16 - 8)`, `y = round(y*16 - 24)`, so the feet stay where they were
+  and collision is untouched. Entities are still sorted by the tile under the
+  feet. Held tools and swings are aligned to the sheet's hands in all four
+  directions; facing up, the tool is drawn behind the body. The ground marker
+  and the canopy fade remain (the fade now covers the full 32px height).
+- Walk frames advance on elapsed walking time at about 8 frames per second, not
+  on the refresh rate; idle and reduced motion hold frame 0.
+
+Scaling is Stardew-style: `scale = max(1, round(zoom * devicePixelRatio))`
+device pixels per art pixel, so the world blits at a whole-number scale and
+never stretches by a fraction. The camera, click test, minimap view box and
+weather particles all read the same art-pixel viewport.
+
+---
+
+## 4. The `@theme` block
 
 Defined up front in [`styles/theme.css`](styles/theme.css), and it is the **only** place in the project that contains literal color values. Every CSS rule uses `var(--color-*)`, and the Canvas renderer reads the same tokens with `getComputedStyle()` in `src/theme.js`.
 
@@ -95,7 +134,7 @@ the tokens working with no build step.
 
 ---
 
-## 4. Run instructions
+## 5. Run instructions
 
 ```bash
 cd pixel-farmer
@@ -106,15 +145,15 @@ node server.js          # then open http://localhost:3000
 
 A static server is required because the game uses ES modules and `fetch()`es the JSON data files. Web Crypto (`crypto.subtle`) requires a secure context, which `localhost` and `https://` provide.
 
-Run the headless logic test:
+Run the headless test suites:
 
 ```bash
-node tests/loop.test.mjs    # or: npm test
+npm test                    # loop, progression, time, visual contract, sprites
 ```
 
 ---
 
-## 5. Controls
+## 6. Controls
 
 | Key | Action |
 | --- | --- |
@@ -134,6 +173,10 @@ node tests/loop.test.mjs    # or: npm test
 | Mouse | Click an adjacent tile to face + interact; click hotbar to select |
 | Touch | On-screen D-pad, `ACT`, `TOOL` and `DRINK` buttons |
 
+**Zoom.** Pause (`P` / `Esc`) → Settings → **Zoom 2x / 3x / 4x**. It applies
+immediately and is saved with the other settings. The default is 3x, or 2x below
+640px wide; saves made before Zoom existed get that default too.
+
 **Phase 1 — house, player, tools.** Every new game starts at your farmhouse with
 a full toolbelt and an overgrown field. The **Farm Goals** chain (`G`) walks you
 through the whole loop: clear the land → till → plant → water → harvest → sell →
@@ -150,7 +193,7 @@ the building still works. The clock pauses while any panel is open.
 
 ---
 
-## 6. TODO placeholders
+## 7. TODO placeholders
 
 A consolidated list is kept here; each item is also marked in the relevant source file.
 
@@ -163,7 +206,7 @@ A consolidated list is kept here; each item is also marked in the relevant sourc
 - [ ] JSON cannot contain `//` comments, so tuning notes live in `_TODO` arrays/fields inside each data file (and as `// TODO` comments in the JS that consumes them).
 - [ ] `index.html` + `src/screens.js`: marketing-style copy / tagline / feature blurb placeholders (deliberately left empty — no invented stats, testimonials or status indicators).
 - [ ] `src/save.js` / `src/auth.js`: **client-side SHA-256 + salt is NOT production-grade authentication**. A real backend, server-side password hashing (Argon2/bcrypt), rate limiting and session tokens are required for true accounts.
-- [ ] `src/renderer.js` / `src/homepage.js`: every sprite is drawn procedurally; each `draw*()` function is marked where a real pixel-art spritesheet could replace it.
+- [ ] `src/renderer.js` / `src/homepage.js`: every sprite **except the player** is drawn procedurally; each `draw*()` function is marked where a real pixel-art spritesheet could replace it. The player uses `assets/sprites/farmer.png` via `src/art/sheets.js`.
 - [ ] `styles/theme.css`: remove the `:root` mirror if a Tailwind v4 build step is introduced.
 - [ ] Touch controls are a basic stretch implementation; no pathfinding or gamepad support yet.
 - [ ] Mining cave, fishing, crafting (fences / scarecrows) and house upgrades are natural next steps on top of the resource layer.

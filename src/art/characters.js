@@ -21,6 +21,16 @@ const SWINGS = {
   fertilizer: [[-5, -3], [0, -1], [5, 2], [8, 5]]
 };
 
+// Where an idle tool sits relative to the hand, per facing. Used when the
+// player is drawn from the farmer sheet (the tools stay procedural). The tool
+// is pushed outwards so it reads beside the body instead of over it.
+const HOLDS = {
+  down: { x: 3, y: 5 },
+  left: { x: -5, y: 4 },
+  right: { x: 5, y: 4 },
+  up: { x: 3, y: 3 }
+};
+
 export function createCharacterArt(data, theme, C) {
   const R = (material, index) => ramp(C, material, index);
   const ink = C(OUTLINE_TOKEN);
@@ -280,5 +290,12 @@ export function createCharacterArt(data, theme, C) {
     return { x: x + dx, y: y + dy };
   }
 
-  return { sprite, toolSprite, swingOffset, cache };
+  // Neutral "carrying" offset for the sheet-drawn farmer's hand.
+  function holdOffset(tool, dir = 'down') {
+    if (!SWINGS[tool]) return { x: 0, y: 0 };
+    const hold = HOLDS[dir] || HOLDS.down;
+    return { x: hold.x, y: hold.y };
+  }
+
+  return { sprite, toolSprite, swingOffset, holdOffset, cache };
 }
