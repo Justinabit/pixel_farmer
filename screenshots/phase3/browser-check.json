@@ -1,0 +1,515 @@
+{
+  "pageErrors": [],
+  "consoleErrors": [],
+  "failedRequests": [],
+  "fontNote": "External Google Fonts CSS replaced with empty CSS for the sandbox; production fallback font is used.",
+  "pause": {
+    "elapsed": 0,
+    "hp": 10,
+    "events": []
+  },
+  "windupLock": {
+    "player": {
+      "x": 8.5,
+      "y": 15.5,
+      "dir": "down"
+    },
+    "active": 0,
+    "stamina": 120,
+    "hp": 10
+  },
+  "strike": {
+    "elapsed": 0.2333333333333333,
+    "hp": 9,
+    "events": [
+      {
+        "name": "sound",
+        "payload": "chop",
+        "elapsed": 0.2333333333333333,
+        "hp": 9
+      },
+      {
+        "name": "fx",
+        "payload": {
+          "x": 8,
+          "y": 16,
+          "kind": "chip"
+        },
+        "elapsed": 0.2333333333333333,
+        "hp": 9
+      },
+      {
+        "name": "fx",
+        "payload": {
+          "x": 8,
+          "y": 16,
+          "text": "9 more hits",
+          "kind": "text"
+        },
+        "elapsed": 0.2333333333333333,
+        "hp": 9
+      }
+    ]
+  },
+  "recovered": {
+    "hp": 9,
+    "drawColumns": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "smoothing": [
+      false
+    ]
+  },
+  "reduced": {
+    "columns": [
+      0
+    ],
+    "hp": 8,
+    "events": [
+      {
+        "name": "sound",
+        "payload": "chop",
+        "elapsed": 0.2333333333333333,
+        "hp": 8
+      },
+      {
+        "name": "fx",
+        "payload": {
+          "x": 8,
+          "y": 16,
+          "kind": "chip"
+        },
+        "elapsed": 0.2333333333333333,
+        "hp": 8
+      },
+      {
+        "name": "fx",
+        "payload": {
+          "x": 8,
+          "y": 16,
+          "text": "8 more hits",
+          "kind": "text"
+        },
+        "elapsed": 0.2333333333333333,
+        "hp": 8
+      }
+    ]
+  },
+  "tools": {
+    "axe": {
+      "tile": {
+        "tilled": false,
+        "watered": false,
+        "fert": null,
+        "crop": null,
+        "object": {
+          "kind": "tree",
+          "hp": 1,
+          "v": 0
+        }
+      },
+      "stamina": 115,
+      "events": [
+        {
+          "name": "sound",
+          "payload": "chop",
+          "elapsed": 0.2333333333333333,
+          "hp": 1
+        },
+        {
+          "name": "fx",
+          "payload": {
+            "x": 8,
+            "y": 16,
+            "kind": "chip"
+          },
+          "elapsed": 0.2333333333333333,
+          "hp": 1
+        },
+        {
+          "name": "fx",
+          "payload": {
+            "x": 8,
+            "y": 16,
+            "text": "1 more hit",
+            "kind": "text"
+          },
+          "elapsed": 0.2333333333333333,
+          "hp": 1
+        }
+      ],
+      "columns": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    "pickaxe": {
+      "tile": {
+        "tilled": false,
+        "watered": false,
+        "fert": null,
+        "crop": null,
+        "object": {
+          "kind": "rock",
+          "hp": 1,
+          "v": 0
+        }
+      },
+      "stamina": 114,
+      "events": [
+        {
+          "name": "sound",
+          "payload": "mine",
+          "elapsed": 0.2333333333333333,
+          "hp": 1
+        },
+        {
+          "name": "fx",
+          "payload": {
+            "x": 8,
+            "y": 16,
+            "kind": "spark"
+          },
+          "elapsed": 0.2333333333333333,
+          "hp": 1
+        },
+        {
+          "name": "fx",
+          "payload": {
+            "x": 8,
+            "y": 16,
+            "text": "1 more hit",
+            "kind": "text"
+          },
+          "elapsed": 0.2333333333333333,
+          "hp": 1
+        }
+      ],
+      "columns": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    "hoe": {
+      "tile": {
+        "tilled": true,
+        "watered": false,
+        "fert": null,
+        "crop": null,
+        "object": null
+      },
+      "stamina": 116,
+      "events": [
+        {
+          "name": "fx",
+          "payload": {
+            "x": 8,
+            "y": 16,
+            "kind": "till"
+          },
+          "elapsed": 0.2333333333333333,
+          "hp": 0
+        },
+        {
+          "name": "fx",
+          "payload": {
+            "x": 8,
+            "y": 16,
+            "text": "+1 XP",
+            "kind": "xp"
+          },
+          "elapsed": 0.2333333333333333,
+          "hp": 0
+        },
+        {
+          "name": "sound",
+          "payload": "till",
+          "elapsed": 0.2333333333333333,
+          "hp": 0
+        }
+      ],
+      "columns": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    "wateringCan": {
+      "tile": {
+        "tilled": true,
+        "watered": true,
+        "fert": null,
+        "crop": null,
+        "object": null
+      },
+      "stamina": 118,
+      "events": [
+        {
+          "name": "fx",
+          "payload": {
+            "x": 8,
+            "y": 16,
+            "kind": "water"
+          },
+          "elapsed": 0.2333333333333333,
+          "hp": 0
+        },
+        {
+          "name": "fx",
+          "payload": {
+            "x": 8,
+            "y": 16,
+            "text": "+2 XP",
+            "kind": "xp"
+          },
+          "elapsed": 0.2333333333333333,
+          "hp": 0
+        },
+        {
+          "name": "sound",
+          "payload": "water",
+          "elapsed": 0.2333333333333333,
+          "hp": 0
+        }
+      ],
+      "columns": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    "scythe": {
+      "tile": {
+        "tilled": true,
+        "watered": false,
+        "fert": null,
+        "crop": null,
+        "object": null
+      },
+      "stamina": 117,
+      "events": [
+        {
+          "name": "fx",
+          "payload": {
+            "x": 8,
+            "y": 16,
+            "text": "+8 XP",
+            "kind": "xp"
+          },
+          "elapsed": 0.2333333333333333,
+          "hp": 0
+        },
+        {
+          "name": "fx",
+          "payload": {
+            "x": 8,
+            "y": 16,
+            "text": "+1 Turnip",
+            "kind": "harvest"
+          },
+          "elapsed": 0.2333333333333333,
+          "hp": 0
+        },
+        {
+          "name": "fx",
+          "payload": {
+            "x": 8,
+            "y": 16,
+            "kind": "harvest"
+          },
+          "elapsed": 0.2333333333333333,
+          "hp": 0
+        },
+        {
+          "name": "sound",
+          "payload": "harvest",
+          "elapsed": 0.2333333333333333,
+          "hp": 0
+        }
+      ],
+      "columns": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    "seed": {
+      "tile": {
+        "tilled": true,
+        "watered": false,
+        "fert": null,
+        "crop": {
+          "id": "turnip",
+          "progress": 0,
+          "unwatered": 0,
+          "withered": false
+        },
+        "object": null
+      },
+      "stamina": 118,
+      "events": [
+        {
+          "name": "fx",
+          "payload": {
+            "x": 8,
+            "y": 16,
+            "text": "+13 XP",
+            "kind": "xp"
+          },
+          "elapsed": 0.2333333333333333,
+          "hp": 0
+        },
+        {
+          "name": "fx",
+          "payload": {
+            "x": 8,
+            "y": 16,
+            "text": "Discovered Turnip!",
+            "kind": "text"
+          },
+          "elapsed": 0.2333333333333333,
+          "hp": 0
+        },
+        {
+          "name": "fx",
+          "payload": {
+            "x": 8,
+            "y": 16,
+            "kind": "leaf"
+          },
+          "elapsed": 0.2333333333333333,
+          "hp": 0
+        },
+        {
+          "name": "sound",
+          "payload": "plant",
+          "elapsed": 0.2333333333333333,
+          "hp": 0
+        }
+      ],
+      "columns": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    "fertilizer": {
+      "tile": {
+        "tilled": true,
+        "watered": false,
+        "fert": "basic",
+        "crop": null,
+        "object": null
+      },
+      "stamina": 118,
+      "events": [
+        {
+          "name": "fx",
+          "payload": {
+            "x": 8,
+            "y": 16,
+            "text": "+3 XP",
+            "kind": "xp"
+          },
+          "elapsed": 0.2333333333333333,
+          "hp": 0
+        },
+        {
+          "name": "fx",
+          "payload": {
+            "x": 8,
+            "y": 16,
+            "text": "Basic Fertilizer",
+            "kind": "text"
+          },
+          "elapsed": 0.2333333333333333,
+          "hp": 0
+        },
+        {
+          "name": "fx",
+          "payload": {
+            "x": 8,
+            "y": 16,
+            "kind": "till"
+          },
+          "elapsed": 0.2333333333333333,
+          "hp": 0
+        },
+        {
+          "name": "sound",
+          "payload": "plant",
+          "elapsed": 0.2333333333333333,
+          "hp": 0
+        }
+      ],
+      "columns": [
+        0,
+        1,
+        2,
+        3
+      ]
+    }
+  },
+  "levelupPause": {
+    "elapsed": 0.2333333333333333,
+    "level": 2,
+    "object": null,
+    "events": [
+      {
+        "name": "sound",
+        "payload": "chop",
+        "elapsed": 0.2333333333333333,
+        "hp": 0
+      },
+      {
+        "name": "fx",
+        "payload": {
+          "x": 8,
+          "y": 16,
+          "kind": "chip"
+        },
+        "elapsed": 0.2333333333333333,
+        "hp": 0
+      },
+      {
+        "name": "fx",
+        "payload": {
+          "x": 8,
+          "y": 16,
+          "text": "+5 Wood",
+          "kind": "text"
+        },
+        "elapsed": 0.2333333333333333,
+        "hp": 0
+      },
+      {
+        "name": "fx",
+        "payload": {
+          "x": 8,
+          "y": 16,
+          "text": "+4 XP",
+          "kind": "xp"
+        },
+        "elapsed": 0.2333333333333333,
+        "hp": 0
+      },
+      {
+        "name": "sound",
+        "payload": "levelup",
+        "elapsed": 0.2333333333333333,
+        "hp": 0
+      }
+    ]
+  }
+}

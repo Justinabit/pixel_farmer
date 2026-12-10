@@ -11,6 +11,7 @@ import { createAudio } from './audio.js';
 import { createUI } from './ui.js';
 import { createScreens } from './screens.js';
 import { loadFarmerSheet } from './art/sheets.js';
+import { FARMER_TOOLS_SHEET } from './art/farmer-tools.js';
 import * as Save from './save.js';
 import * as Auth from './auth.js';
 
@@ -27,6 +28,7 @@ let screens = null;
 let game = null;
 let sheet = null;
 let idleSheet = null;
+let toolSheet = null;
 let currentUser = null;
 let currentSlot = 0;
 
@@ -73,8 +75,10 @@ function addFx(e) {
 function updateFx(dt) {
   for (const f of fx) {
     f.life -= dt;
-    f.x += (f.vx || 0) * dt;
-    f.y += (f.vy || 0) * dt;
+    if (!settings.reducedMotion) {
+      f.x += (f.vx || 0) * dt;
+      f.y += (f.vy || 0) * dt;
+    }
   }
   fx = fx.filter((f) => f.life > 0);
 }
@@ -129,6 +133,7 @@ async function startGame(username, slot, rawState) {
   // the farmer never pops in from the fallback. It always resolves.
   const loadedSheet = sheet ? await sheet.catch(() => null) : null;
   const loadedIdle = idleSheet ? await idleSheet.catch(() => null) : null;
+  const loadedTools = toolSheet ? await toolSheet.catch(() => null) : null;
   currentUser = username;
   currentSlot = slot;
   const state = rawState
@@ -147,6 +152,7 @@ async function startGame(username, slot, rawState) {
       reducedMotion: !!settings.reducedMotion,
       playerSheet: loadedSheet,
       playerIdleSheet: loadedIdle,
+      playerToolSheet: loadedTools,
       zoom: settings.zoom
     });
     input.attachCanvas(document.getElementById('game-canvas'));
@@ -170,11 +176,13 @@ function frame(ts) {
   lastTs = ts;
   acc += dt;
   let steps = 0;
-  const paused = ui.isPanelOpen();
   while (acc >= STEP && steps < 8) {
-    if (!paused) game.tick(STEP);       // clock + autosave freeze while a panel is open
-    input.tick(STEP);
-    updateFx(STEP);
+    // Re-read each step: the impact itself may open a level-up panel.
+    if (!ui.isPanelOpen()) {
+      game.tick(STEP); // includes the tool timeline; no wall-clock timers
+      if (!ui.isPanelOpen()) input.tick(STEP);
+      if (!ui.isPanelOpen()) updateFx(STEP);
+    }
     acc -= STEP;
     steps++;
   }
@@ -204,6 +212,7 @@ async function boot() {
   // Relative URL, started here and resolved before the first game frame.
   sheet = loadFarmerSheet();
   idleSheet = loadFarmerSheet({ src: './assets/sprites/farmer_idle.png' });
+  toolSheet = loadFarmerSheet({ layout: FARMER_TOOLS_SHEET });
   document.body.classList.toggle('reduced-motion', !!settings.reducedMotion);
 
   audio = createAudio(settings);

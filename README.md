@@ -2,7 +2,7 @@
 
 A single-player, open-ended farming life simulation / light RPG built with **vanilla HTML, CSS and JavaScript** and a **Canvas 2D renderer**. No game engine, no build step. Everything (accounts, saves, audio, art) runs fully client-side.
 
-The player uses original walk and idle sprite sheets, [`assets/sprites/farmer.png`](assets/sprites/farmer.png) and [`farmer_idle.png`](assets/sprites/farmer_idle.png), each 64x128 (4x4 frames of 16x32). Every other sprite — villagers, trees, crops, buildings, tools, particles — is still drawn procedurally in code.
+The player uses original walk and idle sprite sheets, [`assets/sprites/farmer.png`](assets/sprites/farmer.png) and [`farmer_idle.png`](assets/sprites/farmer_idle.png), each 64x128 (4x4 frames of 16x32), plus a 64x896 [tool-pose sheet](assets/sprites/farmer_tools.png). Every other sprite — villagers, trees, crops, buildings, tools, particles — is still drawn procedurally in code.
 
 Inspired by Stardew Valley: a **wide overgrown world** you must **clear before you can farm** — trees, stumps, branches, rocks, weeds and bushes cover the land until you cut them down with your tools. Gather **Wood / Stone / Fiber**, forage wild plants, weather the seasons, and grow a homestead out of the wilderness.
 
@@ -22,7 +22,8 @@ pixel-farmer/
 ├── assets/
 │   └── sprites/
 │       ├── farmer.png          # original player walk sheet, 64x128
-│       └── farmer_idle.png     # matching breathing / blinking poses
+│       ├── farmer_idle.png     # matching breathing / blinking poses
+│       └── farmer_tools.png    # seven tools x four directions x four poses
 ├── data/                       # ALL balance numbers + content (JSON)
 │   ├── config.json             # wide world, weather, goals, tools, plots, time
 │   ├── crops.json              # crop definitions & season preferences
@@ -64,7 +65,8 @@ pixel-farmer/
     ├── progression.test.mjs    # levels, energy milestones, energy drinks
     ├── time.test.mjs           # clock and day-phase maths
     ├── visual-contract.test.mjs # palette, sprites, determinism, reduced motion
-    └── sprites.test.mjs        # farmer sheet, walk frames, zoom, clicks, fallback
+    ├── sprites.test.mjs        # farmer sheet, walk frames, zoom, clicks, fallback
+    └── tool-actions.test.mjs   # strike timing, locks, pause, saves, poses, grips
 ```
 
 Build order used: **config/data + world generator + game systems first → UI second → animated renderer → end-to-end test**.
@@ -126,6 +128,28 @@ pixel independently of planted boots, sleeves counter-swing and the hem lags.
   a 4.8s cycle; a 130ms blink repeats every 5.7s. Boots and collision never bob.
   Reduced motion holds the neutral pose with no breathing, blinking or arm swing.
   Animation state is renderer-only and never enters saves.
+
+**Tool actions.** `farmer_tools.png` contains seven 128px-high blocks in the
+order axe, pickaxe, hoe, watering can, scythe, seeds, fertilizer. Within each
+block the usual down/left/right/up rows contain grip-settle, raise, strike,
+recover columns. Run `node tools/farmer-tools.mjs` to reproduce the original
+body art; the shared hand metadata attaches each procedural tool to its grip.
+Missing tool art falls back to code-drawn body poses, even with no images.
+
+Browser input uses `requestInteract()` / `requestInteractAt()`. These create a
+transient, elapsed-time action on the `Game` instance: settle/raise until 220ms,
+a fast strike until 270ms, then recovery until 400ms. At impact, the existing
+synchronous core applies energy, damage, drops, crops, XP, sound and feedback
+exactly once. Movement, repeat interactions, tool/seed/fertilizer selection and
+drinking are blocked until recovery ends. Menus/panels pause the timeline
+(including a panel opened by impact XP); there are no wall-clock callbacks.
+Sleep or successful rebirth cancels a pending action. Saving before impact
+stores the unchanged world; saving after impact stores the result, never the
+pending action or its lock. `interact`, `useTool`, `till`, `water`, `plant`, etc.
+remain directly synchronous when no animated action is pending, for tests and
+headless consumers. Reduced motion holds one static tool/body pose without
+changing impact timing. Tool-pose, hand, and effect coordinates are integer
+pixels. `node tools/tool-poses-preview.mjs` writes a headless pose inspection.
 
 Scaling is Stardew-style: `scale = max(1, round(zoom * devicePixelRatio))`
 device pixels per art pixel, so the world blits at a whole-number scale and

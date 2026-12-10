@@ -136,7 +136,8 @@ export function createSheetState(overrides = {}) {
 
 export function sheetWarning(reason, src = FARMER_SHEET.src) {
   const name = String(src).split('/').pop();
-  const fallback = name === 'farmer_idle.png'
+  const fallback = name === 'farmer_tools.png' ? 'drawing the built-in tool poses instead'
+    : name === 'farmer_idle.png'
     ? 'using the walk sheet for idle poses' : 'drawing the built-in farmer instead';
   return `[PixelFarmer] ${name} ${reason}; ${fallback}.`;
 }
@@ -156,8 +157,9 @@ function defaultWarn(message) {
  */
 export function loadFarmerSheet(options = {}) {
   const {
-    src = FARMER_SHEET.src,
-    sheet = createSheetState({ src }),
+    layout = FARMER_SHEET,
+    src = layout.src,
+    sheet = createSheetState({ ...layout, src }),
     createImage = defaultImageFactory,
     warn = defaultWarn,
     timeoutMs = 4000
@@ -202,8 +204,8 @@ export function loadFarmerSheet(options = {}) {
     img.onload = () => {
       const w = img.naturalWidth || img.width || 0;
       const h = img.naturalHeight || img.height || 0;
-      if (w !== FARMER_SHEET.width || h !== FARMER_SHEET.height) {
-        finish('failed', `is ${w}x${h}, expected ${FARMER_SHEET.width}x${FARMER_SHEET.height}`);
+      if (w !== sheet.width || h !== sheet.height) {
+        finish('failed', `is ${w}x${h}, expected ${sheet.width}x${sheet.height}`);
         return;
       }
       sheet.image = img;
