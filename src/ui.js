@@ -1,0 +1,636 @@
+// =============================================================================
+// HUD, hotbar, shop/inventory/compost/journal panels and modals.
+// Renders HTML from game state and delegates all clicks through data-action.
+// =============================================================================
+
+import { esc, clamp, formatMoney, formatClock } from './util.js';
+import { THEME_TOKENS } from './theme.js';
+import * as Time from './systems/time.js';
+import * as Leveling from './systems/leveling.js';
+import * as Economy from './systems/economy.js';
+import * as Journal from './systems/journal.js';
+import * as Requests from './systems/requests.js';
+
+const TOKEN_SET = new Set(THEME_TOKENS);
+const token = (t) => (TOKEN_SET.has(t) ? t : '--color-ink');
+const swatch = (t) => `<span class="swatch" style="background:var(${token(t)})"></span>`;
+
+export function createUI({ getGame, settings, audio, onSave, onLogout, onSettingsChange, setInputEnabled }) {
+  const $ = (id) => document.getElementById(id);
+  const panelLayer = $('panel-layer');
+  const toastLayer = $('toast-layer');
+  const hotbar = $('hotbar');
+  const hud = {
+    date: $('hud-date'), time: $('hud-time'), cash: $('hud-cash'),
+    level: $('hud-level'), xpFill: $('hud-xp-fill'), xpText: $('hud-xp-text'),
+    stamina: $('hud-stamina'), multiplier: $('hud-multiplier'),
+    hint: $('hud-hint'), trend: $('hud-trend'), mute: $('btn-mute'),
+    banner: $('day-banner')
+  };
+
+  let stack = [];
+  let tab = 'sell';
+  let rebirthStep = 0;
+  let dialogueLine = 0;
+  let bannerTimer = null;
+
+  // ---- generic pieces -----------------------------------------------------
+  const head = (title, sub = '') => `
+    <div class="panel-head">
+      <div><h2>${esc(title)}</h2>${sub ? `<p class="panel-sub">${esc(sub)}</p>` : ''}</div>
+      <button class="btn-icon" data-action="close-panel" aria-label="Close">X</button>
+    </div>`;
+
+  const foot = (html) => `<div class="panel-foot">${html}</div>`;
+
+  function trendHtml(t) {
+    return `<span class="trend ${t.up ? 'up' : 'down'}">${t.text} ${t.up ? 'high' : 'low'}</span>`;
+  }
+
+  function swatchForCrop(crop) {
+    return swatch(crop.palette.fruit);
+  }
+
+  function shortName(name, n = 9) {
+    return name.length > n ? `${name.slice(0, n - 1)}.` : name;
+  }
+
+  function tabsHtml(list, active) {
+    return `<div class="tabs">${list.map(([id, label]) => `
+      <button class="tab ${id === active ? 'active' : ''}" data-action="tab" data-tab="${id}">${esc(label)}</button>`).join('')}</div>`;
+  }
+
+  // ---- HUD ----------------------------------------------------------------
+  function refreshClock() {
+    const g = getGame();
+    if (!g) return;
+    const s = g.s;
+    hud.date.textContent = `Day ${s.time.day}  ${g.seasonName()}  ${Time.dayPhase(s).name}`;
+    hud.time.textContent = formatClock(s.time.minutes);
+    hud.hint.textContent = g.hint();
+    hud.trend.textContent = `Market today: ${g.trendText()}  |  prices shift each day`;
+  }
+
+  function refresh() {
+    const g = getGame();
+    if (!g) return;
+    const s = g.s;
+    const data = g.data;
+    refreshClock();
+    hud.cash.textContent = formatMoney(s.cash);
+    hud.level.textContent = `LV ${s.level}${s.level >= data.config.levelCap ? ' MAX' : ''}`;
+    const need = Leveling.xpToNext(data, s.level);
+    hud.xpFill.style.width = `${clamp((s.xp / need) * 100, 0, 100)}%`;
+    hud.xpText.textContent = `${Math.floor(s.xp)} / ${need} XP`;
+    if (data.config.stamina.enabled) {
+      hud.stamina.innerHTML = `<span class="bar-label">Energy ${Math.round(s.stamina)}/${data.config.stamina.max}</span>
+        <span class="bar small"><span style="width:${clamp(s.stamina / data.config.stamina.max * 100, 0, 100)}%"></span></span>`;
+    } else {
+      hud.stamina.textContent = 'Energy: unlimited';
+    }
+    hud.multiplier.textContent = `Sales x${g.multiplier().toFixed(2)}  RB ${s.rebirth.count}`;
+    hud.mute.textContent = settings.muted ? 'Sound: Off' : 'Sound: On';
+    renderHotbar();
+  }
+
+  function iconToken(slot, data) {
+    if (slot.tool === 'hoe') return '--color-soil';
+    if (slot.tool === 'wateringCan') return '--color-sky-day';
+    if (slot.tool === 'fertilizer') return '--color-hay';
+    if (slot.tool === 'scythe') return '--color-stone';
+    if (slot.seedId && data.cropsById[slot.seedId]) return data.cropsById[slot.seedId].palette.fruit;
+    return '--color-wood-dark';
+  }
+
+  function renderHotbar() {
+    const g = getGame();
+    if (!g) return;
+    const slots = g.getHotbar();
+    hotbar.innerHTML = slots.map((slot) => `
+      <button class="slot ${slot.index === g.s.activeTool ? 'active' : ''} ${slot.tool ? '' : 'empty'}"
+              data-action="set-tool" data-index="${slot.index}" title="${esc(slot.label)}">
+        <span class="slot-num">${slot.index + 1}</span>
+        <span class="slot-swatch" style="background:var(${token(iconToken(slot, g.data))})"></span>
+        <span class="slot-label">${esc(shortName(slot.label, 8))}</span>
+        ${slot.count !== null ? `<span class="slot-count">${slot.count}</span>` : ''}
+      </button>`).join('');
+  }
+
+  function toast(text, kind = '') {
+    if (!text) return;
+    const el = document.createElement('div');
+    el.className = `toast ${kind}`;
+    el.textContent = text;
+    toastLayer.appendChild(el);
+    setTimeout(() => el.remove(), 2900);
+  }
+
+  function showBanner(text) {
+    if (!hud.banner) return;
+    hud.banner.textContent = text;
+    hud.banner.classList.remove('show');
+    // Force a reflow so the CSS animation restarts.
+    void hud.banner.offsetWidth;
+    hud.banner.classList.add('show');
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => hud.banner.classList.remove('show'), 1900);
+  }
+
+  // ---- panel rendering ----------------------------------------------------
+  function panelHTML(p) {
+    const g = getGame();
+    const s = g.s;
+    const data = g.data;
+    switch (p.name) {
+      case 'inventory': return inventoryHTML(g);
+      case 'market': return marketHTML(g);
+      case 'compost': return compostHTML(g);
+      case 'journal': return journalHTML(g);
+      case 'requests': return requestsHTML(g);
+      case 'dialogue': return dialogueHTML(g, p.npc);
+      case 'pause': return pauseHTML(g);
+      case 'settings': return settingsHTML();
+      case 'levelup': return levelupHTML(p.info);
+      case 'rebirth': return rebirthHTML(g);
+      case 'sleep': return sleepHTML(g);
+      case 'logout': return logoutHTML();
+      default: return head('Panel') + '<p>Unknown panel.</p>';
+    }
+  }
+
+  function inventoryHTML(g) {
+    const s = g.s;
+    const data = g.data;
+    const seeds = Object.entries(s.inventory.seeds).filter(([, n]) => n > 0);
+    const crops = Object.entries(s.inventory.crops).filter(([, n]) => n > 0);
+    const seedRows = seeds.length ? seeds.map(([id, n]) => {
+      const c = data.cropsById[id];
+      if (!c) return '';
+      return `<div class="row ${s.selectedSeed === id ? 'selected' : ''}">
+        ${swatchForCrop(c)}<div class="row-main"><b>${esc(c.name)}</b><small>${esc(c.seasons.join(' / '))} · ${c.daysToMature} days · base ${c.baseSellPrice}g</small></div>
+        <span class="row-num">x${n}</span>
+        <button class="btn small" data-action="select-seed" data-id="${id}">Select</button></div>`;
+    }).join('') : '<p class="empty">No seeds. Buy some at the market stall.</p>';
+
+    const cropRows = crops.length ? crops.map(([id, n]) => {
+      const c = data.cropsById[id];
+      if (!c) return '';
+      const q = g.getSellQuote(id);
+      return `<div class="row">${swatchForCrop(c)}<div class="row-main"><b>${esc(c.name)}</b>
+        <small>Today ${q.today}g ${trendHtml(q.trend)} · you get ${q.unit}g each</small></div>
+        <span class="row-num">x${n}</span>
+        <button class="btn small" data-action="sell" data-id="${id}" data-qty="1">Sell 1</button>
+        <button class="btn small" data-action="compost" data-id="${id}" data-qty="1">Compost 1</button></div>`;
+    }).join('') : '<p class="empty">No harvested crops yet.</p>';
+
+    const fertRows = Object.entries(data.items.fertilizers).map(([tier, f]) => `
+      <div class="row ${s.selectedFertilizer === tier ? 'selected' : ''}">${swatch(f.swatch)}
+        <div class="row-main"><b>${esc(f.name)}</b><small>${esc(f.note)}</small></div>
+        <span class="row-num">x${s.inventory.fertilizer[tier] || 0}</span>
+        <button class="btn small" data-action="select-fert" data-tier="${tier}">Select</button></div>`).join('');
+
+    return head('Inventory', `Day ${s.time.day}, ${g.seasonName()} · ${formatMoney(s.cash)} in your pocket`) + `
+      <div class="panel-body">
+        <h3>Seed packets <span class="muted">select one, then plant with 3 / E</span></h3>${seedRows}
+        <h3>Harvest basket</h3>${cropRows}
+        <h3>Fertilizer</h3>${fertRows}
+      </div>` + foot(`
+        <button class="btn" data-action="open-panel" data-panel="market">Market</button>
+        <button class="btn" data-action="open-panel" data-panel="compost">Compost bin</button>
+        <button class="btn" data-action="open-panel" data-panel="journal">Crop Journal</button>`);
+  }
+
+  function marketHTML(g) {
+    const s = g.s;
+    const data = g.data;
+    let body = '';
+    if (tab === 'sell') {
+      const entries = Object.entries(s.inventory.crops).filter(([, n]) => n > 0);
+      body = `<p class="hint-line">Prices move each day from a seeded random roll. The trend and today's price are shown for every crop. Sale multiplier x${g.multiplier().toFixed(2)} is already applied to what you receive.</p>`;
+      body += entries.length ? entries.map(([id, n]) => {
+        const c = data.cropsById[id];
+        const q = g.getSellQuote(id);
+        return `<div class="row">${swatchForCrop(c)}<div class="row-main"><b>${esc(c.name)}</b>
+          <small>base ${c.baseSellPrice}g → today ${q.today}g ${trendHtml(q.trend)} · you get <b>${q.unit}g</b> each</small></div>
+          <span class="row-num">x${n}</span>
+          <button class="btn small" data-action="sell" data-id="${id}" data-qty="1">Sell 1</button>
+          <button class="btn small" data-action="sell" data-id="${id}" data-qty="${n}">Sell all</button></div>`;
+      }).join('') : '<p class="empty">Your basket is empty. Harvest some crops first.</p>';
+      body += `<div class="row total"><div class="row-main"><b>Basket total</b></div>
+        <span class="row-num">${formatMoney(entries.reduce((t, [id, n]) => t + g.getSellQuote(id).unit * n, 0))}</span>
+        <button class="btn small" data-action="sell-all">Sell everything</button></div>`;
+    } else if (tab === 'seeds') {
+      body = `<p class="hint-line">Locked entries appear as silhouettes with their unlock requirement. New crops come from leveling up and from rebirth tiers.</p>`;
+      body += `<div class="card-grid">${data.crops.map((c) => {
+        const unlocked = Economy.isCropUnlocked(data, s, c);
+        if (!unlocked) {
+          return `<div class="shop-card locked">
+            <span class="silhouette"></span>
+            <b>???</b>
+            <small>${esc(c.seasons.join(' / '))}</small>
+            <small class="req">Locked: ${esc(Economy.unlockRequirement(data, c))}</small>
+            <button class="btn small" data-action="locked-seed" data-id="${c.id}">Locked</button></div>`;
+        }
+        return `<div class="shop-card">${swatchForCrop(c)}
+          <b>${esc(c.name)}</b><small>${esc(c.seasons.join(' / '))} · ${c.daysToMature} days</small>
+          <small>base ${c.baseSellPrice}g · compost ${c.compostYield}</small>
+          <small class="price">${c.seedCost}g per seed · have ${s.inventory.seeds[c.id] || 0}</small>
+          <div class="card-actions">
+            <button class="btn small" data-action="buy-seed" data-id="${c.id}" data-qty="1">Buy 1</button>
+            <button class="btn small" data-action="buy-seed" data-id="${c.id}" data-qty="5">Buy 5</button>
+          </div></div>`;
+      }).join('')}</div>`;
+    } else if (tab === 'supplies') {
+      body = `<h3>Fertilizer</h3>` + Object.entries(data.items.fertilizers).map(([tier, f]) => `
+        <div class="row">${swatch(f.swatch)}<div class="row-main"><b>${esc(f.name)}</b><small>${esc(f.note)} · have ${s.inventory.fertilizer[tier] || 0}</small></div>
+          <span class="row-num">${f.cost}g</span>
+          <button class="btn small" data-action="buy-fert" data-tier="${tier}" data-qty="1">Buy 1</button>
+          <button class="btn small" data-action="buy-fert" data-tier="${tier}" data-qty="5">Buy 5</button></div>`).join('');
+      body += `<h3>Tool upgrades <span class="muted">larger area of effect</span></h3>`;
+      for (const tool of Object.keys(data.items.toolUpgrades)) {
+        const info = g.upgradeInfo(tool);
+        const label = data.items.toolLabels[tool];
+        const next = info.next;
+        body += `<div class="row">${swatch(tool === 'hoe' ? '--color-soil' : '--color-sky-day')}
+          <div class="row-main"><b>${esc(label)}</b><small>Tier ${info.level}${next ? ` → ${esc(next.name)}: ${esc(next.note)}` : ' · fully upgraded'}</small></div>
+          <span class="row-num">${next ? `${next.cost}g` : 'MAX'}</span>
+          ${next ? `<button class="btn small ${info.gated ? 'disabled' : ''}" data-action="buy-upgrade" data-tool="${tool}">${info.gated ? `Needs LV ${next.requiredLevel}` : 'Upgrade'}</button>` : ''}</div>`;
+      }
+      const up = data.items.compostUpgrade;
+      body += `<div class="row">${swatch('--color-soil-wet')}<div class="row-main"><b>${esc(up.name)}</b><small>${esc(up.note)}</small></div>
+        <span class="row-num">${up.cost}g</span>
+        <button class="btn small ${s.compostUpgraded ? 'disabled' : ''}" data-action="buy-compost-upgrade">${s.compostUpgraded ? 'Owned' : `Buy (LV ${up.requiredLevel})`}</button></div>`;
+    } else {
+      body = `<p class="hint-line">The farm starts with one plot. Each extra plot adds tillable tiles and its price scales with how many you already own.</p>`;
+      body += data.plots.filter((p) => !p.startOwned).map((plot) => {
+        const owned = s.expansions.includes(plot.id);
+        const cost = Economy.expansionCost(data, s, plot);
+        return `<div class="row">${swatch('--color-grass-dark')}
+          <div class="row-main"><b>${esc(plot.name)}</b><small>${plot.w * plot.h} tiles · needs LV ${plot.requiredLevel}</small></div>
+          <span class="row-num">${owned ? 'Owned' : `${cost}g`}</span>
+          ${owned ? '' : `<button class="btn small ${s.level < plot.requiredLevel ? 'disabled' : ''}" data-action="buy-expansion" data-id="${plot.id}">${s.level < plot.requiredLevel ? 'Locked' : 'Buy land'}</button>`}</div>`;
+      }).join('');
+    }
+    return head('Market Stall', `Day ${s.time.day}, ${g.seasonName()} · ${formatMoney(s.cash)}`) +
+      tabsHtml([['sell', 'Sell'], ['seeds', 'Seeds'], ['supplies', 'Supplies & tools'], ['land', 'Land']], tab) +
+      `<div class="panel-body">${body}</div>` +
+      foot(`<span class="muted">Daily fluctuation: +/-${Math.round(data.config.economy.priceFluctuation * 100)}% (seeded by day)</span>
+        <button class="btn" data-action="close-panel">Leave stall</button>`);
+  }
+
+  function compostHTML(g) {
+    const s = g.s;
+    const data = g.data;
+    const jobs = g.compostJobView();
+    const crops = Object.entries(s.inventory.crops).filter(([, n]) => n > 0);
+    const jobRows = jobs.length ? jobs.map((j) => `
+      <div class="row">${swatch(j.tier === 'quality' ? '--color-gold' : '--color-hay')}
+        <div class="row-main"><b>${esc(j.cropName)} x${j.qty}</b>
+          <small>${j.daysLeft ? `Ready in ${j.daysLeft} day${j.daysLeft === 1 ? '' : 's'}` : 'Ready to collect'} → ${esc(data.items.fertilizers[j.tier].name)}</small></div>
+        <span class="row-num">${j.daysLeft ? `${j.daysLeft}d` : 'READY'}</span></div>`).join('') : '<p class="empty">The bin is empty. Add harvested crops below.</p>';
+    const cropRows = crops.length ? crops.map(([id, n]) => {
+      const c = data.cropsById[id];
+      const tier = c.baseSellPrice >= data.config.compost.qualityThreshold ? 'quality' : 'basic';
+      return `<div class="row">${swatchForCrop(c)}<div class="row-main"><b>${esc(c.name)}</b>
+        <small>compost yield ${c.compostYield} → ${esc(data.items.fertilizers[tier].name)}</small></div>
+        <span class="row-num">x${n}</span>
+        <button class="btn small" data-action="compost" data-id="${id}" data-qty="1">Add 1</button>
+        <button class="btn small" data-action="compost" data-id="${id}" data-qty="${n}">Add all</button></div>`;
+    }).join('') : '<p class="empty">No harvested crops to compost.</p>';
+    return head('Compost Bin', `Turns harvest into fertilizer after ${data.config.compost.delayDays} days`) + `
+      <div class="panel-body">
+        <h3>Fertilizer in inventory</h3>
+        <div class="pill-row">
+          ${Object.entries(data.items.fertilizers).map(([tier, f]) => `<span class="pill">${swatch(f.swatch)} ${esc(f.name)} x${s.inventory.fertilizer[tier] || 0}</span>`).join('')}
+          ${s.compostUpgraded ? '<span class="pill">Bin upgraded: double yield</span>' : ''}
+        </div>
+        <h3>Active bins</h3>${jobRows}
+        <h3>Add harvested crops</h3>${cropRows}
+      </div>` + foot(`
+        <span class="muted">Sleep advances compost timers.</span>
+        <button class="btn primary" data-action="collect-compost">Collect ready</button>`);
+  }
+
+  function journalHTML(g) {
+    const s = g.s;
+    const data = g.data;
+    const p = Journal.progress(data, s);
+    const cards = data.crops.map((c) => {
+      const found = Journal.isDiscovered(s, c.id);
+      const harvested = s.journal.harvested.includes(c.id);
+      if (!found) {
+        return `<div class="journal-card locked"><span class="silhouette"></span><b>???</b>
+          <small>${esc(Economy.unlockRequirement(data, c))}</small><small>Not discovered</small></div>`;
+      }
+      return `<div class="journal-card">${swatchForCrop(c)}<b>${esc(c.name)}</b>
+        <small>${esc(c.seasons.join(' / '))} · ${c.daysToMature} days</small>
+        <small>base ${c.baseSellPrice}g · compost ${c.compostYield}</small>
+        <small class="${harvested ? 'done' : 'req'}">${harvested ? 'Harvested' : 'Not harvested yet'}</small>
+        <small class="muted">${esc(c.blurb)}</small></div>`;
+    }).join('');
+    return head('Crop Journal', `Discovered ${p.discovered} / ${p.total} · Harvested ${p.harvested} / ${p.total}`) + `
+      <div class="panel-body"><p class="hint-line">Plant a crop to discover it; harvest it once to complete the entry. This log is kept through rebirth.</p>
+      <div class="card-grid">${cards}</div></div>` + foot(`<span class="muted">TODO: add more crops in data/crops.json.</span><button class="btn" data-action="close-panel">Close</button>`);
+  }
+
+  function requestsHTML(g) {
+    const s = g.s;
+    const data = g.data;
+    const rows = s.requests.length ? s.requests.map((r) => {
+      const have = s.inventory.crops[r.cropId] || 0;
+      const npc = data.npcs.find((n) => n.id === r.npcId);
+      const line = Requests.requestLine(s, data, r).replace(/^TODO placeholder:\s*/i, '');
+      return `<div class="request-card ${r.completed ? 'done' : ''}">
+        <div class="request-head">${swatch(npc?.palette.shirt || '--color-wood')}<b>${esc(r.npcName)}</b><span class="muted">${esc(npc?.role || '')}</span></div>
+        <p class="request-line">"${esc(line)}" <span class="todo-tag">TODO placeholder dialogue</span></p>
+        <div class="row">${swatchForCrop(data.cropsById[r.cropId])}
+          <div class="row-main"><b>Deliver ${r.qty} ${esc(r.cropName)}</b><small>You have ${have} · Reward ${formatMoney(r.rewardCash)} + ${r.rewardXp} XP</small></div>
+          <button class="btn small ${r.completed || have < r.qty ? 'disabled' : ''}" data-action="deliver-request" data-id="${esc(r.id)}">${r.completed ? 'Delivered' : 'Deliver'}</button></div>
+      </div>`;
+    }).join('') : '<p class="empty">No requests today.</p>';
+    return head('Village Requests', `Day ${s.time.day}, ${g.seasonName()} · refresh each morning`) + `
+      <div class="panel-body"><p class="hint-line">Talk to villagers near the market, or deliver straight from here. Rewards give cash and XP.</p>${rows}</div>` +
+      foot(`<span class="muted">TODO: replace placeholder dialogue in data/npcs.json.</span><button class="btn" data-action="close-panel">Close</button>`);
+  }
+
+  function dialogueHTML(g, npc) {
+    const s = g.s;
+    const data = g.data;
+    const lines = npc.dialogue || ['TODO placeholder dialogue.'];
+    const line = lines[dialogueLine % lines.length].replace(/^TODO placeholder:\s*/i, '');
+    const req = s.requests.find((r) => r.npcId === npc.id && !r.completed);
+    const have = req ? (s.inventory.crops[req.cropId] || 0) : 0;
+    return head(`${npc.name}  ·  ${npc.role}`, 'Villager') + `
+      <div class="panel-body dialogue">
+        <div class="portrait">${swatch(npc.palette.hat)}<div class="portrait-face">${swatch(npc.palette.hair)}<div class="portrait-shirt">${swatch(npc.palette.shirt)}</div></div></div>
+        <blockquote>"${esc(line)}"</blockquote>
+        <span class="todo-tag">TODO: placeholder dialogue — see data/npcs.json</span>
+        ${req ? `<div class="row">${swatchForCrop(data.cropsById[req.cropId])}
+          <div class="row-main"><b>${esc(Requests.requestLine(s, data, req).replace(/^TODO placeholder:\s*/i, ''))}</b>
+          <small>${req.qty} ${esc(req.cropName)} (have ${have}) · ${formatMoney(req.rewardCash)} + ${req.rewardXp} XP</small></div>
+          <button class="btn small ${have < req.qty ? 'disabled' : ''}" data-action="deliver-request" data-id="${esc(req.id)}">Deliver</button></div>` : ''}
+      </div>` + foot(`
+        <button class="btn" data-action="dialogue-next">More talk</button>
+        <button class="btn" data-action="close-panel">Goodbye</button>`);
+  }
+
+  function pauseHTML(g) {
+    const s = g.s;
+    return head('Paused', `Day ${s.time.day}, ${g.seasonName()} · ${formatClock(s.time.minutes)}`) + `
+      <div class="panel-body">
+        <div class="menu-buttons">
+          <button class="btn primary" data-action="close-panel">Resume</button>
+          <button class="btn" data-action="save">Save now</button>
+          <button class="btn" data-action="open-panel" data-panel="settings">Settings</button>
+          <button class="btn" data-action="open-panel" data-panel="journal">Crop Journal</button>
+          <button class="btn" data-action="open-panel" data-panel="rebirth">Rebirth</button>
+          <button class="btn" data-action="open-panel" data-panel="logout">Logout</button>
+        </div>
+        <h3>Controls</h3>
+        <p class="hint-line">WASD / arrows move · E or Space interact · 1-9 hotbar · I inventory · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click a nearby tile to face and interact with it.</p>
+      </div>` + foot('<span class="muted">Progress autosaves on sleep and every few minutes.</span>');
+  }
+
+  function settingsHTML() {
+    return head('Settings', 'Applies immediately, stored in this browser') + `
+      <div class="panel-body">
+        <label class="setting"><span>Volume</span>
+          <input type="range" min="0" max="100" value="${Math.round(settings.volume * 100)}" data-input="volume" /></label>
+        <label class="setting"><span>Mute all sound</span>
+          <input type="checkbox" data-input="muted" ${settings.muted ? 'checked' : ''} /></label>
+        <label class="setting"><span>Ambient music</span>
+          <input type="checkbox" data-input="ambient" ${settings.ambient ? 'checked' : ''} /></label>
+        <label class="setting"><span>Reduced motion</span>
+          <input type="checkbox" data-input="reducedMotion" ${settings.reducedMotion ? 'checked' : ''} /></label>
+        <p class="hint-line">Reduced motion also follows your system prefers-reduced-motion setting and pauses the animated farm homepage.</p>
+      </div>` + foot(`<button class="btn" data-action="open-panel" data-panel="pause">Back to menu</button>
+        <button class="btn primary" data-action="close-panel">Done</button>`);
+  }
+
+  function levelupHTML(info) {
+    const level = info.levels[info.levels.length - 1];
+    const unlocks = info.unlocks.length
+      ? info.unlocks.map((u) => `<li><span class="pill">LV ${u.level}</span> <b>${esc(u.type)}</b> ${esc(u.name)}</li>`).join('')
+      : '<li>No new unlocks at this level. Keep farming!</li>';
+    return `<div class="panel-head"><div><h2>LEVEL ${level}</h2><p class="panel-sub">${info.levels.length > 1 ? `Gained ${info.levels.length} levels` : 'A new level!'}</p></div></div>
+      <div class="panel-body"><p class="hint-line">Newly unlocked:</p><ul class="unlock-list">${unlocks}</ul></div>` +
+      foot('<button class="btn primary" data-action="close-panel">Back to the farm</button>');
+  }
+
+  function rebirthHTML(g) {
+    const i = g.rebirthInfo();
+    const s = g.s;
+    if (!i.eligible) {
+      return head('Rebirth', 'Prestige your farm') + `
+        <div class="panel-body">
+          <p class="hint-line">Rebirth becomes available at <b>Level ${i.levelCap}</b> (TODO: tune levelCap in data/config.json). You are currently Level ${s.level}.</p>
+          <div class="bar big"><span style="width:${clamp(s.level / i.levelCap * 100, 0, 100)}%"></span></div>
+          <div class="split-cols">
+            <div><h3>Resets</h3><ul class="plain">${i.resets.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>
+            <div><h3>Kept</h3><ul class="plain">${i.keeps.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>
+          </div>
+          <p class="hint-line">Next multiplier: x${i.nextMultiplier.toFixed(2)} (now x${i.currentMultiplier.toFixed(2)}).</p>
+        </div>` + foot('<span class="muted">Keep earning XP from planting, watering, harvesting, selling and requests.</span><button class="btn" data-action="close-panel">Close</button>');
+    }
+    if (rebirthStep === 0) {
+      const newCrops = i.newCrops.length
+        ? i.newCrops.map((c) => `<div class="row">${swatchForCrop(c)}<div class="row-main"><b>${esc(c.name)}</b><small>${esc(c.seasons.join(' / '))} · needs LV ${c.requiredLevel} · base ${c.baseSellPrice}g</small></div></div>`).join('')
+        : '<p class="empty">TODO: add a crop for this tier in data/crops.json. You still gain the permanent cash bonus.</p>';
+      return head('Rebirth', `${esc(i.currentTier.name)} → ${esc(i.nextTier.name)}`) + `
+        <div class="panel-body">
+          <div class="rebirth-figure"><span>Sales multiplier</span>
+            <b>x${i.currentMultiplier.toFixed(2)} → x${i.nextMultiplier.toFixed(2)}</b></div>
+          <div class="split-cols">
+            <div><h3>Resets</h3><ul class="plain">${i.resets.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>
+            <div><h3>Kept</h3><ul class="plain">${i.keeps.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div>
+          </div>
+          <h3>Newly unlockable crops (Tier ${i.nextCount}: ${esc(i.nextTier.name)})</h3>${newCrops}
+          <p class="hint-line">${esc(i.nextTier.note)}</p>
+        </div>` + foot(`<span class="muted">Rebirth ${i.count} → ${i.nextCount}</span>
+          <button class="btn" data-action="close-panel">Cancel</button>
+          <button class="btn primary" data-action="rebirth-next">Review rebirth</button>`);
+    }
+    return head('Confirm Rebirth', 'This cannot be undone') + `
+      <div class="panel-body">
+        <p class="warning">Your level, cash, inventory, land and crops in the ground will be reset to a fresh farm.</p>
+        <p class="hint-line">You keep: rebirth count (${i.nextCount}), all ${s.journal.discovered.length} Crop Journal discoveries, and a permanent <b>x${i.nextMultiplier.toFixed(2)}</b> cash multiplier on every sale. Tier ${i.nextCount} crops become available in the seed shop.</p>
+      </div>` + foot(`
+        <button class="btn" data-action="rebirth-cancel">Go back</button>
+        <button class="btn danger" data-action="rebirth-confirm">Yes, start a new life</button>`);
+  }
+
+  function sleepHTML(g) {
+    const s = g.s;
+    const watered = s.tiles.filter((t) => t.crop && t.watered).length;
+    const planted = s.tiles.filter((t) => t.crop).length;
+    return head('Farmhouse', `Day ${s.time.day}, ${g.seasonName()} · ${formatClock(s.time.minutes)}`) + `
+      <div class="panel-body">
+        <p class="hint-line">Sleeping saves the game, advances one day, restores energy and grows every watered crop by one day.</p>
+        <div class="pill-row"><span class="pill">${planted} crops planted</span><span class="pill">${watered} watered today</span>
+          <span class="pill">${Math.round(s.stamina)} energy</span></div>
+      </div>` + foot(`<button class="btn" data-action="close-panel">Not yet</button>
+        <button class="btn primary" data-action="sleep">Sleep until morning</button>`);
+  }
+
+  function logoutHTML() {
+    return head('Logout', 'Save first?') + `
+      <div class="panel-body"><p class="hint-line">Your farm is saved locally in this browser under your account. You can log back in and continue from the save menu.</p></div>` +
+      foot(`<button class="btn" data-action="close-panel">Stay</button>
+        <button class="btn" data-action="save">Save now</button>
+        <button class="btn danger" data-action="confirm-logout">Logout</button>`);
+  }
+
+  // ---- panel stack --------------------------------------------------------
+  function renderPanels() {
+    if (!stack.length) {
+      panelLayer.innerHTML = '';
+      panelLayer.classList.add('hidden');
+      setInputEnabled?.(true);
+      return;
+    }
+    panelLayer.classList.remove('hidden');
+    setInputEnabled?.(false);
+    const top = stack[stack.length - 1];
+    const wide = ['rebirth', 'journal', 'market'].includes(top.name);
+    panelLayer.innerHTML = `<div class="panel-backdrop" data-action="close-panel"></div>
+      <div class="panel ${wide ? 'wide' : ''} ${top.name === 'levelup' ? 'celebrate' : ''}" role="dialog" aria-modal="true">
+        ${panelHTML(top)}</div>`;
+  }
+
+  function openPanel(name, extra = {}) {
+    audio?.play('click');
+    if (name === 'market') tab = 'sell';
+    if (name === 'rebirth') rebirthStep = 0;
+    if (name === 'dialogue') dialogueLine = 0;
+    stack = [{ name, ...extra }];
+    renderPanels();
+  }
+  function closePanel() {
+    if (!stack.length) return;
+    stack.pop();
+    renderPanels();
+  }
+  function togglePanel(name) {
+    if (stack.length && stack[stack.length - 1].name === name) closePanel();
+    else openPanel(name);
+  }
+  function pushPanel(name, extra = {}) {
+    stack.push({ name, ...extra });
+    renderPanels();
+  }
+  const isPanelOpen = () => stack.length > 0;
+
+  function handleEscape() {
+    if (stack.length) closePanel();
+    else openPanel('pause');
+  }
+
+  function showLevelUp(info) { pushPanel('levelup', { info }); }
+  function showDialogue(npc) { openPanel('dialogue', { npc }); }
+  function showDay(info) { showBanner(`DAY ${info.day}  ·  ${info.season.toUpperCase()}`); }
+
+  // ---- actions ------------------------------------------------------------
+  function handleAction(action, d, el) {
+    const g = getGame();
+    if (!g) return;
+    switch (action) {
+      case 'close-panel': closePanel(); return;
+      case 'open-panel': openPanel(d.panel); return;
+      case 'tab': tab = d.tab; audio?.play('click'); renderPanels(); return;
+      case 'set-tool': g.setTool(Number(d.index)); refresh(); return;
+      case 'select-seed': g.setSelectedSeed(d.id); break;
+      case 'select-fert': g.setSelectedFertilizer(d.tier); break;
+      case 'sell': g.sellCrop(d.id, Number(d.qty)); break;
+      case 'sell-all': g.sellAll(); break;
+      case 'buy-seed': g.buySeed(d.id, Number(d.qty)); break;
+      case 'buy-fert': g.buyFertilizer(d.tier, Number(d.qty)); break;
+      case 'buy-upgrade': g.buyUpgrade(d.tool); break;
+      case 'buy-compost-upgrade': g.buyCompostUpgrade(); break;
+      case 'buy-expansion': g.buyExpansion(d.id); break;
+      case 'locked-seed': {
+        const c = g.data.cropsById[d.id];
+        toast(`${c.name} unlocks at ${Economy.unlockRequirement(g.data, c)}.`, 'warn');
+        audio?.play('error');
+        break;
+      }
+      case 'compost': g.compostCrop(d.id, Number(d.qty)); break;
+      case 'collect-compost': g.collectCompost(); break;
+      case 'deliver-request': g.completeRequest(d.id); break;
+      case 'sleep': closePanel(); g.sleep(); return;
+      case 'save': onSave?.(false); toast('Game saved.'); break;
+      case 'toggle-mute':
+        settings.muted = !settings.muted;
+        audio?.setMuted(settings.muted);
+        onSettingsChange?.();
+        refresh();
+        return;
+      case 'dialogue-next': dialogueLine += 1; renderPanels(); return;
+      case 'rebirth-next': rebirthStep = 1; audio?.play('click'); renderPanels(); return;
+      case 'rebirth-cancel': rebirthStep = 0; closePanel(); return;
+      case 'rebirth-confirm': {
+        const ok = g.doRebirth();
+        rebirthStep = 0;
+        stack = [];
+        renderPanels();
+        refresh();
+        if (ok) toast('A new life begins. Your journal and bonuses remain.');
+        return;
+      }
+      case 'confirm-logout':
+        stack = [];
+        renderPanels();
+        onLogout?.();
+        return;
+      default: break;
+    }
+    refresh();
+    renderPanels();
+  }
+
+  function handleInput(el) {
+    const key = el.dataset.input;
+    if (key === 'volume') {
+      audio?.setVolume(Number(el.value) / 100);
+      onSettingsChange?.();
+      return;
+    }
+    const checked = el.type === 'checkbox' ? el.checked : el.value === 'true';
+    if (key === 'muted') { settings.muted = checked; audio?.setMuted(checked); }
+    if (key === 'ambient') { settings.ambient = checked; audio?.setAmbient(checked); }
+    if (key === 'reducedMotion') settings.reducedMotion = checked;
+    onSettingsChange?.();
+    // Re-render only for checkboxes so the volume slider keeps its drag focus.
+    if (key !== 'volume') renderPanels();
+    refresh();
+  }
+
+  panelLayer.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    handleAction(el.dataset.action, el.dataset, el);
+  });
+  // Range uses `input` (live drag); checkboxes use `change` so a control is
+  // never re-rendered twice by the same click.
+  panelLayer.addEventListener('input', (e) => {
+    const el = e.target.closest('input[type="range"][data-input]');
+    if (el) handleInput(el);
+  });
+  panelLayer.addEventListener('change', (e) => {
+    const el = e.target.closest('input[type="checkbox"][data-input]');
+    if (el) handleInput(el);
+  });
+  $('hud').addEventListener('click', (e) => {
+    const el = e.target.closest('[data-action]');
+    if (el) handleAction(el.dataset.action, el.dataset, el);
+  });
+  hotbar.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-action]');
+    if (el) handleAction(el.dataset.action, el.dataset, el);
+  });
+
+  return {
+    refresh, refreshClock, toast, showBanner, openPanel, closePanel, togglePanel,
+    pushPanel, handleEscape, isPanelOpen, showLevelUp, showDialogue, showDay,
+    renderPanels, refreshTheme: () => { if (stack.length) renderPanels(); }
+  };
+}

@@ -1,0 +1,107 @@
+{
+  "_TODO": [
+    "TODO: tune every number below (seed costs, growth days, sell prices, yields).",
+    "TODO: add a rebirth-tier-4 crop (see data/rebirth.json).",
+    "TODO: palette values are @theme token names, never literal colors."
+  ],
+  "crops": [
+    {
+      "id": "turnip", "name": "Turnip", "seedCost": 12, "stages": 4,
+      "daysToMature": 2, "baseSellPrice": 30, "seasons": ["Spring", "Summer"],
+      "requiredLevel": 1, "requiredRebirth": 0, "compostYield": 1, "harvestYield": 1,
+      "form": "root", "palette": { "leaf": "--color-leaf", "fruit": "--color-cream" },
+      "blurb": "Quick, reliable starter root."
+    },
+    {
+      "id": "potato", "name": "Potato", "seedCost": 18, "stages": 4,
+      "daysToMature": 3, "baseSellPrice": 48, "seasons": ["Spring", "Autumn"],
+      "requiredLevel": 1, "requiredRebirth": 0, "compostYield": 1, "harvestYield": 2,
+      "form": "root", "palette": { "leaf": "--color-leaf", "fruit": "--color-hay" },
+      "blurb": "Gives two tubers per harvest."
+    },
+    {
+      "id": "winterRoot", "name": "Winter Root", "seedCost": 14, "stages": 4,
+      "daysToMature": 2, "baseSellPrice": 34, "seasons": ["Winter"],
+      "requiredLevel": 1, "requiredRebirth": 0, "compostYield": 1, "harvestYield": 1,
+      "form": "root", "palette": { "leaf": "--color-sprout", "fruit": "--color-white" },
+      "blurb": "The only reliable winter staple."
+    },
+    {
+      "id": "carrot", "name": "Carrot", "seedCost": 26, "stages": 4,
+      "daysToMature": 3, "baseSellPrice": 62, "seasons": ["Spring", "Autumn"],
+      "requiredLevel": 2, "requiredRebirth": 0, "compostYield": 1, "harvestYield": 2,
+      "form": "root", "palette": { "leaf": "--color-leaf", "fruit": "--color-orange" },
+      "blurb": "Sweet, crisp, and worth the wait."
+    },
+    {
+      "id": "strawberry", "name": "Strawberry", "seedCost": 40, "stages": 5,
+      "daysToMature": 4, "baseSellPrice": 95, "seasons": ["Spring"],
+      "requiredLevel": 3, "requiredRebirth": 0, "compostYield": 2, "harvestYield": 2,
+      "form": "bush", "palette": { "leaf": "--color-grass-dark", "fruit": "--color-berry" },
+      "blurb": "A spring favourite of the village baker."
+    },
+    {
+      "id": "tomato", "name": "Tomato", "seedCost": 55, "stages": 5,
+      "daysToMature": 4, "baseSellPrice": 120, "seasons": ["Summer"],
+      "requiredLevel": 4, "requiredRebirth": 0, "compostYield": 2, "harvestYield": 2,
+      "form": "vine", "palette": { "leaf": "--color-leaf", "fruit": "--color-red" },
+      "blurb": "Needs a trellis and a hot summer."
+    },
+    {
+      "id": "corn", "name": "Corn", "seedCost": 70, "stages": 5,
+      "daysToMature": 5, "baseSellPrice": 155, "seasons": ["Summer", "Autumn"],
+      "requiredLevel": 5, "requiredRebirth": 0, "compostYield": 2, "harvestYield": 2,
+      "form": "vine", "palette": { "leaf": "--color-grass-dark", "fruit": "--color-gold" },
+      "blurb": "Tall stalks, golden ears."
+    },
+    {
+      "id": "pumpkin", "name": "Pumpkin", "seedCost": 95, "stages": 5,
+      "daysToMature": 5, "baseSellPrice": 210, "seasons": ["Autumn"],
+      "requiredLevel": 7, "requiredRebirth": 0, "compostYield": 3, "harvestYield": 1,
+      "form": "bush", "palette": { "leaf": "--color-grass-dark", "fruit": "--color-orange" },
+      "blurb": "One heavy fruit, one heavy purse."
+    },
+    {
+      "id": "blueberry", "name": "Blueberry", "seedCost": 60, "stages": 5,
+      "daysToMature": 4, "baseSellPrice": 140, "seasons": ["Summer"],
+      "requiredLevel": 1, "requiredRebirth": 1, "compostYield": 2, "harvestYield": 3,
+      "form": "bush", "palette": { "leaf": "--color-leaf", "fruit": "--color-teal" },
+      "blurb": "A Steward-tier summer berry."
+    },
+    {
+      "id": "emberPepper", "name": "Ember Pepper", "seedCost": 90, "stages": 5,
+      "daysToMature": 5, "baseSellPrice": 190, "seasons": ["Autumn"],
+      "requiredLevel": 4, "requiredRebirth": 1, "compostYield": 3, "harvestYield": 2,
+      "form": "bush", "palette": { "leaf": "--color-grass-dark", "fruit": "--color-red" },
+      "blurb": "Warms the hands on an autumn morning."
+    },
+    {
+      "id": "melon", "name": "Melon", "seedCost": 120, "stages": 5,
+      "daysToMature": 6, "baseSellPrice": 280, "seasons": ["Summer"],
+      "requiredLevel": 3, "requiredRebirth": 1, "compostYield": 3, "harvestYield": 1,
+      "form": "vine", "palette": { "leaf": "--color-leaf", "fruit": "--color-sprout" },
+      "blurb": "Slow, thirsty, and very profitable."
+    },
+    {
+      "id": "starfruit", "name": "Star Fruit", "seedCost": 180, "stages": 6,
+      "daysToMature": 6, "baseSellPrice": 420, "seasons": ["Summer", "Autumn"],
+      "requiredLevel": 5, "requiredRebirth": 2, "compostYield": 4, "harvestYield": 2,
+      "form": "tree", "palette": { "leaf": "--color-grass-dark", "fruit": "--color-gold" },
+      "blurb": "A Keeper-tier fruit that glows at dusk."
+    },
+    {
+      "id": "moonbloom", "name": "Moonbloom", "seedCost": 240, "stages": 6,
+      "daysToMature": 7, "baseSellPrice": 560, "seasons": ["Autumn", "Winter"],
+      "requiredLevel": 7, "requiredRebirth": 2, "compostYield": 4, "harvestYield": 2,
+      "form": "bush", "palette": { "leaf": "--color-teal", "fruit": "--color-white" },
+      "blurb": "Opens only under a long night sky."
+    },
+    {
+      "id": "frostPea", "name": "Frost Pea", "seedCost": 300, "stages": 6,
+      "daysToMature": 6, "baseSellPrice": 640, "seasons": ["Winter"],
+      "requiredLevel": 6, "requiredRebirth": 3, "compostYield": 4, "harvestYield": 3,
+      "form": "vine", "palette": { "leaf": "--color-sprout", "fruit": "--color-frost" },
+      "blurb": "An Elder-tier winter delicacy."
+    }
+  ]
+}

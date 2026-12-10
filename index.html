@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="description" content="Pixel Farmer - a client-side pixel-art farming life simulation." />
+  <title>Pixel Farmer</title>
+
+  <!-- One font family for headings and body (monospace fallback for offline previews). -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./styles/theme.css" />
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+<div id="app">
+
+  <!-- Animated parallax farm homepage (procedural canvas, no image assets). -->
+  <div id="home-layer"><canvas id="home-canvas" aria-hidden="true"></canvas></div>
+
+  <!-- ================= LOGIN / REGISTER ================= -->
+  <section id="screen-auth" class="screen auth-screen">
+    <div class="auth-wrap">
+      <div class="auth-card">
+        <h1 class="logo">PIXEL FARMER</h1>
+        <p class="todo-note tagline">TODO: tagline / feature blurb placeholder</p>
+        <!-- TODO: marketing-style copy, screenshots or a feature list would go here.
+             Deliberately left as a placeholder: no invented stats, testimonials,
+             reviews, logos or status indicators. -->
+
+        <div class="auth-tabs" role="tablist">
+          <button class="tab active" data-action="auth-tab" data-tab="login" role="tab">Login</button>
+          <button class="tab" data-action="auth-tab" data-tab="register" role="tab">Register</button>
+        </div>
+
+        <form id="form-login" novalidate>
+          <label class="field"><span>Username</span>
+            <input id="login-user" name="username" type="text" autocomplete="username" maxlength="16" placeholder="farmer" /></label>
+          <p class="field-error" data-error="username"></p>
+          <label class="field"><span>Password</span>
+            <input id="login-pass" name="password" type="password" autocomplete="current-password" placeholder="......" /></label>
+          <p class="field-error" data-error="password"></p>
+          <p class="field-error" data-error="form"></p>
+          <button class="btn primary wide" type="submit">Log in</button>
+        </form>
+
+        <form id="form-register" class="hidden" novalidate>
+          <label class="field"><span>Username</span>
+            <input id="register-user" name="username" type="text" autocomplete="username" maxlength="16" placeholder="3-16 letters, numbers, _" /></label>
+          <p class="field-error" data-error="username"></p>
+          <label class="field"><span>Password</span>
+            <input id="register-pass" name="password" type="password" autocomplete="new-password" placeholder="at least 6 characters" /></label>
+          <p class="field-error" data-error="password"></p>
+          <label class="field"><span>Confirm password</span>
+            <input id="register-confirm" name="confirm" type="password" autocomplete="new-password" placeholder="repeat password" /></label>
+          <p class="field-error" data-error="confirm"></p>
+          <p class="field-error" data-error="form"></p>
+          <button class="btn primary wide" type="submit">Create account</button>
+        </form>
+
+        <p class="auth-note">Saves stay in this browser. TODO: a real backend is required for true authentication (see README).</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= SAVE SLOT MENU ================= -->
+  <section id="screen-menu" class="screen menu-screen hidden">
+    <div class="menu-card">
+      <h1 class="logo">PIXEL FARMER</h1>
+      <p id="menu-welcome" class="menu-welcome"></p>
+      <!-- TODO: marketing-style copy placeholder. No invented stats or status indicators. -->
+      <p class="todo-note">TODO: feature blurb placeholder</p>
+
+      <button id="btn-continue" class="btn primary wide" data-action="continue">Continue</button>
+      <h2 class="section-title">Save slots</h2>
+      <div id="slot-list" class="slot-list"></div>
+      <p id="menu-error" class="field-error"></p>
+      <div class="menu-actions">
+        <button class="btn" data-action="new-farm">New Farm</button>
+        <button class="btn" data-action="logout">Logout</button>
+      </div>
+      <p class="auth-note">Three local save slots. TODO: cloud saves would require a backend.</p>
+    </div>
+  </section>
+
+  <!-- ================= GAME ================= -->
+  <section id="screen-game" class="screen game-screen hidden">
+    <header id="hud">
+      <div class="hud-block">
+        <span class="hud-logo">PIXEL FARMER</span>
+        <span class="hud-chip" id="hud-date"></span>
+        <span class="hud-chip" id="hud-time"></span>
+      </div>
+      <div class="hud-block">
+        <span class="hud-chip gold" id="hud-cash"></span>
+        <span class="hud-chip" id="hud-stamina"></span>
+        <span class="hud-chip level-chip">
+          <span id="hud-level"></span>
+          <span class="bar"><span id="hud-xp-fill"></span></span>
+          <small id="hud-xp-text"></small>
+        </span>
+        <span class="hud-chip" id="hud-multiplier"></span>
+      </div>
+      <div class="hud-block hud-actions">
+        <button class="btn small" data-action="open-panel" data-panel="journal">Journal</button>
+        <button class="btn small" data-action="open-panel" data-panel="requests">Requests</button>
+        <button class="btn small" data-action="open-panel" data-panel="rebirth">Rebirth</button>
+        <button class="btn small" data-action="open-panel" data-panel="sleep">Sleep</button>
+        <button class="btn small" data-action="toggle-mute" id="btn-mute">Sound: On</button>
+        <button class="btn small" data-action="save">Save</button>
+        <button class="btn small" data-action="open-panel" data-panel="pause">Menu</button>
+      </div>
+    </header>
+
+    <div id="hud-sub"><span id="hud-hint"></span><span id="hud-trend"></span></div>
+
+    <div id="stage">
+      <canvas id="game-canvas" aria-label="Top-down farm map"></canvas>
+      <div id="day-banner"></div>
+    </div>
+
+    <div id="hotbar" aria-label="Hotbar"></div>
+
+    <div id="touch-controls" aria-label="Touch controls">
+      <div class="dpad">
+        <button class="dpad-btn up" data-touch="up">UP</button>
+        <button class="dpad-btn left" data-touch="left">LT</button>
+        <button class="dpad-btn right" data-touch="right">RT</button>
+        <button class="dpad-btn down" data-touch="down">DN</button>
+      </div>
+      <div class="touch-actions">
+        <button data-touch="tool">TOOL</button>
+        <button data-touch="act">ACT</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="panel-layer" class="hidden"></div>
+  <div id="toast-layer" aria-live="polite"></div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

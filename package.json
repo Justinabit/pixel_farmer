@@ -1,0 +1,14 @@
+{
+  "name": "pixel-farmer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Client-side pixel-art farming life simulation (vanilla HTML/CSS/JS + Canvas 2D)",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/loop.test.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

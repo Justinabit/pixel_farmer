@@ -1,0 +1,37 @@
+{
+  "_TODO": [
+    "TODO: tune fertilizer costs / growthReduction percentages.",
+    "TODO: tune tool upgrade costs, level gates and area sizes."
+  ],
+  "fertilizers": {
+    "basic": {
+      "name": "Basic Fertilizer", "cost": 18, "growthReduction": 0.2,
+      "swatch": "--color-soil", "note": "Growth time -20%."
+    },
+    "quality": {
+      "name": "Quality Fertilizer", "cost": 45, "growthReduction": 0.4,
+      "swatch": "--color-gold", "note": "Growth time -40%."
+    }
+  },
+  "toolLabels": {
+    "hoe": "Hoe",
+    "wateringCan": "Watering Can",
+    "seed": "Seed Bag",
+    "fertilizer": "Fertilizer",
+    "scythe": "Harvest Scythe"
+  },
+  "toolUpgrades": {
+    "hoe": [
+      { "name": "Sturdy Hoe", "cost": 180, "requiredLevel": 3, "area": { "w": 3, "h": 1 }, "note": "Tills a 3x1 row." },
+      { "name": "Broad Hoe", "cost": 520, "requiredLevel": 6, "area": { "w": 3, "h": 3 }, "note": "Tills a 3x3 patch." }
+    ],
+    "wateringCan": [
+      { "name": "Copper Can", "cost": 200, "requiredLevel": 3, "area": { "w": 3, "h": 1 }, "note": "Waters a 3x1 row." },
+      { "name": "Rain Can", "cost": 560, "requiredLevel": 6, "area": { "w": 3, "h": 3 }, "note": "Waters a 3x3 patch." }
+    ]
+  },
+  "compostUpgrade": {
+    "name": "Rich Compost Bin", "cost": 300, "requiredLevel": 5,
+    "yieldMultiplier": 2, "note": "Doubles fertilizer produced by the compost bin."
+  }
+}

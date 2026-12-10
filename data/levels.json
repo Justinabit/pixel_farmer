@@ -1,0 +1,17 @@
+{
+  "_TODO": [
+    "TODO: tune the XP curve (curve.base, curve.growth) and per-action XP rewards.",
+    "TODO: xpToNext(level) = round(base * growth^(level-1)); level cap is in config.json."
+  ],
+  "curve": { "base": 40, "growth": 1.35 },
+  "xp": {
+    "till": 1,
+    "plant": 3,
+    "water": 2,
+    "fertilize": 3,
+    "harvest": 8,
+    "sell": 2,
+    "request": 30,
+    "discover": 10
+  }
+}

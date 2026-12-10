@@ -1,0 +1,46 @@
+{
+  "_TODO": [
+    "TODO: every dialogue line below is placeholder text. Replace with written character dialogue, story beats and seasonal variants.",
+    "TODO: tune requests.perDay, quantity range, cashPerCrop and xp reward."
+  ],
+  "npcs": [
+    {
+      "id": "mara", "name": "Mara", "role": "Baker", "x": 18, "y": 5,
+      "palette": { "hair": "--color-wood-dark", "shirt": "--color-red", "hat": "--color-cream" },
+      "dialogue": [
+        "TODO placeholder: The oven is warm. Something sweet would sell fast today.",
+        "TODO placeholder: I pay well for a basket picked the same morning.",
+        "TODO placeholder: Do not let the field go dry. I have learned that the hard way."
+      ],
+      "requestLine": "TODO placeholder: Could you bring me {qty} {crop} before sundown?"
+    },
+    {
+      "id": "fen", "name": "Old Fen", "role": "Gardener", "x": 18, "y": 8,
+      "palette": { "hair": "--color-white", "shirt": "--color-teal", "hat": "--color-wood" },
+      "dialogue": [
+        "TODO placeholder: Compost is patience you can hold in your hands.",
+        "TODO placeholder: A watered row today is a full basket next week.",
+        "TODO placeholder: The seasons turn whether we are ready or not."
+      ],
+      "requestLine": "TODO placeholder: Bring me {qty} {crop} and I will share my coin purse."
+    },
+    {
+      "id": "pip", "name": "Pip", "role": "Village Kid", "x": 18, "y": 11,
+      "palette": { "hair": "--color-gold", "shirt": "--color-leaf", "hat": "--color-red" },
+      "dialogue": [
+        "TODO placeholder: One day I will run the biggest farm in the valley.",
+        "TODO placeholder: I counted the clouds. There were seven. Maybe eight.",
+        "TODO placeholder: Mister, your hat is very tall."
+      ],
+      "requestLine": "TODO placeholder: I really want {qty} {crop}. Please?"
+    }
+  ],
+  "requests": {
+    "perDay": 2,
+    "minQty": 1,
+    "maxQty": 3,
+    "cashPerCrop": 1.7,
+    "xp": 30,
+    "seasonBias": true
+  }
+}

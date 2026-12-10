@@ -1,0 +1,84 @@
+/* =========================================================================
+   PIXEL FARMER - SINGLE SOURCE OF TRUTH FOR COLOR
+   Every color used by the game (CSS *and* Canvas) lives in this one @theme
+   block. No other file may contain a literal color value.
+   ========================================================================= */
+@theme {
+  /* Core palette (as specified) */
+  --color-soil-dark: #4a3222;
+  --color-soil: #7a5230;
+  --color-soil-wet: #5b3c24;
+  --color-grass: #5f9e3f;
+  --color-grass-dark: #3f7a2e;
+  --color-leaf: #8fcf5a;
+  --color-sky-day: #8ec9e8;
+  --color-sky-dusk: #e8a86b;
+  --color-sky-night: #1f2f4a;
+  --color-cream: #f6ecd2;
+  --color-wood: #9b6a3c;
+  --color-wood-dark: #6b4526;
+  --color-gold: #e2b33c;
+  --color-red: #c8473a;
+  --color-ink: #2a2118;
+  --color-white: #fffdf6;
+
+  /* Additional tokens for procedural crop sprites, seasons and NPCs.
+     Still no purple / violet / indigo anywhere in this palette. */
+  --color-sprout: #b9d96a;
+  --color-teal: #4f9c8b;
+  --color-orange: #de8b3c;
+  --color-berry: #d8707a;
+  --color-hay: #d9b66a;
+  --color-stone: #8f8b7a;
+  --color-frost: #c9d8d2;
+
+  /* Alpha variants (8-digit hex) of --color-ink / --color-white. Used for
+     day-night tinting and panel backdrops without introducing new colors. */
+  --color-overlay: #2a2118b8;
+  --color-shade: #2a211840;
+  --color-highlight: #fffdf633;
+}
+
+/* -------------------------------------------------------------------------
+   COMPATIBILITY MIRROR
+   `@theme` is a Tailwind CSS v4 at-rule; a plain browser CSS parser skips
+   unknown at-rules, so its declarations would never become usable custom
+   properties without a build step. This :root block mirrors the exact same
+   values so the palette works in vanilla CSS. Keep these two blocks in sync.
+   TODO: if a Tailwind v4 / Vite build step is added later, delete this mirror.
+   ------------------------------------------------------------------------- */
+:root {
+  --color-soil-dark: #4a3222;
+  --color-soil: #7a5230;
+  --color-soil-wet: #5b3c24;
+  --color-grass: #5f9e3f;
+  --color-grass-dark: #3f7a2e;
+  --color-leaf: #8fcf5a;
+  --color-sky-day: #8ec9e8;
+  --color-sky-dusk: #e8a86b;
+  --color-sky-night: #1f2f4a;
+  --color-cream: #f6ecd2;
+  --color-wood: #9b6a3c;
+  --color-wood-dark: #6b4526;
+  --color-gold: #e2b33c;
+  --color-red: #c8473a;
+  --color-ink: #2a2118;
+  --color-white: #fffdf6;
+  --color-sprout: #b9d96a;
+  --color-teal: #4f9c8b;
+  --color-orange: #de8b3c;
+  --color-berry: #d8707a;
+  --color-hay: #d9b66a;
+  --color-stone: #8f8b7a;
+  --color-frost: #c9d8d2;
+  --color-overlay: #2a2118b8;
+  --color-shade: #2a211840;
+  --color-highlight: #fffdf633;
+
+  /* Non-color design tokens. Radius is 6px everywhere; no pill shapes. */
+  --radius: 6px;
+  --font-pixel: "Pixelify Sans", "Courier New", ui-monospace, monospace;
+  --font-body: "Pixelify Sans", "Courier New", ui-monospace, monospace;
+  --border: 2px solid var(--color-ink);
+  --shadow-hard: 0 3px 0 var(--color-ink);
+}

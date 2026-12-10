@@ -1,0 +1,626 @@
+// =============================================================================
+// Game core: ALL state mutations live here. Completely DOM-free so the exact
+// same code runs in the browser and in tests/loop.test.mjs.
+// The UI layer only listens to emitted events and calls these public methods.
+// =============================================================================
+
+import { formatMoney, clamp } from './util.js';
+import * as Time from './systems/time.js';
+import * as Growth from './systems/growth.js';
+import * as Economy from './systems/economy.js';
+import * as Leveling from './systems/leveling.js';
+import * as Rebirth from './systems/rebirth.js';
+import * as Compost from './systems/compost.js';
+import * as Requests from './systems/requests.js';
+import * as Journal from './systems/journal.js';
+
+const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+
+export class Game {
+  constructor(data, state) {
+    this.data = data;
+    this.state = state;
+    this.config = data.config;
+    this._listeners = new Map();
+    this.autosaveTimer = 0;
+    if (!state.requests.length) state.requests = Requests.generateDaily(state, data);
+  }
+
+  // ---- tiny event bus -----------------------------------------------------
+  on(name, fn) {
+    if (!this._listeners.has(name)) this._listeners.set(name, []);
+    this._listeners.get(name).push(fn);
+    return this;
+  }
+  emit(name, payload) {
+    for (const fn of this._listeners.get(name) || []) {
+      try { fn(payload); } catch (err) { console.error(`[PixelFarmer] ${name} listener failed`, err); }
+    }
+  }
+  get s() { return this.state; }
+
+  // ---- read helpers -------------------------------------------------------
+  tile(x, y) {
+    const s = this.s;
+    if (x < 0 || y < 0 || x >= s.cols || y >= s.rows) return null;
+    return s.tiles[y * s.cols + x];
+  }
+  isTillable(x, y) {
+    const plot = this.data.plotAt(x, y);
+    return !!plot && this.s.expansions.includes(plot.id);
+  }
+  absoluteDay() { return Time.absoluteDay(this.s, this.data); }
+  seasonName() { return Time.seasonName(this.s, this.data); }
+  multiplier() { return Economy.multiplier(this.data, this.s); }
+  canRebirth() { return Rebirth.canRebirth(this.data, this.s); }
+
+  facingTile() {
+    const p = this.s.player;
+    const [dx, dy] = DIRS[p.dir] || DIRS.down;
+    return { x: Math.floor(p.x) + dx, y: Math.floor(p.y) + dy };
+  }
+
+  blocked(x, y) {
+    return this.data.isSolid(Math.floor(x), Math.floor(y));
+  }
+
+  move(dx, dy, dt) {
+    if (!dx && !dy) return;
+    const p = this.s.player;
+    const speed = this.config.player.speed;
+    const len = Math.hypot(dx, dy) || 1;
+    const vx = (dx / len) * speed * dt;
+    const vy = (dy / len) * speed * dt;
+    if (Math.abs(dx) >= Math.abs(dy)) p.dir = dx > 0 ? 'right' : 'left';
+    else p.dir = dy > 0 ? 'down' : 'up';
+    if (!this.blocked(p.x + vx, p.y)) p.x += vx;
+    if (!this.blocked(p.x, p.y + vy)) p.y += vy;
+    p.x = clamp(p.x, 1.1, this.s.cols - 1.1);
+    p.y = clamp(p.y, 1.1, this.s.rows - 1.1);
+  }
+
+  tick(dt) {
+    if (Time.advanceClock(this.s, this.data, dt)) {
+      this.sleep(true);
+      return;
+    }
+    this.autosaveTimer += dt;
+    if (this.autosaveTimer >= this.config.autosaveMinutes * 60) {
+      this.autosaveTimer = 0;
+      this.emit('autosave');
+    }
+  }
+
+  // ---- tools / hotbar -----------------------------------------------------
+  quickSeeds() {
+    return this.data.crops.filter((c) => Economy.isCropUnlocked(this.data, this.s, c)).slice(0, 4);
+  }
+
+  resolveTool() {
+    const i = this.s.activeTool;
+    const base = this.config.hotbar;
+    if (i < base.length) return { tool: base[i], seedId: this.s.selectedSeed };
+    const seed = this.quickSeeds()[i - base.length];
+    return seed ? { tool: 'seed', seedId: seed.id } : { tool: base[0], seedId: null };
+  }
+
+  getHotbar() {
+    const s = this.s;
+    const labels = this.data.items.toolLabels;
+    const slots = this.config.hotbar.map((tool, i) => ({
+      index: i,
+      tool,
+      label: labels[tool] || tool,
+      count: tool === 'seed' ? (s.inventory.seeds[s.selectedSeed] || 0)
+        : tool === 'fertilizer' ? (s.inventory.fertilizer[s.selectedFertilizer] || 0) : null,
+      seedId: tool === 'seed' ? s.selectedSeed : null
+    }));
+    const quick = this.quickSeeds();
+    for (let i = 0; i < 4; i++) {
+      const c = quick[i];
+      slots.push(c
+        ? { index: 5 + i, tool: 'seed', label: c.name, count: s.inventory.seeds[c.id] || 0, seedId: c.id }
+        : { index: 5 + i, tool: null, label: '---', count: null, seedId: null });
+    }
+    return slots;
+  }
+
+  setTool(i) {
+    const idx = clamp(Math.floor(i), 0, 8);
+    const quick = this.quickSeeds();
+    if (idx >= 5 && !quick[idx - 5]) {
+      this.emit('toast', 'That seed slot is still locked.');
+      this.emit('sound', 'error');
+      return;
+    }
+    this.s.activeTool = idx;
+    if (idx >= 5) this.s.selectedSeed = quick[idx - 5].id;
+    this.emit('sound', 'click');
+    this.emit('dirty');
+  }
+
+  setSelectedSeed(cropId) {
+    if (!this.data.cropsById[cropId]) return;
+    this.s.selectedSeed = cropId;
+    this.s.activeTool = Math.max(0, this.config.hotbar.indexOf('seed'));
+    this.emit('sound', 'click');
+    this.emit('dirty');
+  }
+
+  setSelectedFertilizer(tier) {
+    if (!this.data.items.fertilizers[tier]) return;
+    this.s.selectedFertilizer = tier;
+    this.s.activeTool = Math.max(0, this.config.hotbar.indexOf('fertilizer'));
+    this.emit('sound', 'click');
+    this.emit('dirty');
+  }
+
+  aoeTiles(cx, cy, tool) {
+    let area = this.config.tools.baseArea;
+    const lvl = this.s.upgrades[tool] || 0;
+    const ups = this.data.items.toolUpgrades[tool];
+    if (lvl > 0 && ups && ups[lvl - 1]) area = ups[lvl - 1].area;
+    const out = [];
+    const x0 = cx - Math.floor((area.w - 1) / 2);
+    const y0 = cy - Math.floor((area.h - 1) / 2);
+    for (let y = y0; y < y0 + area.h; y++) {
+      for (let x = x0; x < x0 + area.w; x++) out.push({ x, y });
+    }
+    return out;
+  }
+
+  useTool(x, y) {
+    const { tool, seedId } = this.resolveTool();
+    switch (tool) {
+      case 'hoe': return this.till(x, y);
+      case 'wateringCan': return this.water(x, y);
+      case 'seed': return this.plant(x, y, seedId);
+      case 'fertilizer': return this.fertilize(x, y);
+      case 'scythe': return this.harvest(x, y);
+      default: return false;
+    }
+  }
+
+  interact() {
+    const f = this.facingTile();
+    const station = this.data.stationAt(f.x, f.y);
+    if (station) {
+      this.emit('sound', 'click');
+      this.emit('panel', station.panel);
+      return;
+    }
+    const npc = this.data.npcAt(f.x, f.y) ||
+      this.data.npcAt(Math.floor(this.s.player.x), Math.floor(this.s.player.y));
+    if (npc) {
+      this.emit('sound', 'click');
+      this.emit('dialogue', { npc });
+      return;
+    }
+    this.useTool(f.x, f.y);
+  }
+
+  /** Mouse/touch convenience: face a nearby tile and interact with it. */
+  interactAt(x, y) {
+    const p = this.s.player;
+    const px = Math.floor(p.x);
+    const py = Math.floor(p.y);
+    if (Math.abs(x - px) + Math.abs(y - py) > 1) {
+      this.emit('fx', { x, y, kind: 'cursor' });
+      this.emit('toast', 'Walk closer to that tile.');
+      return;
+    }
+    if (y < py) p.dir = 'up';
+    else if (y > py) p.dir = 'down';
+    else if (x < px) p.dir = 'left';
+    else if (x > px) p.dir = 'right';
+    this.interact();
+  }
+
+  // ---- stamina / XP -------------------------------------------------------
+  spend(action) {
+    if (!this.config.stamina.enabled) return true;
+    const cost = this.config.stamina.costs[action] || 0;
+    if (this.s.stamina < cost) {
+      this.emit('toast', 'Too tired. Sleep in the farmhouse to restore stamina.');
+      this.emit('sound', 'error');
+      return false;
+    }
+    this.s.stamina -= cost;
+    return true;
+  }
+
+  addXp(amount, reason, x, y) {
+    if (amount <= 0) return;
+    const levels = Leveling.applyXp(this.data, this.s, amount);
+    this.emit('fx', { x, y, text: `+${Math.round(amount)} XP`, kind: 'xp' });
+    if (levels.length) {
+      this.emit('levelup', {
+        levels,
+        unlocks: Leveling.unlocksForLevels(this.data, levels, this.s.rebirth.count)
+      });
+      this.emit('sound', 'levelup');
+    }
+    this.emit('dirty');
+  }
+
+  // ---- farm actions -------------------------------------------------------
+  till(x, y) {
+    const candidates = this.aoeTiles(x, y, 'hoe').filter(({ x: tx, y: ty }) => {
+      const t = this.tile(tx, ty);
+      return t && this.isTillable(tx, ty) && !t.tilled && !t.crop;
+    });
+    if (!candidates.length) { this.emit('toast', 'Nothing to till here. Buy more land at the market.'); return 0; }
+    if (!this.spend('till')) return 0;
+    for (const { x: tx, y: ty } of candidates) {
+      this.tile(tx, ty).tilled = true;
+      this.emit('fx', { x: tx, y: ty, kind: 'till' });
+    }
+    this.addXp(Leveling.xpFor(this.data, 'till') * candidates.length, 'till', x, y);
+    this.emit('sound', 'till');
+    this.emit('dirty');
+    return candidates.length;
+  }
+
+  water(x, y) {
+    const candidates = this.aoeTiles(x, y, 'wateringCan').filter(({ x: tx, y: ty }) => {
+      const t = this.tile(tx, ty);
+      return t && this.isTillable(tx, ty) && t.tilled && !t.watered;
+    });
+    if (!candidates.length) { this.emit('toast', 'No dry tilled soil here.'); return 0; }
+    if (!this.spend('water')) return 0;
+    for (const { x: tx, y: ty } of candidates) {
+      this.tile(tx, ty).watered = true;
+      this.emit('fx', { x: tx, y: ty, kind: 'water' });
+    }
+    this.addXp(Leveling.xpFor(this.data, 'water') * candidates.length, 'water', x, y);
+    this.emit('sound', 'water');
+    this.emit('dirty');
+    return candidates.length;
+  }
+
+  plant(x, y, seedId = this.s.selectedSeed) {
+    const t = this.tile(x, y);
+    const crop = this.data.cropsById[seedId];
+    if (!crop) { this.emit('toast', 'Select a seed in your inventory first.'); return false; }
+    if (!t || !this.isTillable(x, y)) { this.emit('toast', 'Seeds only grow on your own farmland.'); return false; }
+    if (!t.tilled) { this.emit('toast', 'Till the soil with the Hoe first.'); return false; }
+    if (t.crop) { this.emit('toast', 'That tile is already planted.'); return false; }
+    if (!Economy.isCropUnlocked(this.data, this.s, crop)) {
+      this.emit('toast', `${crop.name} is still locked: ${Economy.unlockRequirement(this.data, crop)}.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    if ((this.s.inventory.seeds[seedId] || 0) < 1) {
+      this.emit('toast', `No ${crop.name} seeds left. Buy more at the market.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    if (!this.spend('plant')) return false;
+
+    this.s.inventory.seeds[seedId] -= 1;
+    if (this.s.inventory.seeds[seedId] <= 0) delete this.s.inventory.seeds[seedId];
+    t.crop = Growth.createCrop(seedId);
+
+    const first = Journal.discover(this.s, seedId);
+    this.addXp(Leveling.xpFor(this.data, 'plant') + (first ? Leveling.xpFor(this.data, 'discover') : 0), 'plant', x, y);
+    this.emit('fx', { x, y, text: first ? `Discovered ${crop.name}!` : `Planted ${crop.name}`, kind: 'text' });
+    if (first) this.emit('toast', `Crop Journal updated: ${crop.name}.`);
+    if (this.config.growth.outOfSeasonPauses && !Growth.inSeason(this.s, this.data, crop)) {
+      this.emit('toast', `${crop.name} is out of season (${crop.seasons.join('/')}); growth is paused.`);
+    }
+    this.emit('sound', 'plant');
+    this.emit('dirty');
+    return true;
+  }
+
+  fertilize(x, y) {
+    const t = this.tile(x, y);
+    const tier = this.s.selectedFertilizer;
+    const fert = this.data.items.fertilizers[tier];
+    if (!t || !t.tilled || !this.isTillable(x, y)) { this.emit('toast', 'Fertilizer goes on tilled soil.'); return false; }
+    if (!fert) { this.emit('toast', 'Select a fertilizer tier first.'); return false; }
+    if (t.fert) { this.emit('toast', 'This soil is already fertilized.'); return false; }
+    if ((this.s.inventory.fertilizer[tier] || 0) < 1) {
+      this.emit('toast', `No ${fert.name} left. Buy it or make it in the compost bin.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    if (!this.spend('fertilize')) return false;
+    this.s.inventory.fertilizer[tier] -= 1;
+    t.fert = tier;
+    const crop = t.crop ? this.data.cropsById[t.crop.id] : null;
+    const days = crop ? Growth.neededDays(this.data, crop, tier) : null;
+    this.addXp(Leveling.xpFor(this.data, 'fertilize'), 'fertilize', x, y);
+    this.emit('fx', { x, y, text: days ? `${days} days to mature` : fert.name, kind: 'text' });
+    this.emit('sound', 'plant');
+    this.emit('dirty');
+    return true;
+  }
+
+  harvest(x, y) {
+    const t = this.tile(x, y);
+    if (!t || !t.crop) { this.emit('toast', 'Nothing to harvest here.'); return 0; }
+    const crop = this.data.cropsById[t.crop.id];
+    if (t.crop.withered) {
+      t.crop = null; t.fert = null;
+      this.emit('toast', 'Cleared a withered crop.');
+      this.emit('dirty');
+      return 0;
+    }
+    if (!Growth.isMature(this.data, t)) {
+      const need = Growth.neededDays(this.data, crop, t.fert);
+      this.emit('toast', `${crop.name}: ${t.crop.progress}/${need} watered days. Keep watering!`);
+      return 0;
+    }
+    if (!this.spend('harvest')) return 0;
+    const qty = crop.harvestYield;
+    this.s.inventory.crops[crop.id] = (this.s.inventory.crops[crop.id] || 0) + qty;
+    this.s.stats.totalHarvested += qty;
+    Journal.harvestFirst(this.s, crop.id);
+    t.crop = null;
+    t.fert = null;
+    this.addXp(Leveling.xpFor(this.data, 'harvest'), 'harvest', x, y);
+    this.emit('fx', { x, y, text: `+${qty} ${crop.name}`, kind: 'harvest' });
+    this.emit('sound', 'harvest');
+    this.emit('dirty');
+    return qty;
+  }
+
+  // ---- time / sleeping ----------------------------------------------------
+  sleep(auto = false) {
+    const growth = Growth.processDay(this.s, this.data);
+    const info = Time.nextDay(this.s, this.data);
+    this.s.requests = Requests.generateDaily(this.s, this.data);
+    const parts = [];
+    if (growth.grown) parts.push(`${growth.grown} crop${growth.grown === 1 ? '' : 's'} grew`);
+    if (growth.matured) parts.push(`${growth.matured} ready to harvest`);
+    if (growth.paused) parts.push(`${growth.paused} paused (dry or out of season)`);
+    if (growth.withered) parts.push(`${growth.withered} withered`);
+    this.emit('day', { info, growth, auto });
+    this.emit('toast', auto
+      ? `You fell asleep at 2:00. Day ${info.day}, ${info.season}.`
+      : `Day ${info.day}, ${info.season}. ${parts.length ? parts.join(', ') + '.' : ''}`);
+    if (info.seasonChanged) this.emit('toast', `Season changed to ${info.season}! Check crop preferences.`);
+    this.emit('sound', 'save');
+    this.emit('save');
+    this.emit('dirty');
+    return info;
+  }
+
+  // ---- market -------------------------------------------------------------
+  getSellQuote(cropId) {
+    return {
+      base: this.data.cropsById[cropId]?.baseSellPrice || 0,
+      today: Economy.baseSellPrice(this.data, this.s, cropId),
+      unit: Economy.unitSellPrice(this.data, this.s, cropId),
+      trend: Economy.trendLabel(this.data, this.s, cropId)
+    };
+  }
+
+  sellCrop(cropId, qty = 1) {
+    const have = this.s.inventory.crops[cropId] || 0;
+    const n = Math.min(have, Math.max(1, Math.floor(qty)));
+    if (n < 1) { this.emit('toast', 'No harvested crops to sell.'); this.emit('sound', 'error'); return 0; }
+    const unit = Economy.unitSellPrice(this.data, this.s, cropId);
+    const total = unit * n;
+    this.s.inventory.crops[cropId] -= n;
+    if (this.s.inventory.crops[cropId] <= 0) delete this.s.inventory.crops[cropId];
+    this.s.cash += total;
+    this.s.stats.totalEarned += total;
+    this.s.stats.totalSold += n;
+    this.addXp(Leveling.xpFor(this.data, 'sell') * n, 'sell');
+    this.emit('fx', { text: `+${formatMoney(total)}`, kind: 'cash' });
+    this.emit('sound', 'sell');
+    this.emit('dirty');
+    return total;
+  }
+
+  sellAll() {
+    let total = 0;
+    for (const id of Object.keys({ ...this.s.inventory.crops })) {
+      total += this.sellCrop(id, this.s.inventory.crops[id] || 0);
+    }
+    if (total) this.emit('toast', `Sold the whole basket for ${formatMoney(total)}.`);
+    return total;
+  }
+
+  buySeed(cropId, qty = 1) {
+    const crop = this.data.cropsById[cropId];
+    if (!crop) return false;
+    if (!Economy.isCropUnlocked(this.data, this.s, crop)) {
+      this.emit('toast', `Locked: ${Economy.unlockRequirement(this.data, crop)}.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    const n = Math.max(1, Math.floor(qty));
+    const cost = crop.seedCost * n;
+    if (this.s.cash < cost) { this.emit('toast', `Need ${formatMoney(cost)} for that.`); this.emit('sound', 'error'); return false; }
+    this.s.cash -= cost;
+    this.s.inventory.seeds[cropId] = (this.s.inventory.seeds[cropId] || 0) + n;
+    this.s.selectedSeed = cropId;
+    this.emit('toast', `Bought ${n} ${crop.name} seed${n === 1 ? '' : 's'}.`);
+    this.emit('sound', 'sell');
+    this.emit('dirty');
+    return true;
+  }
+
+  buyFertilizer(tier, qty = 1) {
+    const item = this.data.items.fertilizers[tier];
+    if (!item) return false;
+    const n = Math.max(1, Math.floor(qty));
+    const cost = item.cost * n;
+    if (this.s.cash < cost) { this.emit('toast', `Need ${formatMoney(cost)} for that.`); this.emit('sound', 'error'); return false; }
+    this.s.cash -= cost;
+    this.s.inventory.fertilizer[tier] = (this.s.inventory.fertilizer[tier] || 0) + n;
+    this.emit('toast', `Bought ${n} ${item.name}.`);
+    this.emit('sound', 'sell');
+    this.emit('dirty');
+    return true;
+  }
+
+  upgradeInfo(tool) {
+    const lvl = this.s.upgrades[tool] || 0;
+    const list = this.data.items.toolUpgrades[tool] || [];
+    const next = list[lvl];
+    return { level: lvl, next, maxed: !next, gated: !!next && this.s.level < next.requiredLevel };
+  }
+
+  buyUpgrade(tool) {
+    const info = this.upgradeInfo(tool);
+    if (info.maxed) { this.emit('toast', 'This tool is fully upgraded.'); return false; }
+    if (info.gated) { this.emit('toast', `${info.next.name} needs Level ${info.next.requiredLevel}.`); this.emit('sound', 'error'); return false; }
+    if (this.s.cash < info.next.cost) { this.emit('toast', `Need ${formatMoney(info.next.cost)}.`); this.emit('sound', 'error'); return false; }
+    this.s.cash -= info.next.cost;
+    this.s.upgrades[tool] += 1;
+    this.emit('toast', `Upgraded to ${info.next.name}! ${info.next.note}`);
+    this.emit('sound', 'levelup');
+    this.emit('dirty');
+    return true;
+  }
+
+  buyCompostUpgrade() {
+    const up = this.data.items.compostUpgrade;
+    if (this.s.compostUpgraded) { this.emit('toast', 'The compost bin is already upgraded.'); return false; }
+    if (this.s.level < up.requiredLevel) { this.emit('toast', `Needs Level ${up.requiredLevel}.`); this.emit('sound', 'error'); return false; }
+    if (this.s.cash < up.cost) { this.emit('toast', `Need ${formatMoney(up.cost)}.`); this.emit('sound', 'error'); return false; }
+    this.s.cash -= up.cost;
+    this.s.compostUpgraded = true;
+    this.emit('toast', `${up.name}: ${up.note}`);
+    this.emit('sound', 'levelup');
+    this.emit('dirty');
+    return true;
+  }
+
+  buyExpansion(plotId) {
+    const plot = this.data.plots.find((p) => p.id === Number(plotId));
+    if (!plot || this.s.expansions.includes(plot.id)) return false;
+    if (this.s.level < plot.requiredLevel) {
+      this.emit('toast', `${plot.name} needs Level ${plot.requiredLevel}.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    const cost = Economy.expansionCost(this.data, this.s, plot);
+    if (this.s.cash < cost) { this.emit('toast', `Need ${formatMoney(cost)} for ${plot.name}.`); this.emit('sound', 'error'); return false; }
+    this.s.cash -= cost;
+    this.s.expansions.push(plot.id);
+    this.emit('toast', `${plot.name} unlocked! ${plot.w * plot.h} new tillable tiles.`);
+    this.emit('sound', 'levelup');
+    this.emit('dirty');
+    return true;
+  }
+
+  // ---- compost / requests -------------------------------------------------
+  compostCrop(cropId, qty = 1) {
+    const r = Compost.addJob(this.s, this.data, cropId, Math.max(1, Math.floor(qty)));
+    if (!r.ok) { this.emit('toast', r.reason); this.emit('sound', 'error'); return false; }
+    this.emit('toast', `Added to compost. Ready in ${r.days} day${r.days === 1 ? '' : 's'}.`);
+    this.emit('sound', 'till');
+    this.emit('dirty');
+    return true;
+  }
+
+  collectCompost() {
+    const r = Compost.collect(this.s, this.data);
+    if (!r.collected) { this.emit('toast', 'Nothing is ready in the compost bin yet.'); return false; }
+    const txt = r.produced.map((p) => `${p.amount} ${this.data.items.fertilizers[p.tier].name}`).join(', ');
+    this.emit('toast', `Collected: ${txt}.`);
+    this.emit('fx', { text: `+${txt}`, kind: 'cash' });
+    this.emit('sound', 'harvest');
+    this.emit('dirty');
+    return true;
+  }
+
+  compostJobView() {
+    return this.s.compost.map((j) => ({
+      ...j,
+      cropName: this.data.cropsById[j.cropId]?.name || j.cropId,
+      daysLeft: Compost.daysLeft(this.s, this.data, j),
+      tier: Compost.outputTier(this.data, this.data.cropsById[j.cropId] || { baseSellPrice: 0 })
+    }));
+  }
+
+  completeRequest(id) {
+    const req = this.s.requests.find((r) => r.id === id);
+    if (!req) return false;
+    if (req.completed) { this.emit('toast', 'Already delivered.'); return false; }
+    if (!Requests.canComplete(this.s, req)) {
+      this.emit('toast', `You need ${req.qty} ${req.cropName}.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    Requests.complete(this.s, req);
+    this.addXp(req.rewardXp, 'request');
+    this.emit('fx', { text: `+${formatMoney(req.rewardCash)} +${req.rewardXp} XP`, kind: 'cash' });
+    this.emit('toast', `${req.npcName}: thank you! +${formatMoney(req.rewardCash)}, +${req.rewardXp} XP.`);
+    this.emit('sound', 'levelup');
+    this.emit('dirty');
+    return true;
+  }
+
+  // ---- rebirth ------------------------------------------------------------
+  rebirthInfo() {
+    const count = this.s.rebirth.count;
+    const nextCount = count + 1;
+    return {
+      eligible: this.canRebirth(),
+      levelCap: this.config.levelCap,
+      count,
+      nextCount,
+      currentMultiplier: Rebirth.currentMultiplier(this.data, this.s),
+      nextMultiplier: Rebirth.nextMultiplier(this.data, this.s),
+      currentTier: Rebirth.tierInfo(this.data, count),
+      nextTier: Rebirth.tierInfo(this.data, nextCount),
+      newCrops: Rebirth.cropsAtTier(this.data, nextCount),
+      resets: Rebirth.RESET_LIST,
+      keeps: Rebirth.KEEP_LIST
+    };
+  }
+
+  doRebirth() {
+    const fresh = Rebirth.performRebirth(this.data, this.s);
+    if (!fresh) {
+      this.emit('toast', `Rebirth unlocks at Level ${this.config.levelCap}.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    this.state = fresh;
+    this.state.requests = Requests.generateDaily(this.state, this.data);
+    this.autosaveTimer = 0;
+    const info = this.rebirthInfo();
+    this.emit('rebirth', info);
+    this.emit('sound', 'rebirth');
+    this.emit('toast', `Rebirth ${fresh.rebirth.count}! Sales now x${info.currentMultiplier.toFixed(2)}.`);
+    this.emit('save');
+    this.emit('dirty');
+    return true;
+  }
+
+  // ---- HUD helpers --------------------------------------------------------
+  hint() {
+    const f = this.facingTile();
+    const station = this.data.stationAt(f.x, f.y);
+    if (station) return `E  ${station.label}`;
+    const npc = this.data.npcAt(f.x, f.y) ||
+      this.data.npcAt(Math.floor(this.s.player.x), Math.floor(this.s.player.y));
+    if (npc) return `E  Talk to ${npc.name}`;
+    const t = this.tile(f.x, f.y);
+    const { tool } = this.resolveTool();
+    if (t && this.isTillable(f.x, f.y) && t.crop && Growth.isMature(this.data, t)) {
+      return `E  Harvest ${this.data.cropsById[t.crop.id].name}`;
+    }
+    return `E  ${this.data.items.toolLabels[tool] || tool}`;
+  }
+
+  trendText() {
+    const id = this.s.selectedSeed;
+    const crop = this.data.cropsById[id];
+    if (!crop) return '';
+    const q = this.getSellQuote(id);
+    return `${crop.name} today ${q.today}g (${q.trend.text})`;
+  }
+
+  toJSON() {
+    this.state.updatedAt = Date.now();
+    return this.state;
+  }
+}
