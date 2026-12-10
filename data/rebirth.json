@@ -1,7 +1,7 @@
 {
   "_TODO": [
     "TODO: tune cashMultiplierPerTier (multiplier = 1 + rebirthCount * this value).",
-    "TODO: add a tier-4 crop to crops.json and update this note.",
+    "Tier 4 is intentionally final; do not promise additional content.",
     "TODO: tune tier names and unlock descriptions."
   ],
   "cashMultiplierPerTier": 0.5,
@@ -10,6 +10,6 @@
     { "tier": 1, "name": "Steward", "note": "Unlocks Blueberry, Ember Pepper and Melon seeds." },
     { "tier": 2, "name": "Keeper", "note": "Unlocks Star Fruit and Moonbloom seeds." },
     { "tier": 3, "name": "Elder", "note": "Unlocks Frost Pea seeds." },
-    { "tier": 4, "name": "Legend", "note": "TODO: add a tier-4 crop to crops.json." }
+    { "tier": 4, "name": "Legend", "note": "This is the final tier; no new content is planned beyond it." }
   ]
 }

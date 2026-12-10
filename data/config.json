@@ -95,7 +95,14 @@
     "rebirthLevelStep": 10,
     "rebirthTierOffset": 1,
     "xpLinearStart": 10,
-    "xpLinearStep": 60
+    "xpLinearStep": 60,
+    "energyMilestones": [
+      { "level": 10, "bonus": 10 },
+      { "level": 15, "bonus": 10 },
+      { "level": 20, "bonus": 10 },
+      { "level": 25, "bonus": 10 },
+      { "level": 30, "bonus": 10 }
+    ]
   },
   "autosaveMinutes": 3,
   "tools": { "baseArea": { "w": 1, "h": 1 } },

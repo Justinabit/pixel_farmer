@@ -31,9 +31,16 @@ eq(drink.energy, 40, 'Energy Drink restores 40 energy from data');
 eq(drink.maxPerDay, 3, 'Energy Drink purchase limit is three from data');
 
 for (const level of [1, 2, 6, 10]) {
+  const milestoneBonus = data.config.progression.energyMilestones
+    .filter((milestone) => milestone.level <= level)
+    .reduce((sum, milestone) => sum + milestone.bonus, 0);
   const expected = data.config.stamina.max
-    + data.config.stamina.perLevel * (level - data.config.stamina.levelBase);
+    + data.config.stamina.perLevel * (level - data.config.stamina.levelBase)
+    + milestoneBonus;
   eq(maxEnergy(data, { level }), expected, `maxEnergy uses the data formula at level ${level}`);
+}
+for (const [level, expected] of [[1, 120], [9, 160], [10, 175], [20, 245], [30, 315]]) {
+  eq(maxEnergy(data, level), expected, `milestone max energy at level ${level}`);
 }
 
 const state = createNewState(data, { username: 'energy-test', slot: 0 });
@@ -84,6 +91,9 @@ const oldLoaded = sanitizeState(data, oldRaw);
 eq(oldLoaded.inventory.energyDrinks, 0, 'old saves gain a safe empty drink inventory');
 eq(oldLoaded.energyDrinkPurchases, 0, 'old saves gain a safe daily purchase counter');
 eq(oldLoaded.stamina, maxEnergy(data, oldLoaded), 'old saves receive a safe level-based energy maximum');
+const oldLoadedTwice = sanitizeState(data, oldLoaded);
+eq(oldLoadedTwice.stamina, oldLoaded.stamina, 'loading an old save twice does not apply energy milestones twice');
+eq(maxEnergy(data, oldLoadedTwice), maxEnergy(data, oldLoaded), 'repeated old-save loads keep the same max energy');
 
 const levelState = createNewState(data, { username: 'level-test', slot: 0 });
 const levelGame = new Game(data, levelState);
@@ -96,6 +106,14 @@ eq(levelGame.maxEnergy(), maxEnergy(data, levelGame.s), 'Game.maxEnergy delegate
 eq(levelGame.s.stamina, levelGame.maxEnergy(), 'current energy rises with the level-up from a full bar');
 eq(levelEvents[0].energyIncrease, data.config.stamina.perLevel, 'level-up popup data reports the energy increase');
 eq(levelEvents[0].maxEnergy, levelGame.maxEnergy(), 'level-up popup data reports the new maximum');
+const multiStartLevel = levelGame.s.level;
+const multiStartMax = levelGame.maxEnergy();
+const twoLevelsXp = Leveling.xpToNext(data, multiStartLevel)
+  + Leveling.xpToNext(data, multiStartLevel + 1);
+levelGame.addXp(twoLevelsXp);
+eq(levelGame.s.level, multiStartLevel + 2, 'a single XP award can gain multiple levels');
+eq(levelEvents.at(-1).energyIncrease, levelGame.maxEnergy() - multiStartMax,
+  'multi-level popup reports the total milestone-inclusive energy increase');
 
 for (const count of [0, 1, 2]) {
   const expected = data.config.progression.rebirthLevelStep
@@ -109,6 +127,7 @@ ok(!Rebirth.canRebirth(data, { ...capState, level: capState.level - 1 }), 'rebir
 ok(Rebirth.canRebirth(data, capState), 'second rebirth unlocks at the dynamic level 20 cap');
 const reborn = Rebirth.performRebirth(data, capState);
 eq(reborn.level, data.config.stamina.levelBase, 'rebirth still resets level to the configured base level');
+eq(reborn.stamina, maxEnergy(data, data.config.stamina.levelBase), 'rebirth restores level-one energy without retained milestone bonuses');
 eq(reborn.rebirth.count, 2, 'rebirth increments the count after a second-tier reset');
 eq(levelCap(data, reborn), data.config.progression.rebirthLevelStep
   * (2 + data.config.progression.rebirthTierOffset), 'third rebirth target is level 30');
