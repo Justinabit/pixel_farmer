@@ -2,7 +2,7 @@
 
 A single-player, open-ended farming life simulation / light RPG built with **vanilla HTML, CSS and JavaScript** and a **Canvas 2D renderer**. No game engine, no build step. Everything (accounts, saves, audio, art) runs fully client-side.
 
-The only image file in the project is the player's sprite sheet, [`assets/sprites/farmer.png`](assets/sprites/farmer.png) (64x128, 4x4 frames of 16x32). Every other sprite — villagers, trees, crops, buildings, tools, particles — is still drawn procedurally in code.
+The player uses original walk and idle sprite sheets, [`assets/sprites/farmer.png`](assets/sprites/farmer.png) and [`farmer_idle.png`](assets/sprites/farmer_idle.png), each 64x128 (4x4 frames of 16x32). Every other sprite — villagers, trees, crops, buildings, tools, particles — is still drawn procedurally in code.
 
 Inspired by Stardew Valley: a **wide overgrown world** you must **clear before you can farm** — trees, stumps, branches, rocks, weeds and bushes cover the land until you cut them down with your tools. Gather **Wood / Stone / Fiber**, forage wild plants, weather the seasons, and grow a homestead out of the wilderness.
 
@@ -21,7 +21,8 @@ pixel-farmer/
 │   └── main.css                # layout, HUD, hotbar, minimap, panels, modals
 ├── assets/
 │   └── sprites/
-│       └── farmer.png          # player sprite sheet, 64x128 (do not edit)
+│       ├── farmer.png          # original player walk sheet, 64x128
+│       └── farmer_idle.png     # matching breathing / blinking poses
 ├── data/                       # ALL balance numbers + content (JSON)
 │   ├── config.json             # wide world, weather, goals, tools, plots, time
 │   ├── crops.json              # crop definitions & season preferences
@@ -99,13 +100,18 @@ smoke, swaying trees and crops, a day/night tint and warm lit windows at night.
 ## 3. The player sprite sheet and the pixel scale
 
 `assets/sprites/farmer.png` is a 64x128 sheet: 16x32 frames on a transparent
-background, columns 0-3 are the walk cycle (0 and 2 are the standing poses) and
-rows are `0 down, 1 left, 2 right, 3 up`. The file is used exactly as supplied —
-never recoloured, resized or regenerated.
+background, columns 0-3 are four distinct contact/passing/opposite-contact/passing
+poses and rows are `0 down, 1 left, 2 right, 3 up`. Original standing artwork
+is preserved in `assets/sources/farmer-standing.png`; run
+`node tools/farmer-walk.mjs` to reproduce both edited sheets. The walk keeps
+the straw hat, green bib overalls and original palette. The body bounces one
+pixel independently of planted boots, sleeves counter-swing and the hem lags.
+`farmer_idle.png` uses columns rest, inhale, blink, and inhale+blink.
 
 - `src/art/sheets.js` loads it with a relative URL before the first game frame.
-  If the file is missing, slow or not exactly 64x128, it logs **one** warning and
-  the game keeps drawing the original procedural farmer. Nothing freezes or
+  The optional idle sheet loads alongside it. If a file is missing, slow or not
+  exactly 64x128, its loader logs **one** warning and
+  the game falls back (idle to the walk sheet, walk to the procedural farmer). Nothing freezes or
   blanks out, and `drawWorldScene()` still works headlessly with no image.
 - The farmer is drawn at native 16x32 with `imageSmoothingEnabled = false` at
   `x = round(x*16 - 8)`, `y = round(y*16 - 24)`, so the feet stay where they were
@@ -113,8 +119,13 @@ never recoloured, resized or regenerated.
   feet. Held tools and swings are aligned to the sheet's hands in all four
   directions; facing up, the tool is drawn behind the body. The ground marker
   and the canopy fade remain (the fade now covers the full 32px height).
-- Walk frames advance on elapsed walking time at about 8 frames per second, not
-  on the refresh rate; idle and reduced motion hold frame 0.
+- Walk frames advance on elapsed walking time, not on the refresh rate. Cadence
+  is `speed * tile / 6` (about 13.9 frames per second at the unchanged 5.2 tiles/s),
+  matching six art pixels of planted-foot travel per stance frame. A 50ms grace
+  bridges display frames between fixed movement updates. Idle breathing follows
+  a 4.8s cycle; a 130ms blink repeats every 5.7s. Boots and collision never bob.
+  Reduced motion holds the neutral pose with no breathing, blinking or arm swing.
+  Animation state is renderer-only and never enters saves.
 
 Scaling is Stardew-style: `scale = max(1, round(zoom * devicePixelRatio))`
 device pixels per art pixel, so the world blits at a whole-number scale and

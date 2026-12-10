@@ -3,6 +3,7 @@
 // supplied red-cap, white-and-blue shirt, brown-overall pixel reference.
 // All details come from palette tokens.
 
+import { WALK_POSES } from './farmer-motion.js';
 import { clamp } from '../util.js';
 import { alphaOf } from '../theme.js';
 import { ramp, OUTLINE_TOKEN } from './palette.js';
@@ -212,7 +213,7 @@ export function createCharacterArt(data, theme, C) {
     } else if (dir === 'left' || dir === 'right') {
       const eyeX = dir === 'left' ? x + 5 : x + 12;
       const noseX = dir === 'left' ? x + 3 : x + 14;
-      px(eyeX, y + 6, 1, 1, ink);
+      px(eyeX, y + 6, profile.isPlayer && !reduced && idleFrame === 1 ? 2 : 1, 1, ink);
       px(noseX, y + 7, 1, 2, ink);
       px(dir === 'left' ? noseX + 1 : noseX - 1, y + 7, 1, 1, col.skin);
       px(dir === 'left' ? x + 4 : x + 11, y + 8, 3, 1, col.hair);
@@ -224,14 +225,16 @@ export function createCharacterArt(data, theme, C) {
     const moving = !!profile.moving && !reduced;
     const f = clamp(Math.floor(frame), 0, 3);
     const idle = reduced ? 0 : idleFrame % 2;
-    const key = `char|${profile.id || 'player'}|${dir}|${moving ? 1 : 0}|${f}|${idle}|${heldTool || ''}|${reduced ? 1 : 0}`;
+    const key = `char|${profile.id || 'player'}|${dir}|${moving ? 1 : 0}|${f}|${idle}|${heldTool || ''}|${reduced ? 1 : 0}|${profile.blink ? 1 : 0}`;
     return cache.get(key, 20, 22, (px, outline, ctx) => {
       const col = paletteOf(profile);
-      const y = idle && !moving ? 1 : 0;
+      const y = profile.isPlayer
+        ? (moving ? WALK_POSES[f].bounce : idle ? -1 : 0)
+        : (idle && !moving ? 1 : 0);
       softShadow(px, 3, 19, 14, alphaOf(ink, 0.18));
-      drawLegs(px, 1, y, f, moving, col);
+      drawLegs(px, 1, profile.isPlayer ? 0 : y, f, moving, col);
       drawBody(px, 1, y, dir, f, moving, col, profile);
-      drawHead(px, 1, y, dir, idle, col, profile, reduced);
+      drawHead(px, 1, y, dir, profile.isPlayer ? (profile.blink ? 1 : 0) : idle, col, profile, reduced);
       // The held tool sits in the forward hand; up-facing characters keep it
       // slightly behind the shoulder so the silhouette stays readable.
       const tx = dir === 'left' ? 2 : dir === 'right' ? 14 : 13;

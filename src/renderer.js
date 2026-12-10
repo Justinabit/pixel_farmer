@@ -28,6 +28,7 @@ import {
   tileToScreen as projectTileToScreen,
   cameraTarget
 } from './art/view.js';
+import { idlePose, handMotion, walkFps } from './art/farmer-motion.js';
 import * as Growth from './systems/growth.js';
 import * as Time from './systems/time.js';
 import * as Economy from './systems/economy.js';
@@ -137,22 +138,28 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   }
   motion.lastX = p.x;
   motion.lastY = p.y;
-  // Walk frames advance on elapsed walking time only (about 8 per second), so
+  // Walk frames advance on elapsed walking time at a speed-matched cadence, so
   // the cycle is independent of the refresh rate; idle and reduced motion hold
   // the standing frame. The clock resets whenever the farmer stops.
   if (reduced) { motion.moving = false; motion.walk = 0; }
   else if (motion.moving) motion.walk += motionDt;
   else motion.walk = 0;
   const facing = playerFrame({
-    dir: p.dir, moving: motion.moving, walkSeconds: motion.walk, reducedMotion: reduced
+    dir: p.dir, moving: motion.moving, walkSeconds: motion.walk, reducedMotion: reduced,
+    fps: walkFps(data.config.player.speed, TILE)
   });
   const walkFrame = facing.col;
-  const idleFrame = reduced ? 0 : Math.floor(t * 1.4) % 2;
+  const idle = idlePose(t, reduced, motion.moving);
+  const idleFrame = idle.breathe ? 1 : 0;
   const heldTool = game.resolveTool ? game.resolveTool().tool : null;
   // The sheet is optional: without it (headless tests, failed load) the
   // procedural farmer below keeps working exactly as before.
   const sheet = opts.playerSheet && opts.playerSheet.ready && opts.playerSheet.image
     ? opts.playerSheet : null;
+
+  const idleSheet = !motion.moving && opts.playerIdleSheet?.ready && opts.playerIdleSheet.image
+    ? opts.playerIdleSheet : null;
+  const handOffset = handMotion(p.dir, walkFrame, motion.moving, idle.breathe);
 
   art.terrain.sync(game, season.name, { x0, y0, x1, y1 });
   art.scenery.sync(game, season.name);
@@ -283,7 +290,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
 
   const swing = fx.find((f) => f.kind === 'swing');
   const playerProfile = {
-    id: 'player', isPlayer: true, moving: motion.moving,
+    id: 'player', isPlayer: true, moving: motion.moving, blink: idle.blink,
     palette: {
       shirt: '--color-sky-day', shirtLight: '--color-white',
       overalls: '--color-wood-2', overallsLight: '--color-wood-4',
@@ -344,7 +351,8 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
           const tool = swing.tool || heldTool || 'hoe';
           const off = sheetSwingOffset(art.characters.swingOffset(tool, frame, p.dir));
           const spr = art.characters.toolSprite(tool, frame);
-          const at = toolOrigin(p.dir, { x: bx, y: by }, off);
+          const at = toolOrigin(p.dir, { x: bx, y: by },
+            { x: off.x + handOffset.x, y: off.y + handOffset.y });
           ctx.drawImage(spr, at.x, at.y, spr.width, spr.height);
           if (!reduced && ['wateringCan', 'seed', 'fertilizer', 'scythe'].includes(tool)) {
             const trail = art.effects.particle(trailKindOf(tool), frame % 2);
@@ -355,15 +363,18 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
         if (!heldTool) return;
         const off = art.characters.holdOffset(heldTool, p.dir);
         const spr = art.characters.toolSprite(heldTool, 0);
-        const at = toolOrigin(p.dir, { x: bx, y: by }, off);
+        const at = toolOrigin(p.dir, { x: bx, y: by },
+          { x: off.x + handOffset.x, y: off.y + handOffset.y });
         ctx.drawImage(spr, at.x, at.y, spr.width, spr.height);
       };
 
-      const frame = frameRect(p.dir, facing.col, sheet);
+      const bodySheet = idleSheet || sheet;
+      const bodyColumn = idleSheet ? (idle.breathe ? 1 : 0) + (idle.blink ? 2 : 0) : facing.col;
+      const frame = frameRect(p.dir, bodyColumn, bodySheet);
       // Facing up, the tool is behind the body.
       const behindBody = p.dir === 'up';
       if (behindBody) drawTool();
-      ctx.drawImage(sheet.image, frame.sx, frame.sy, frame.sw, frame.sh,
+      ctx.drawImage(bodySheet.image, frame.sx, frame.sy, frame.sw, frame.sh,
         bx, by, PLAYER_DRAW.w, PLAYER_DRAW.h);
       if (!behindBody) drawTool();
     }
@@ -712,7 +723,8 @@ export function createRenderer(canvas, data, opts = {}) {
 
     drawWorldScene(ctx, game, data, theme, t, fx,
       { x: cam.x, y: cam.y, w: viewW, h: viewH },
-      { reducedMotion: opts.reducedMotion, playerSheet: opts.playerSheet });
+      { reducedMotion: opts.reducedMotion, playerSheet: opts.playerSheet,
+        playerIdleSheet: opts.playerIdleSheet });
     if (!opts.reducedMotion) drawAmbient(t);
 
     dctx.setTransform(1, 0, 0, 1, 0, 0);

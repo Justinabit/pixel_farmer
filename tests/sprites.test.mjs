@@ -21,6 +21,7 @@ import { buildData } from '../src/config.js';
 import { createNewState } from '../src/state.js';
 import { Game } from '../src/game.js';
 import { drawWorldScene } from '../src/renderer.js';
+import { idlePose, walkFps, WALK_POSES, FOOT_TRAVEL } from '../src/art/farmer-motion.js';
 import { FakeCanvas, decodePNG, installFakeDOM } from '../tools/pixel-canvas.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -71,8 +72,8 @@ const alphaAt = (pixels, x, y) => pixels[(y * 16 + x) * 4 + 3];
 
 for (let row = 0; row < 4; row++) {
   const stand = framePixels(row, 0);
-  const stand2 = framePixels(row, 2);
-  ok(samePixels(stand, stand2), `row ${row}: columns 0 and 2 are the same standing pose`);
+  const unique = new Set([0, 1, 2, 3].map((col) => Array.from(framePixels(row, col)).join()));
+  eq(unique.size, 4, `row ${row}: all four walk poses are distinct`);
   ok(!samePixels(stand, framePixels(row, 1)), `row ${row}: column 1 is a walk step`);
   ok(!samePixels(stand, framePixels(row, 3)), `row ${row}: column 3 is a walk step`);
   eq([alphaAt(stand, 0, 0), alphaAt(stand, 15, 0), alphaAt(stand, 0, 31), alphaAt(stand, 15, 31)],
@@ -119,16 +120,16 @@ eq(frameRect('out', 5), frameRect('down', 1), 'frame columns wrap inside the she
 
 // ---- 3. walk frame timing ------------------------------------------------
 eq(walkColumn(0, true), 0, 'walking starts on the standing frame');
-eq(walkColumn(0.125, true), 1, 'the walk advances after 1/8 s');
-eq(walkColumn(0.25, true), 2, 'the walk advances after 2/8 s');
-eq(walkColumn(0.375, true), 3, 'the walk advances after 3/8 s');
-eq(walkColumn(0.5, true), 0, 'the walk cycle loops every half second');
-eq(walkColumn(1.5, true), 0, 'the walk cycle keeps looping over time');
+eq(walkColumn(1 / FARMER_SHEET.walkFps, true), 1, 'the walk advances after one speed-matched frame');
+eq(walkColumn(2 / FARMER_SHEET.walkFps, true), 2, 'the walk advances after two frames');
+eq(walkColumn(3 / FARMER_SHEET.walkFps, true), 3, 'the walk advances after three frames');
+eq(walkColumn(4 / FARMER_SHEET.walkFps, true), 0, 'the walk cycle loops after four frames');
+eq(walkColumn(12 / FARMER_SHEET.walkFps, true), 0, 'the walk cycle keeps looping over time');
 eq(walkColumn(0.3, false), 0, 'standing still always uses frame 0');
 eq(walkColumn(0.3, true, true), 0, 'reduced motion always uses frame 0');
 eq(walkColumn(0.3, false, true), 0, 'reduced motion while idle uses frame 0');
 eq(walkColumn(NaN, true), 0, 'a bad timer value cannot break the frame index');
-eq(playerFrame({ dir: 'left', moving: true, walkSeconds: 0.2 }), { row: 1, col: 1 }, 'playerFrame picks row and frame');
+eq(playerFrame({ dir: 'left', moving: true, walkSeconds: 1 / FARMER_SHEET.walkFps }), { row: 1, col: 1 }, 'playerFrame picks row and frame');
 eq(playerFrame({ dir: 'up' }), { row: 3, col: 0 }, 'playerFrame defaults to idle frame 0');
 eq(playerFrame({ dir: 'down', moving: true, walkSeconds: 0.3, reducedMotion: true }), { row: 0, col: 0 },
   'playerFrame honours reduced motion');
@@ -426,10 +427,68 @@ for (const hz of [60, 120, 144]) {
     }
   }
   eq([...seen].sort(), [0, 1, 2, 3], `${hz} Hz: all four walking columns play`);
-  eq(draw(11.02), walkColumn(1.02), `${hz} Hz: a brief no-update gap preserves the cycle`);
+  eq(draw(11.02), walkColumn(1.02 - (Math.ceil(hz / 60) - 1) / hz), `${hz} Hz: a brief no-update gap preserves the cycle`);
   eq(draw(11.12), 0, `${hz} Hz: a stopped or blocked farmer returns to standing`);
   g.s.player.x += 0.01;
   eq(draw(11.14, true), 0, `${hz} Hz: reduced motion holds standing even when moving`);
+}
+
+// Speed matching, planted-foot geometry, and subtle time-based idle poses.
+eq(walkFps(data.config.player.speed, 16), FARMER_SHEET.walkFps, 'cadence matches current game speed');
+eq(walkFps(2.6, 16), FARMER_SHEET.walkFps / 2, 'cadence follows speed, not refresh rate');
+for (const [a, b, foot] of [[0, 1, 'left'], [2, 3, 'right']]) {
+  eq(WALK_POSES[a][foot] - WALK_POSES[b][foot], FOOT_TRAVEL,
+    `${foot} stance retreats one frame of ground travel`);
+  eq(WALK_POSES[a][`${foot}Lift`], WALK_POSES[b][`${foot}Lift`],
+    `${foot} stance stays grounded while the body bounces`);
+  eq(WALK_POSES[b].bounce - WALK_POSES[a].bounce, -1, 'passing pose lifts body one pixel');
+}
+eq(idlePose(0), { breathe: 0, blink: false }, 'idle begins at rest');
+eq(idlePose(3), { breathe: -1, blink: false }, 'breathing is a subtle one-pixel inhale');
+eq(idlePose(5.5), { breathe: 0, blink: true }, 'idle includes a short blink');
+eq(idlePose(5.6).blink, false, 'eyes promptly reopen');
+for (const t of [0, 3, 5.5, 13, 123.4]) {
+  eq(idlePose(t, true), { breathe: 0, blink: false }, 'reduced motion disables every idle component');
+  eq(idlePose(t, false, true), { breathe: 0, blink: false }, 'walking does not play idle poses');
+}
+const idleImage = decodePNG(readFileSync(join(root, 'assets/sprites/farmer_idle.png')));
+eq([idleImage.width, idleImage.height], [64, 128], 'idle sheet retains the 16x32, 4x4 layout');
+const idlePixel = (col, row, x, y) => [...idleImage.data.slice(((row * 32 + y) * 64 + col * 16 + x) * 4, ((row * 32 + y) * 64 + col * 16 + x) * 4 + 4)];
+for (const [row, eyes] of [[0, [5, 10]], [1, [4]], [2, [11]]]) {
+  for (const x of eyes) ok(!samePixels(idlePixel(0, row, x, 10), idlePixel(2, row, x, 10)),
+    `idle row ${row}: blink actually closes the visible eye at x=${x}`);
+}
+eq(idlePixel(0, 0, 5, 0)[3], 0, 'resting hat leaves the top pixel empty');
+eq(idlePixel(1, 0, 5, 0)[3], 255, 'inhale lifts the hat exactly one pixel');
+for (let row = 0; row < 4; row++) {
+  for (let col = 1; col < 4; col++) {
+    for (let y = 26; y < 32; y++) {
+      const start = ((row * 32 + y) * 64) * 4;
+      eq([...idleImage.data.slice(start, start + 64)],
+        [...idleImage.data.slice(start + col * 64, start + (col + 1) * 64)],
+        `idle row ${row}, column ${col}: breathing/blinking never moves feet at y=${y}`);
+    }
+  }
+}
+{
+  const g = quietGame(), saved = JSON.stringify(g.s);
+  const canvas = new FakeCanvas(); canvas.width = 64; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const idleSheet = { ...sheet, image: idleImage };
+  let column = -1;
+  ctx.drawImage = (image, ...args) => { if (image === idleImage) column = args[0] / 16; };
+  const view = { x: 46 * 16, y: 33 * 16, w: 64, h: 64 };
+  for (const [t, reducedMotion, expected] of [[0, false, 0], [3, false, 1], [5.5, false, 2], [3, true, 0], [5.5, true, 0]]) {
+    drawWorldScene(ctx, g, data, theme, t, [], view,
+      { playerSheet: sheet, playerIdleSheet: idleSheet, reducedMotion });
+    eq(column, expected, `renderer selects idle column ${expected} at ${t}s, reduced=${reducedMotion}`);
+  }
+  eq(JSON.stringify(g.s), saved, 'idle animation does not enter save state');
+  let fallbackDrawn = false;
+  ctx.drawImage = (image) => { if (image === solid) fallbackDrawn = true; };
+  drawWorldScene(ctx, g, data, theme, 6, [], view,
+    { playerSheet: sheet, playerIdleSheet: { ready: false, image: null } });
+  ok(fallbackDrawn, 'missing idle image falls back safely to the walk sheet');
 }
 
 // Both particle and floating-text x coordinates arrive already centred by addFx.

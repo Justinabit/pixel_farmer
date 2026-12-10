@@ -26,6 +26,7 @@ let ui = null;
 let screens = null;
 let game = null;
 let sheet = null;
+let idleSheet = null;
 let currentUser = null;
 let currentSlot = 0;
 
@@ -127,6 +128,7 @@ async function startGame(username, slot, rawState) {
   // The sheet load starts at boot; wait for it before the first game frame so
   // the farmer never pops in from the fallback. It always resolves.
   const loadedSheet = sheet ? await sheet.catch(() => null) : null;
+  const loadedIdle = idleSheet ? await idleSheet.catch(() => null) : null;
   currentUser = username;
   currentSlot = slot;
   const state = rawState
@@ -144,6 +146,7 @@ async function startGame(username, slot, rawState) {
       minimap,
       reducedMotion: !!settings.reducedMotion,
       playerSheet: loadedSheet,
+      playerIdleSheet: loadedIdle,
       zoom: settings.zoom
     });
     input.attachCanvas(document.getElementById('game-canvas'));
@@ -200,6 +203,7 @@ async function boot() {
   settings = Save.loadSettings();
   // Relative URL, started here and resolved before the first game frame.
   sheet = loadFarmerSheet();
+  idleSheet = loadFarmerSheet({ src: './assets/sprites/farmer_idle.png' });
   document.body.classList.toggle('reduced-motion', !!settings.reducedMotion);
 
   audio = createAudio(settings);
