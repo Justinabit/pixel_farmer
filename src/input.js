@@ -48,7 +48,7 @@ export function createInput({ getGame, getUI, getRenderer, getSettings }) {
       return;
     }
     switch (e.code) {
-      case 'KeyE': case 'Space': g.interact(); e.preventDefault(); break;
+      case 'KeyE': case 'Space': g.requestInteract(); e.preventDefault(); break;
       case 'KeyI': ui.togglePanel('inventory'); e.preventDefault(); break;
       case 'KeyJ': ui.togglePanel('journal'); e.preventDefault(); break;
       case 'KeyR': ui.togglePanel('requests'); e.preventDefault(); break;
@@ -74,7 +74,7 @@ export function createInput({ getGame, getUI, getRenderer, getSettings }) {
       if (!g || !r) return;
       const rect = canvas.getBoundingClientRect();
       const tile = r.screenToTile(e.clientX - rect.left, e.clientY - rect.top);
-      if (tile) g.interactAt(tile.x, tile.y);
+      if (tile) g.requestInteractAt(tile.x, tile.y);
     });
   }
 
@@ -87,7 +87,7 @@ export function createInput({ getGame, getUI, getRenderer, getSettings }) {
       const g = getGame();
       if (!g) return;
       const kind = btn.dataset.touch;
-      if (kind === 'act') { g.interact(); return; }
+      if (kind === 'act') { g.requestInteract(); return; }
       if (kind === 'drink') { g.drinkEnergy(); return; }
       if (kind === 'tool') { g.setTool((g.s.activeTool + 1) % 9); return; }
       const dirs = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };

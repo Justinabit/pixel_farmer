@@ -1,0 +1,26 @@
+{
+  "pageErrors": [],
+  "consoleErrors": [],
+  "failedRequests": [],
+  "fontNote": "External Google Fonts CSS replaced with empty CSS for the sandbox; production fallback font is used.",
+  "realAction": {
+    "hp": 9,
+    "events": [
+      "chip",
+      "text"
+    ]
+  },
+  "finalHit": {
+    "object": null,
+    "wood": 5,
+    "dropEvent": true
+  },
+  "fixture": {
+    "landed": true,
+    "drops": [
+      "pause",
+      "pause"
+    ],
+    "particles": 18
+  }
+}

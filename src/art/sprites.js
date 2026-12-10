@@ -49,6 +49,17 @@ export function createArtSprites(data, theme, C) {
       const r = seededRandom(`tree-bark|${species}|${i}`);
       px(15 + Math.floor(r * 3), 22 + i * 3, 1, 2, i % 2 ? barkDark : barkHi);
     }
+    // Fork scars, narrow bark furrows and a lit knot give the trunk scale.
+    px(15,31,3,4,barkDark); px(15,31,2,1,barkHi); px(16,32,1,2,bark);
+    px(14,38,1,4,R('wood',1)); px(16,23,1,5,R('wood',1));
+    px(11,40,3,3,barkDark); px(12,40,1,2,barkLit);
+    px(19,39,2,4,barkDark); px(19,39,1,3,bark);
+    if (species === 2) {
+      // Pale birch bark with broken charcoal lenticels, not a recoloured oak.
+      px(14,21,4,20,R('stone',4)); px(17,21,1,20,R('stone',2));
+      for(const [x,y,w]of [[14,24,2],[16,28,2],[14,33,3],[16,38,2]])px(x,y,w,1,R('wood',0));
+    }
+    if(seasonName!=='Winter') { px(12,42,2,1,R('foliage',1)); px(13,41,1,2,R('foliage',3)); }
     if (seasonName === 'Winter') {
       px(13, 19, 6, 1, C('--color-white'));
       px(9, 43, 5, 1, C('--color-white'));
@@ -58,60 +69,62 @@ export function createArtSprites(data, theme, C) {
 
   function drawTreeCanopy(px, species, seasonName, seasonal, variant) {
     const leaf = leafRamp(seasonName, seasonal);
-    const outline = leaf[0];
-    const body = leaf[2];
-    const lit = leaf[4];
-    const shadow = leaf[1];
-    if (seasonName === 'Winter') {
-      // Bare, snow-tipped branches still read as a 3-tile tree.
-      px(15, 2, 2, 28, R('wood', 0));
-      px(7, 8, 10, 2, R('wood', 0));
-      px(16, 6, 10, 2, R('wood', 0));
-      px(4, 16, 12, 2, R('wood', 0));
-      px(17, 14, 11, 2, R('wood', 0));
-      px(6, 7, 9, 1, C('--color-white'));
-      px(17, 5, 9, 1, C('--color-white'));
-      px(4, 15, 10, 1, C('--color-white'));
-      px(18, 13, 9, 1, C('--color-white'));
-      px(9, 4, 3, 2, C('--color-white'));
-      px(22, 20, 3, 2, C('--color-white'));
+    if (seasonName === 'Winter' && species !== 1) {
+      // Oak and birch retain different branching silhouettes under snow.
+      const branches = species === 0
+        ? [[15,3,2,27],[8,9,9,2],[6,7,2,5],[17,7,8,2],[24,4,2,5],
+          [3,19,13,2],[3,15,2,5],[17,17,12,2],[27,13,2,5],[10,23,6,2]]
+        : [[15,1,2,29],[10,6,6,2],[9,3,2,5],[17,11,9,2],[24,7,2,5],
+          [6,17,10,2],[5,13,2,6],[17,23,10,2],[26,19,2,5]];
+      for (const [x,y,w,h] of branches) {
+        px(x,y,w,h,R('wood',0));
+        if(w>2){px(x,y-1,w-1,1,R('stone',3));px(x,y-2,Math.max(1,w-3),1,C('--color-white'));}
+        else px(x,y,1,h,R('wood',3));
+      }
       return;
     }
-
-    const rows = species === 0
-      ? [[8, 16, 1], [5, 22, 3], [3, 26, 6], [2, 28, 10], [2, 28, 15], [4, 24, 20], [7, 18, 24]]
-      : species === 1
-        ? [[14, 4, 0], [12, 8, 3], [10, 12, 6], [8, 16, 10], [6, 20, 14], [4, 24, 18], [3, 26, 23]]
-        : [[10, 12, 2], [6, 20, 4], [3, 26, 7], [1, 30, 11], [2, 28, 16], [5, 22, 21], [9, 14, 25]];
-    for (const [x, w, y] of rows) {
-      px(x, y, w, 6, outline);
-      px(x + 1, y + 1, w - 2, 4, body);
-      px(x + 2, y + 1, Math.max(2, Math.floor(w / 3)), 1, lit);
-      px(x + w - 4, y + 3, 3, 2, shadow);
+    // Hand-placed overlapping leaf masses. Rasterise their union first, so
+    // texture never floats outside the silhouette (no confetti rectangles).
+    const lobes = species === 0
+      ? [[11,9,8,8],[21,10,8,8],[8,18,7,8],[17,18,10,10],[24,21,6,7],[12,26,7,6]]
+      : [[15,8,7,7],[9,15,7,8],[22,15,7,8],[6,23,5,6],[15,24,9,8],[25,24,5,6]];
+    const conifer = y => {
+      if(y<1||y>31)return -1;
+      const tier=y<10?0:y<18?1:y<25?2:3;
+      const start=[1,7,14,21][tier], width=[5,9,12,14][tier];
+      return Math.min(width,Math.floor((y-start)*0.9)+2);
+    };
+    const inside=(x,y)=> {
+      if(x<1||x>30||y<1||y>32)return false;
+      if(species===1)return Math.abs(x-15.5)<=conifer(y);
+      return lobes.some(([cx,cy,rx,ry])=>((x-cx)/rx)**2+((y-cy)/ry)**2<=1);
+    };
+    for(let y=1;y<33;y++)for(let x=1;x<31;x++){
+      if(!inside(x,y))continue;
+      const edge=!inside(x-1,y)||!inside(x+1,y)||!inside(x,y-1)||!inside(x,y+1);
+      let shade=2;
+      if(species===1){
+        const tier=y<10?0:y<18?1:y<25?2:3;
+        const local=y-[1,7,14,21][tier];
+        shade=x<15&&local<5?3:local>6||x>23?1:2;
+        if(x<14&&local<3)shade=4;
+        if(seasonName==='Winter'&&local<3)shade=4;
+      }else{
+        // Pick the foremost mass containing this pixel; crescent shade on its
+        // underside separates clusters without striping the whole crown.
+        const l=lobes.filter(([cx,cy,rx,ry])=>((x-cx)/rx)**2+((y-cy)/ry)**2<=1).at(-1);
+        const dx=(x-l[0])/l[2],dy=(y-l[1])/l[3];
+        shade=dx+dy<-.65?4:dx+dy<-.1?3:dy>.55||dx>.65?1:2;
+      }
+      // Paired leaf notches, deliberately sparse and palette-limited.
+      const texture=seededRandom(`crown|${species}|${variant}|${x>>1}|${y>>1}`);
+      if(!edge&&texture>.88)shade=Math.max(1,shade-1);
+      px(x,y,1,1,edge?leaf[0]:leaf[shade]);
     }
-    // Seed-textured clumps: deterministic for each species / shape variant.
-    for (let i = 0; i < 28; i++) {
-      const rx = 3 + Math.floor(seededRandom(`tree-leaf|${species}|${variant}|x|${i}`) * 26);
-      const ry = 2 + Math.floor(seededRandom(`tree-leaf|${species}|${variant}|y|${i}`) * 27);
-      const shade = 1 + Math.floor(seededRandom(`tree-leaf|${species}|${variant}|s|${i}`) * 4);
-      px(rx, ry, 2, 2, leaf[shade]);
-    }
-    // Top-left rim light and bottom-right shade give the canopy volume.
-    px(7, 4, 7, 2, lit);
-    px(4, 10, 5, 2, lit);
-    px(24, 17, 4, 3, shadow);
-    px(19, 25, 7, 2, shadow);
-
-    const bloom = seasonName === 'Spring' ? seasonal.bloom
-      : seasonName === 'Autumn' ? C('--color-hay')
-        : species === 2 ? R('roof', 3) : C('--color-gold');
-    for (let i = 0; i < 7; i++) {
-      if (seededRandom(`tree-fruit|${species}|${variant}|${i}`) < 0.35) continue;
-      const fx = 5 + Math.floor(seededRandom(`tree-fruitx|${species}|${variant}|${i}`) * 22);
-      const fy = 6 + Math.floor(seededRandom(`tree-fruity|${species}|${variant}|${i}`) * 20);
-      px(fx, fy, 2, 2, outline);
-      px(fx, fy, 1, 1, bloom);
-      px(fx + 1, fy, 1, 1, C('--color-white'));
+    if(seasonName==='Spring'&&species===2){
+      for(const [x,y]of [[11,9],[21,14],[7,22],[18,25]]){
+        px(x-1,y,3,1,seasonal.bloom);px(x,y-1,1,3,seasonal.bloom);px(x,y,1,1,C('--color-cream'));
+      }
     }
   }
 

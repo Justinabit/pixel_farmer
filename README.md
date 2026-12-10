@@ -2,7 +2,7 @@
 
 A single-player, open-ended farming life simulation / light RPG built with **vanilla HTML, CSS and JavaScript** and a **Canvas 2D renderer**. No game engine, no build step. Everything (accounts, saves, audio, art) runs fully client-side.
 
-The only image file in the project is the player's sprite sheet, [`assets/sprites/farmer.png`](assets/sprites/farmer.png) (64x128, 4x4 frames of 16x32). Every other sprite — villagers, trees, crops, buildings, tools, particles — is still drawn procedurally in code.
+The player uses original walk and idle sprite sheets, [`assets/sprites/farmer.png`](assets/sprites/farmer.png) and [`farmer_idle.png`](assets/sprites/farmer_idle.png), each 64x128 (4x4 frames of 16x32), plus a 64x896 [tool-pose sheet](assets/sprites/farmer_tools.png). Villagers use original 64x128 sheets (`npc_mara.png`, `npc_fen.png`, `npc_pip.png`), with identical procedural fallbacks. Trees, crops, buildings, tools and particles are drawn procedurally in code.
 
 Inspired by Stardew Valley: a **wide overgrown world** you must **clear before you can farm** — trees, stumps, branches, rocks, weeds and bushes cover the land until you cut them down with your tools. Gather **Wood / Stone / Fiber**, forage wild plants, weather the seasons, and grow a homestead out of the wilderness.
 
@@ -21,7 +21,9 @@ pixel-farmer/
 │   └── main.css                # layout, HUD, hotbar, minimap, panels, modals
 ├── assets/
 │   └── sprites/
-│       └── farmer.png          # player sprite sheet, 64x128 (do not edit)
+│       ├── farmer.png          # original player walk sheet, 64x128
+│       ├── farmer_idle.png     # matching breathing / blinking poses
+│       └── farmer_tools.png    # seven tools x four directions x four poses
 ├── data/                       # ALL balance numbers + content (JSON)
 │   ├── config.json             # wide world, weather, goals, tools, plots, time
 │   ├── crops.json              # crop definitions & season preferences
@@ -63,7 +65,8 @@ pixel-farmer/
     ├── progression.test.mjs    # levels, energy milestones, energy drinks
     ├── time.test.mjs           # clock and day-phase maths
     ├── visual-contract.test.mjs # palette, sprites, determinism, reduced motion
-    └── sprites.test.mjs        # farmer sheet, walk frames, zoom, clicks, fallback
+    ├── sprites.test.mjs        # farmer sheet, walk frames, zoom, clicks, fallback
+    └── tool-actions.test.mjs   # strike timing, locks, pause, saves, poses, grips
 ```
 
 Build order used: **config/data + world generator + game systems first → UI second → animated renderer → end-to-end test**.
@@ -99,13 +102,18 @@ smoke, swaying trees and crops, a day/night tint and warm lit windows at night.
 ## 3. The player sprite sheet and the pixel scale
 
 `assets/sprites/farmer.png` is a 64x128 sheet: 16x32 frames on a transparent
-background, columns 0-3 are the walk cycle (0 and 2 are the standing poses) and
-rows are `0 down, 1 left, 2 right, 3 up`. The file is used exactly as supplied —
-never recoloured, resized or regenerated.
+background, columns 0-3 are four distinct contact/passing/opposite-contact/passing
+poses and rows are `0 down, 1 left, 2 right, 3 up`. Original standing artwork
+is preserved in `assets/sources/farmer-standing.png`; run
+`node tools/farmer-walk.mjs` to reproduce both edited sheets. The walk keeps
+the straw hat, green bib overalls and original palette. The body bounces one
+pixel independently of planted boots, sleeves counter-swing and the hem lags.
+`farmer_idle.png` uses columns rest, inhale, blink, and inhale+blink.
 
 - `src/art/sheets.js` loads it with a relative URL before the first game frame.
-  If the file is missing, slow or not exactly 64x128, it logs **one** warning and
-  the game keeps drawing the original procedural farmer. Nothing freezes or
+  The optional idle sheet loads alongside it. If a file is missing, slow or not
+  exactly 64x128, its loader logs **one** warning and
+  the game falls back (idle to the walk sheet, walk to the procedural farmer). Nothing freezes or
   blanks out, and `drawWorldScene()` still works headlessly with no image.
 - The farmer is drawn at native 16x32 with `imageSmoothingEnabled = false` at
   `x = round(x*16 - 8)`, `y = round(y*16 - 24)`, so the feet stay where they were
@@ -113,8 +121,35 @@ never recoloured, resized or regenerated.
   feet. Held tools and swings are aligned to the sheet's hands in all four
   directions; facing up, the tool is drawn behind the body. The ground marker
   and the canopy fade remain (the fade now covers the full 32px height).
-- Walk frames advance on elapsed walking time at about 8 frames per second, not
-  on the refresh rate; idle and reduced motion hold frame 0.
+- Walk frames advance on elapsed walking time, not on the refresh rate. Cadence
+  is `speed * tile / 6` (about 13.9 frames per second at the unchanged 5.2 tiles/s),
+  matching six art pixels of planted-foot travel per stance frame. A 50ms grace
+  bridges display frames between fixed movement updates. Idle breathing follows
+  a 4.8s cycle; a 130ms blink repeats every 5.7s. Boots and collision never bob.
+  Reduced motion holds the neutral pose with no breathing, blinking or arm swing.
+  Animation state is renderer-only and never enters saves.
+
+**Tool actions.** `farmer_tools.png` contains seven 128px-high blocks in the
+order axe, pickaxe, hoe, watering can, scythe, seeds, fertilizer. Within each
+block the usual down/left/right/up rows contain grip-settle, raise, strike,
+recover columns. Run `node tools/farmer-tools.mjs` to reproduce the original
+body art; the shared hand metadata attaches each procedural tool to its grip.
+Missing tool art falls back to code-drawn body poses, even with no images.
+
+Browser input uses `requestInteract()` / `requestInteractAt()`. These create a
+transient, elapsed-time action on the `Game` instance: settle/raise until 220ms,
+a fast strike until 270ms, then recovery until 400ms. At impact, the existing
+synchronous core applies energy, damage, drops, crops, XP, sound and feedback
+exactly once. Movement, repeat interactions, tool/seed/fertilizer selection and
+drinking are blocked until recovery ends. Menus/panels pause the timeline
+(including a panel opened by impact XP); there are no wall-clock callbacks.
+Sleep or successful rebirth cancels a pending action. Saving before impact
+stores the unchanged world; saving after impact stores the result, never the
+pending action or its lock. `interact`, `useTool`, `till`, `water`, `plant`, etc.
+remain directly synchronous when no animated action is pending, for tests and
+headless consumers. Reduced motion holds one static tool/body pose without
+changing impact timing. Tool-pose, hand, and effect coordinates are integer
+pixels. `node tools/tool-poses-preview.mjs` writes a headless pose inspection.
 
 Scaling is Stardew-style: `scale = max(1, round(zoom * devicePixelRatio))`
 device pixels per art pixel, so the world blits at a whole-number scale and
@@ -210,3 +245,160 @@ A consolidated list is kept here; each item is also marked in the relevant sourc
 - [ ] `styles/theme.css`: remove the `:root` mirror if a Tailwind v4 build step is introduced.
 - [ ] Touch controls are a basic stretch implementation; no pathfinding or gamepad support yet.
 - [ ] Mining cave, fishing, crafting (fences / scarecrows) and house upgrades are natural next steps on top of the resource layer.
+
+### Phase 4 — transient world feedback
+
+`src/systems/world-fx.js` owns cosmetic, elapsed-time animation outside save data:
+ballistic particles fade out, wood/rock chips bounce once, leaves flutter more
+slowly, and dust follows actual distance walked on dirt/path/tilled ground.
+Blocked movement, teleports and stationary/tool use do not produce footsteps.
+Hard caps bound particles (144), drops (24), falling trees (6), and total FX (192).
+
+A final tree hit removes its gameplay obstacle and grants its normal deterministic
+reward immediately. A visual snapshot then tips away from the player around its
+base, accelerates, lands with leaves/dust and a soft sound, and fades. The original
+scenery is rasterized into whole pixels without rotating the live Canvas.
+Resource, forage and harvested-crop drops pop, bounce, pause, then fly to the
+current player position with a short pickup sound. These never grant inventory:
+all rewards are already credited synchronously by `Game`. World drop art is
+provisional 16px art (generic crop fallback); the approved 32px inventory atlas is
+still reserved for Phase 7, including its six-sample approval gate.
+
+Panels pause FX through the existing fixed-step gate. Reduced motion omits tree
+falls and footstep dust, and uses stationary particles/drop feedback. Enabling it
+cancels in-flight decorations; sleep, rebirth and logout clear them. Effects do
+not affect collision, rewards, gameplay RNG or save compatibility. Headless
+rendering needs no images and has a pixel-copy tree raster fallback.
+
+`npm test` includes `tests/world-fx.test.mjs` (1,650 assertions): 60/120/144Hz and
+large-step equivalence, contact/bounce/arrival timing, pause, reduced motion,
+actual-distance footsteps, caps, original/fallback art and reward/save safety.
+Browser evidence and verification limitations: [`screenshots/phase4`](screenshots/phase4/README.md).
+
+### Phase 5 — living village
+
+`src/systems/villagers.js` constructs a runtime actor per NPC, using its existing
+village definition position as a home-area anchor (the data does not assign
+individual homes). Mara, Old Fen and Pip wander up to three tiles from those
+anchors with short pauses and distinct walking speeds. Small swept steps test
+their footprint against terrain, objects, crops, buildings, station access tiles,
+other NPCs and the player. Boxed-in actors wait and retry rather than teleport.
+The existing procedural art supplies four-direction walk/idle poses; replacement
+16x32 NPC sheets remain Phase 6 work.
+
+Within two tiles of the player, villagers cancel their route, stop and face the
+player. Dialogue holds its actor explicitly; every panel-stack close/replace
+route synchronizes that hold, including Escape and backdrop clicks. The normal
+panel gate freezes all villagers and their walk/idle/wait clocks. Reduced motion
+keeps villagers stationary while still allowing them to face the player. Turning
+it off lets wandering resume.
+
+`game.npcs` and `game.npcAt()` expose live positions for rendering, collision,
+keyboard/mouse/touch targeting and HUD hints; `data.npcs` stays unchanged as the
+content/home definitions. NPC collision also prevents the player walking through
+a villager. The normal movement speed, interaction controls, dialogue content,
+requests and rewards are unchanged. NPC runtime positions, decisions and dialogue
+holds are not serialized; reload reconstructs them at their home anchors.
+
+The simulation carries elapsed-time residuals through a 60Hz internal cadence,
+independent of render rate. Rendering reads rounded whole-pixel positions and
+runtime pose clocks without advancing simulation, including without image files.
+`tests/villagers.test.mjs` checks 60/120/144Hz equivalence, actual wandering/pauses,
+home bounds, generated terrain, live targeting/collision, changing obstacles,
+head-on NPC routes, pause/dialogue/reduced motion and save isolation. Browser
+evidence: [`screenshots/phase5`](screenshots/phase5/README.md).
+
+### Phase 6 — original village and scenery art
+
+Each villager now has an original transparent 64x128 PNG sheet in
+`assets/sprites/npc_{mara,fen,pip}.png`: four columns of 16x32 poses, with rows
+**down, left, right, up**. Mara retains her cream baker's cap, dark hair, red
+clothing and apron, with a bread roll; Old Fen keeps his brown gardening hat,
+white beard and teal coat, with a walking stick; Pip keeps a teal cap, blond hair
+and green shirt, with a small satchel. Opposing arms/legs and one-pixel upper-body
+bounce distinguish the four walk frames. Column zero is the resting stance.
+Idle breathing moves the upper body only, leaving boots grounded.
+
+`src/art/npcs.js` is the original pixel-authoring source and fallback. The optional
+manual command `node tools/npc-sheets.mjs` exports the checked-in PNGs; **there is
+no runtime build step or new dependency**. The fallback matches the sheet pixels
+exactly, not a lower-detail substitute. NPC sheets use the existing dimension-
+validated, timeout-safe loader and relative asset URLs. Missing or malformed
+sheets warn once per NPC and do not disable other sheets or block gameplay.
+
+Tree crowns now have bounded leaf clusters, top-left light and shaded undersides,
+with distinct oak/fir/birch silhouettes, bark furrows, knots, roots and seasonal
+blossoms/snow. Farmhouse art now includes staggered terracotta shingles, a front
+gable, masonry chimney/footing, timber joinery, shutters, porch boards and paneled
+door. Scenery remains procedural, so no scenery image can fail to load. Palette
+values still come only from `styles/theme.css`; no third-party art was used.
+
+The tree base/canopy dimensions and offsets, farmhouse draw bounds, structure
+collision, station access, window/lantern light anchors, canopy fade logic and
+falling-tree snapshot API are unchanged. Actor positions/collision and saved data
+are also unchanged. Sheet and fallback poses use the Phase 5 elapsed clocks, so
+panels and reduced motion retain their behavior; destinations are rounded and
+image smoothing remains disabled.
+
+`tests/village-art.test.mjs` covers exact asset/fallback pixels, transparency,
+distinct poses/identities, loader failures, native source/destination rectangles,
+scenery determinism and geometry/light invariants. The existing villager renderer
+assertion was intentionally updated from the old 20x22 fallback to the requested
+16x32 frame and matching player anchor. No behavioral tests were removed.
+
+`node tools/village-art-preview.mjs` creates an integer-scale inspection preview.
+Browser screenshots, normal/missing-sheet results, and limitations are documented
+in [`screenshots/phase6`](screenshots/phase6/README.md). Phase 7 subsequently completed the six-sample approval gate and item-icon work,
+documented below.
+
+### Phase 7 — approved item atlas and accessible inventory
+
+The six sample styles were approved before replacement. The checked-in
+`assets/sprites/items.png` contains **53 original transparent 32x32 icons**, with
+an explicit pixel-rectangle mapping in `assets/sprites/items.json`: seven tools,
+eight tool upgrades, a compost-bin upgrade, fourteen crops and their individual
+seed packets, two fertilizers, six resources/forage goods and an energy drink.
+The original six sample pixels are preserved exactly. All colors resolve from
+`styles/theme.css`; each material uses the shared ramps, dark outlines and
+top-left highlights. No third-party artwork or runtime dependency was added.
+
+`src/art/items.js` defines the catalog and original art; `item-samples.js` retains
+the approved six designs. `node tools/item-atlas.mjs` is an optional manual export
+command, not a required build step. `node tools/item-samples.mjs` reproduces the
+approved sample previews. PNG and procedural pixels are tested for equivalence.
+
+Inventory now has grouped square slots for tools, seeds, crops, resources,
+forage, fertilizer and drinks. Counts sit at the lower right. Hover previews an item; click, focus or tap pins its name, quantity, description
+and applicable equip/select,
+sell, compost or drink actions. The dialog is named; buttons carry item/quantity
+labels, pressed state and a details association. Tab/Shift+Tab stays in inventory;
+arrow keys and Home/End navigate slots. Actions retain focus/scroll, including
+when the last crop is sold. Hovering across other slots cannot redirect a pinned action. Inspected selection
+is UI-only, never saved. Mobile
+slots are 56px square, action buttons are at least 44px high, and selected details
+stay visible while scrolling. Icons remain native 32px at every responsive size.
+
+The same catalog/atlas is used in the HUD, hotbar, shops, compost, journal and
+inventory. World drops use native item pixels too, including crop identity and
+bonus seed packets. Held and action tools are nearest-neighbor raster poses of
+the shared icon, attached at the existing body-sheet hand grip and sorted behind
+the up-facing body. Selected crop/fertilizer and owned upgrade tiers determine
+the icon. Rendering never grants items, changes collision or advances actions.
+
+Atlas loading validates the mapping and image dimensions and is timeout-bounded.
+Missing, malformed or stale assets leave CSS fallback symbols visible; world
+items retain their identical procedural art with no images. Existing saves,
+rewards, controls, tool strike timing, panel pause and reduced motion remain
+compatible. The only new core event is cosmetic feedback for an already-awarded
+bonus seed. Native icons require more HUD space, so stat chips wrap rather than
+clip off-screen.
+
+`tests/items.test.mjs` covers catalog completeness, approved pixels, distinct
+crop/seed/upgrade art, rect validation, load failures/timeouts, inventory actions
+and safe empty selection, exact shared tool grips/cache limits, and image-free
+world rendering. Phase 3's rendered-grip test now uses the shared tool raster's
+32px pivot rather than the old 12px pivot, preserving the same hand attachment
+invariant. The separate original tool-art assertions remain intact.
+
+Browser evidence, full-atlas preview and verification limitations are in
+[`screenshots/phase7`](screenshots/phase7/README.md).

@@ -18,6 +18,8 @@ import * as Compost from './systems/compost.js';
 import * as Requests from './systems/requests.js';
 import * as Journal from './systems/journal.js';
 import * as Weather from './systems/weather.js';
+import { TOOL_ACTION, ANIMATED_TOOLS } from './systems/tool-action.js';
+import { createVillagers } from './systems/villagers.js';
 import { levelCap, maxEnergy } from './systems/progression.js';
 
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
@@ -36,6 +38,9 @@ export class Game {
     this.config = data.config;
     this._listeners = new Map();
     this.autosaveTimer = 0;
+    this.toolAction = null; // transient: never included in s / toJSON()
+    this._applyingToolAction = false;
+    this.villagers = createVillagers(this);
     if (!state.requests.length) state.requests = Requests.generateDaily(state, data);
   }
 
@@ -85,8 +90,16 @@ export class Game {
     return { x: Math.floor(p.x) + dx, y: Math.floor(p.y) + dy };
   }
 
+  get npcs() { return this.villagers.actors; }
+  npcAt(x, y) {
+    return this.npcs.find(n => Math.floor(n.x) === x && Math.floor(n.y) === y) || null;
+  }
+  setDialogueNpc(id) { this.villagers.setDialogue(id); }
+  setReducedMotion(value) { this.villagers.setReducedMotion(value); }
+
   blocked(x, y) {
     const fx = Math.floor(x), fy = Math.floor(y);
+    if (this.villagers.occupied(x, y)) return true;
     if (this.data.isSolid(fx, fy)) return true;
     if (this.terrainAt(fx, fy) === 'W') return true;
     const t = this.tile(fx, fy);
@@ -94,7 +107,7 @@ export class Game {
   }
 
   move(dx, dy, dt) {
-    if (!dx && !dy) return;
+    if (this.toolAction || (!dx && !dy) || !Number.isFinite(dt) || dt <= 0) return;
     const p = this.s.player;
     const speed = this.config.player.speed;
     const len = Math.hypot(dx, dy) || 1;
@@ -102,13 +115,19 @@ export class Game {
     const vy = (dy / len) * speed * dt;
     if (Math.abs(dx) >= Math.abs(dy)) p.dir = dx > 0 ? 'right' : 'left';
     else p.dir = dy > 0 ? 'down' : 'up';
-    if (!this.blocked(p.x + vx, p.y)) p.x += vx;
-    if (!this.blocked(p.x, p.y + vy)) p.y += vy;
+    // Swept small steps prevent walking through a live villager at low Hz.
+    const steps = Math.max(1, Math.ceil(Math.hypot(vx, vy) / 0.1));
+    for (let i = 0; i < steps; i++) {
+      if (!this.blocked(p.x + vx / steps, p.y)) p.x += vx / steps;
+      if (!this.blocked(p.x, p.y + vy / steps)) p.y += vy / steps;
+    }
     p.x = clamp(p.x, 1.1, this.s.cols - 1.1);
     p.y = clamp(p.y, 1.1, this.s.rows - 1.1);
   }
 
   tick(dt) {
+    this.villagers.update(dt);
+    this.advanceToolAction(dt);
     if (Time.advanceClock(this.s, this.data, dt)) {
       this.sleep(true);
       return;
@@ -157,6 +176,7 @@ export class Game {
   }
 
   setTool(i) {
+    if (this.toolAction) return false;
     const idx = clamp(Math.floor(i), 0, 8);
     const base = this.config.hotbar;
     const quick = this.quickSeeds();
@@ -172,6 +192,7 @@ export class Game {
   }
 
   setSelectedSeed(cropId) {
+    if (this.toolAction) return false;
     if (!this.data.cropsById[cropId]) return;
     this.s.selectedSeed = cropId;
     this.s.activeTool = Math.max(0, this.config.hotbar.indexOf('seed'));
@@ -180,6 +201,7 @@ export class Game {
   }
 
   setSelectedFertilizer(tier) {
+    if (this.toolAction) return false;
     if (!this.data.items.fertilizers[tier]) return;
     this.s.selectedFertilizer = tier;
     this.s.activeTool = Math.max(0, this.config.hotbar.indexOf('fertilizer'));
@@ -202,10 +224,11 @@ export class Game {
   }
 
   useTool(x, y) {
+    if (this.toolAction && !this._applyingToolAction) return false;
     const { tool, seedId } = this.resolveTool();
     const t = this.tile(x, y);
     if (t && t.object) return this.clearObject(x, y, tool);
-    this.emit('fx', { kind: 'swing', tool });
+    if (!this._applyingToolAction) this.emit('fx', { kind: 'swing', tool });
     switch (tool) {
       case 'hoe': return this.till(x, y);
       case 'wateringCan': return this.water(x, y);
@@ -217,17 +240,60 @@ export class Game {
     }
   }
 
-  interact() {
+  // Shared routing keeps stations, dialogue and hand-picked forage immediate.
+  interactionAtFacing() {
     const f = this.facingTile();
-    const station = this.data.stationAt(f.x, f.y);
+    const npc = this.npcAt(f.x, f.y) ||
+      this.npcAt(Math.floor(this.s.player.x), Math.floor(this.s.player.y));
+    const obj = this.tile(f.x, f.y)?.object;
+    return { ...f, station: this.data.stationAt(f.x, f.y), npc,
+      forage: !!(obj && this.data.items.objectDrops[obj.kind]?.forage && !this.data.items.objectTools[obj.kind]) };
+  }
+
+  /** Browser-facing request. Core interact/useTool/till/etc. remain synchronous. */
+  requestInteract() {
+    if (this.toolAction) return false;
+    const target = this.interactionAtFacing();
+    if (target.station || target.npc || target.forage) return this.interact();
+    const { tool } = this.resolveTool();
+    if (!ANIMATED_TOOLS.includes(tool)) return false;
+    this.toolAction = { tool, x: target.x, y: target.y, dir: this.s.player.dir,
+      elapsed: 0, struck: false };
+    return true;
+  }
+
+  advanceToolAction(dt, paused = false) {
+    const a = this.toolAction;
+    if (!a || paused || !Number.isFinite(dt) || dt <= 0) return;
+    a.elapsed = Math.min(TOOL_ACTION.duration, a.elapsed + dt);
+    if (!a.struck && a.elapsed + 1e-9 >= TOOL_ACTION.strike) {
+      // Mark before calling the core: events may open a panel or trigger saves.
+      a.struck = true;
+      this._applyingToolAction = true;
+      try { this.useTool(a.x, a.y); }
+      catch (error) {
+        this.toolAction = null;
+        console.error('[PixelFarmer] tool action failed', error);
+        this.emit('toast', 'That action could not finish. Please try again.');
+        this.emit('sound', 'error');
+      }
+      finally { this._applyingToolAction = false; }
+    }
+    if (a.elapsed + 1e-9 >= TOOL_ACTION.duration) this.toolAction = null;
+  }
+
+  interact() {
+    if (this.toolAction && !this._applyingToolAction) return false;
+    const f = this.interactionAtFacing();
+    const station = f.station;
     if (station) {
       this.emit('sound', 'click');
       this.emit('panel', station.panel);
       return;
     }
-    const npc = this.data.npcAt(f.x, f.y) ||
-      this.data.npcAt(Math.floor(this.s.player.x), Math.floor(this.s.player.y));
+    const npc = f.npc;
     if (npc) {
+      this.setDialogueNpc(npc.id);
       this.emit('sound', 'click');
       this.emit('dialogue', { npc });
       return;
@@ -250,7 +316,8 @@ export class Game {
   }
 
   /** Mouse/touch convenience: face a nearby tile and interact with it. */
-  interactAt(x, y) {
+  interactAt(x, y, animated = false) {
+    if (this.toolAction) return false;
     const p = this.s.player;
     const px = Math.floor(p.x);
     const py = Math.floor(p.y);
@@ -263,8 +330,10 @@ export class Game {
     else if (y > py) p.dir = 'down';
     else if (x < px) p.dir = 'left';
     else if (x > px) p.dir = 'right';
-    this.interact();
+    return animated ? this.requestInteract() : this.interact();
   }
+
+  requestInteractAt(x, y) { return this.interactAt(x, y, true); }
 
   // ---- stamina / XP -------------------------------------------------------
   spend(action) {
@@ -348,6 +417,7 @@ export class Game {
 
   // ---- farm actions -------------------------------------------------------
   till(x, y) {
+    if (this.toolAction && !this._applyingToolAction) return false;
     const candidates = this.aoeTiles(x, y, 'hoe').filter(({ x: tx, y: ty }) => {
       const t = this.tile(tx, ty);
       return t && this.isTillable(tx, ty) && !t.tilled && !t.crop;
@@ -375,6 +445,7 @@ export class Game {
   }
 
   water(x, y) {
+    if (this.toolAction && !this._applyingToolAction) return false;
     const candidates = this.aoeTiles(x, y, 'wateringCan').filter(({ x: tx, y: ty }) => {
       const t = this.tile(tx, ty);
       return t && t.tilled && !t.watered;
@@ -394,6 +465,7 @@ export class Game {
   }
 
   plant(x, y, seedId = this.s.selectedSeed) {
+    if (this.toolAction && !this._applyingToolAction) return false;
     const t = this.tile(x, y);
     const crop = this.data.cropsById[seedId];
     if (!crop) { this.emit('toast', 'Select a seed in your inventory first.'); return false; }
@@ -428,6 +500,7 @@ export class Game {
     if (this.config.growth.outOfSeasonPauses && !Growth.inSeason(this.s, this.data, crop)) {
       this.emit('toast', `${crop.name} is out of season (${crop.seasons.join('/')}); growth is paused.`);
     }
+    this.emit('fx', { x, y, kind: 'leaf' });
     this.emit('sound', 'plant');
     this.checkGoals();
     this.emit('dirty');
@@ -435,6 +508,7 @@ export class Game {
   }
 
   fertilize(x, y) {
+    if (this.toolAction && !this._applyingToolAction) return false;
     const t = this.tile(x, y);
     const tier = this.s.selectedFertilizer;
     const fert = this.data.items.fertilizers[tier];
@@ -453,12 +527,14 @@ export class Game {
     const days = crop ? Growth.neededDays(this.data, crop, tier) : null;
     this.addXp(Leveling.xpFor(this.data, 'fertilize'), 'fertilize', x, y);
     this.emit('fx', { x, y, text: days ? `${days} days to mature` : fert.name, kind: 'text' });
+    this.emit('fx', { x, y, kind: 'till' });
     this.emit('sound', 'plant');
     this.emit('dirty');
     return true;
   }
 
   harvest(x, y) {
+    if (this.toolAction && !this._applyingToolAction) return false;
     const t = this.tile(x, y);
     if (!t || !t.crop) { this.emit('toast', 'Nothing to harvest here.'); return 0; }
     const crop = this.data.cropsById[t.crop.id];
@@ -476,12 +552,14 @@ export class Game {
     if (!this.spend('harvest')) return 0;
     const qty = crop.harvestYield;
     this.s.inventory.crops[crop.id] = (this.s.inventory.crops[crop.id] || 0) + qty;
+    this.emit('fx', { x, y, kind: 'drop', itemId: crop.id, quantity: qty });
     this.s.stats.totalHarvested += qty;
     Journal.harvestFirst(this.s, crop.id);
     t.crop = null;
     t.fert = null;
     this.addXp(Leveling.xpFor(this.data, 'harvest'), 'harvest', x, y);
     this.emit('fx', { x, y, text: `+${qty} ${crop.name}`, kind: 'harvest' });
+    this.emit('fx', { x, y, kind: 'harvest' });
     this.emit('sound', 'harvest');
     this.checkGoals();
     this.emit('dirty');
@@ -495,6 +573,7 @@ export class Game {
    * one damage per swing. Returns true when the object is fully cleared.
    */
   clearObject(x, y, tool = this.resolveTool().tool) {
+    if (this.toolAction && !this._applyingToolAction) return false;
     const t = this.tile(x, y);
     const obj = t?.object;
     if (!obj) {
@@ -515,7 +594,7 @@ export class Game {
     }
     const action = needed === 'axe' ? 'chop' : needed === 'pickaxe' ? 'mine' : 'clear';
     if (!this.spend(action)) return false;
-    this.emit('fx', { kind: 'swing', tool: needed });
+    if (!this._applyingToolAction) this.emit('fx', { kind: 'swing', tool: needed });
 
     const dmg = 1 + (this.s.upgrades[needed] || 0);
     obj.hp -= dmg;
@@ -531,6 +610,8 @@ export class Game {
 
     // ---- object cleared: hand out the drops --------------------------------
     t.object = null;
+    if (obj.kind === 'tree') this.emit('fx', { x, y, kind: 'fallingTree',
+      variant: obj.v ?? (x * 3 + y * 13), season: this.seasonName() });
     this.s.stats.cleared += 1;
     if (action === 'chop') this.s.stats.chopped += 1;
     if (action === 'mine') this.s.stats.mined += 1;
@@ -539,16 +620,19 @@ export class Game {
       if (drop.resource) {
         const n = randInt(`drop|${x}|${y}|${this.s.stats.cleared}`, drop.min, drop.max);
         this.s.resources[drop.resource] = (this.s.resources[drop.resource] || 0) + n;
+        this.emit('fx', { x, y, kind: 'drop', itemId: drop.resource, quantity: n });
         const name = this.data.items.resources[drop.resource]?.name || drop.resource;
         this.emit('fx', { x, y, text: `+${n} ${name}`, kind: 'text' });
       }
       if (drop.forage) {
         this.s.inventory.forage[drop.forage] = (this.s.inventory.forage[drop.forage] || 0) + 1;
+        this.emit('fx', { x, y, kind: 'drop', itemId: drop.forage, quantity: 1 });
         const name = this.data.items.resources[drop.forage]?.name || drop.forage;
         this.emit('fx', { x, y, text: `+1 ${name}`, kind: 'harvest' });
       }
       if (drop.bonusSeed && seededRandom(`bonus|${x}|${y}|${this.s.stats.cleared}`) < drop.bonusSeed) {
         this.s.inventory.seeds.turnip = (this.s.inventory.seeds.turnip || 0) + 1;
+        this.emit('fx', {x,y,kind:'drop',itemId:'seed:turnip',quantity:1});
         this.emit('fx', { x, y, text: '+1 Turnip Seed', kind: 'harvest' });
       }
     }
@@ -560,6 +644,7 @@ export class Game {
 
   /** Hand-pick a wild plant (flower / herb / berry bush). */
   pickForage(x, y) {
+    if (this.toolAction && !this._applyingToolAction) return false;
     const t = this.tile(x, y);
     const obj = t?.object;
     const drop = obj ? this.data.items.objectDrops[obj.kind] : null;
@@ -571,6 +656,7 @@ export class Game {
     t.object = null;
     const id = drop.forage;
     this.s.inventory.forage[id] = (this.s.inventory.forage[id] || 0) + 1;
+    this.emit('fx', { x, y, kind: 'drop', itemId: id, quantity: 1 });
     this.s.stats.foraged += 1;
     const name = this.data.items.resources[id]?.name || id;
     this.addXp(Leveling.xpFor(this.data, 'forage'), 'forage', x, y);
@@ -583,6 +669,7 @@ export class Game {
 
   // ---- time / sleeping ----------------------------------------------------
   sleep(auto = false) {
+    this.toolAction = null;
     const growth = Growth.processDay(this.s, this.data);
     const info = Time.nextDay(this.s, this.data);
     this.s.requests = Requests.generateDaily(this.s, this.data);
@@ -738,6 +825,7 @@ export class Game {
   }
 
   drinkEnergy() {
+    if (this.toolAction) return false;
     const item = this.data.items.energyDrink;
     const count = Math.max(0, Number(this.s.inventory.energyDrinks) || 0);
     if (!item || count < 1) {
@@ -888,6 +976,7 @@ export class Game {
       this.emit('sound', 'error');
       return false;
     }
+    this.toolAction = null;
     this.state = fresh;
     this.state.requests = Requests.generateDaily(this.state, this.data);
     this.autosaveTimer = 0;
@@ -905,8 +994,8 @@ export class Game {
     const f = this.facingTile();
     const station = this.data.stationAt(f.x, f.y);
     if (station) return `E  ${station.label}`;
-    const npc = this.data.npcAt(f.x, f.y) ||
-      this.data.npcAt(Math.floor(this.s.player.x), Math.floor(this.s.player.y));
+    const npc = this.npcAt(f.x, f.y) ||
+      this.npcAt(Math.floor(this.s.player.x), Math.floor(this.s.player.y));
     if (npc) return `E  Talk to ${npc.name}`;
     const t = this.tile(f.x, f.y);
     const obj = t?.object;

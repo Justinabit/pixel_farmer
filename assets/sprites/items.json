@@ -1,0 +1,379 @@
+{
+  "width": 256,
+  "height": 224,
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "items": {
+    "axe": {
+      "x": 0,
+      "y": 0,
+      "w": 32,
+      "h": 32,
+      "name": "Axe"
+    },
+    "pickaxe": {
+      "x": 32,
+      "y": 0,
+      "w": 32,
+      "h": 32,
+      "name": "Pickaxe"
+    },
+    "hoe": {
+      "x": 64,
+      "y": 0,
+      "w": 32,
+      "h": 32,
+      "name": "Hoe"
+    },
+    "wateringCan": {
+      "x": 96,
+      "y": 0,
+      "w": 32,
+      "h": 32,
+      "name": "Watering Can"
+    },
+    "scythe": {
+      "x": 128,
+      "y": 0,
+      "w": 32,
+      "h": 32,
+      "name": "Scythe"
+    },
+    "seed": {
+      "x": 160,
+      "y": 0,
+      "w": 32,
+      "h": 32,
+      "name": "Seed Bag"
+    },
+    "fertilizer": {
+      "x": 192,
+      "y": 0,
+      "w": 32,
+      "h": 32,
+      "name": "Fertilizer"
+    },
+    "upgrade:hoe:1": {
+      "x": 224,
+      "y": 0,
+      "w": 32,
+      "h": 32,
+      "name": "Sturdy Hoe"
+    },
+    "upgrade:hoe:2": {
+      "x": 0,
+      "y": 32,
+      "w": 32,
+      "h": 32,
+      "name": "Broad Hoe"
+    },
+    "upgrade:wateringCan:1": {
+      "x": 32,
+      "y": 32,
+      "w": 32,
+      "h": 32,
+      "name": "Copper Can"
+    },
+    "upgrade:wateringCan:2": {
+      "x": 64,
+      "y": 32,
+      "w": 32,
+      "h": 32,
+      "name": "Rain Can"
+    },
+    "upgrade:axe:1": {
+      "x": 96,
+      "y": 32,
+      "w": 32,
+      "h": 32,
+      "name": "Iron Axe"
+    },
+    "upgrade:axe:2": {
+      "x": 128,
+      "y": 32,
+      "w": 32,
+      "h": 32,
+      "name": "Steel Axe"
+    },
+    "upgrade:pickaxe:1": {
+      "x": 160,
+      "y": 32,
+      "w": 32,
+      "h": 32,
+      "name": "Iron Pickaxe"
+    },
+    "upgrade:pickaxe:2": {
+      "x": 192,
+      "y": 32,
+      "w": 32,
+      "h": 32,
+      "name": "Steel Pickaxe"
+    },
+    "compostUpgrade": {
+      "x": 224,
+      "y": 32,
+      "w": 32,
+      "h": 32,
+      "name": "Rich Compost Bin"
+    },
+    "seed:turnip": {
+      "x": 0,
+      "y": 64,
+      "w": 32,
+      "h": 32,
+      "name": "Turnip seeds"
+    },
+    "crop:turnip": {
+      "x": 32,
+      "y": 64,
+      "w": 32,
+      "h": 32,
+      "name": "Turnip"
+    },
+    "seed:potato": {
+      "x": 64,
+      "y": 64,
+      "w": 32,
+      "h": 32,
+      "name": "Potato seeds"
+    },
+    "crop:potato": {
+      "x": 96,
+      "y": 64,
+      "w": 32,
+      "h": 32,
+      "name": "Potato"
+    },
+    "seed:winterRoot": {
+      "x": 128,
+      "y": 64,
+      "w": 32,
+      "h": 32,
+      "name": "Winter Root seeds"
+    },
+    "crop:winterRoot": {
+      "x": 160,
+      "y": 64,
+      "w": 32,
+      "h": 32,
+      "name": "Winter Root"
+    },
+    "seed:carrot": {
+      "x": 192,
+      "y": 64,
+      "w": 32,
+      "h": 32,
+      "name": "Carrot seeds"
+    },
+    "crop:carrot": {
+      "x": 224,
+      "y": 64,
+      "w": 32,
+      "h": 32,
+      "name": "Carrot"
+    },
+    "seed:strawberry": {
+      "x": 0,
+      "y": 96,
+      "w": 32,
+      "h": 32,
+      "name": "Strawberry seeds"
+    },
+    "crop:strawberry": {
+      "x": 32,
+      "y": 96,
+      "w": 32,
+      "h": 32,
+      "name": "Strawberry"
+    },
+    "seed:tomato": {
+      "x": 64,
+      "y": 96,
+      "w": 32,
+      "h": 32,
+      "name": "Tomato seeds"
+    },
+    "crop:tomato": {
+      "x": 96,
+      "y": 96,
+      "w": 32,
+      "h": 32,
+      "name": "Tomato"
+    },
+    "seed:corn": {
+      "x": 128,
+      "y": 96,
+      "w": 32,
+      "h": 32,
+      "name": "Corn seeds"
+    },
+    "crop:corn": {
+      "x": 160,
+      "y": 96,
+      "w": 32,
+      "h": 32,
+      "name": "Corn"
+    },
+    "seed:pumpkin": {
+      "x": 192,
+      "y": 96,
+      "w": 32,
+      "h": 32,
+      "name": "Pumpkin seeds"
+    },
+    "crop:pumpkin": {
+      "x": 224,
+      "y": 96,
+      "w": 32,
+      "h": 32,
+      "name": "Pumpkin"
+    },
+    "seed:blueberry": {
+      "x": 0,
+      "y": 128,
+      "w": 32,
+      "h": 32,
+      "name": "Blueberry seeds"
+    },
+    "crop:blueberry": {
+      "x": 32,
+      "y": 128,
+      "w": 32,
+      "h": 32,
+      "name": "Blueberry"
+    },
+    "seed:emberPepper": {
+      "x": 64,
+      "y": 128,
+      "w": 32,
+      "h": 32,
+      "name": "Ember Pepper seeds"
+    },
+    "crop:emberPepper": {
+      "x": 96,
+      "y": 128,
+      "w": 32,
+      "h": 32,
+      "name": "Ember Pepper"
+    },
+    "seed:melon": {
+      "x": 128,
+      "y": 128,
+      "w": 32,
+      "h": 32,
+      "name": "Melon seeds"
+    },
+    "crop:melon": {
+      "x": 160,
+      "y": 128,
+      "w": 32,
+      "h": 32,
+      "name": "Melon"
+    },
+    "seed:starfruit": {
+      "x": 192,
+      "y": 128,
+      "w": 32,
+      "h": 32,
+      "name": "Star Fruit seeds"
+    },
+    "crop:starfruit": {
+      "x": 224,
+      "y": 128,
+      "w": 32,
+      "h": 32,
+      "name": "Star Fruit"
+    },
+    "seed:moonbloom": {
+      "x": 0,
+      "y": 160,
+      "w": 32,
+      "h": 32,
+      "name": "Moonbloom seeds"
+    },
+    "crop:moonbloom": {
+      "x": 32,
+      "y": 160,
+      "w": 32,
+      "h": 32,
+      "name": "Moonbloom"
+    },
+    "seed:frostPea": {
+      "x": 64,
+      "y": 160,
+      "w": 32,
+      "h": 32,
+      "name": "Frost Pea seeds"
+    },
+    "crop:frostPea": {
+      "x": 96,
+      "y": 160,
+      "w": 32,
+      "h": 32,
+      "name": "Frost Pea"
+    },
+    "fertilizer:basic": {
+      "x": 128,
+      "y": 160,
+      "w": 32,
+      "h": 32,
+      "name": "Basic Fertilizer"
+    },
+    "fertilizer:quality": {
+      "x": 160,
+      "y": 160,
+      "w": 32,
+      "h": 32,
+      "name": "Quality Fertilizer"
+    },
+    "wood": {
+      "x": 192,
+      "y": 160,
+      "w": 32,
+      "h": 32,
+      "name": "Wood"
+    },
+    "stone": {
+      "x": 224,
+      "y": 160,
+      "w": 32,
+      "h": 32,
+      "name": "Stone"
+    },
+    "fiber": {
+      "x": 0,
+      "y": 192,
+      "w": 32,
+      "h": 32,
+      "name": "Fiber"
+    },
+    "wildFlower": {
+      "x": 32,
+      "y": 192,
+      "w": 32,
+      "h": 32,
+      "name": "Wild Flower"
+    },
+    "herb": {
+      "x": 64,
+      "y": 192,
+      "w": 32,
+      "h": 32,
+      "name": "Wild Herb"
+    },
+    "berries": {
+      "x": 96,
+      "y": 192,
+      "w": 32,
+      "h": 32,
+      "name": "Wild Berries"
+    },
+    "energyDrink": {
+      "x": 128,
+      "y": 192,
+      "w": 32,
+      "h": 32,
+      "name": "Energy Drink"
+    }
+  }
+}

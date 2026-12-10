@@ -11,6 +11,10 @@ import { createAudio } from './audio.js';
 import { createUI } from './ui.js';
 import { createScreens } from './screens.js';
 import { loadFarmerSheet } from './art/sheets.js';
+import { loadItemAtlas } from './art/item-atlas.js';
+import { loadNpcSheets } from './art/npcs.js';
+import { createWorldFx } from './systems/world-fx.js';
+import { FARMER_TOOLS_SHEET } from './art/farmer-tools.js';
 import * as Save from './save.js';
 import * as Auth from './auth.js';
 
@@ -26,10 +30,15 @@ let ui = null;
 let screens = null;
 let game = null;
 let sheet = null;
+let idleSheet = null;
+let toolSheet = null;
+let npcSheets = null;
+let itemAtlas = null;
 let currentUser = null;
 let currentSlot = 0;
 
 let fx = [];
+let feedback = null;
 let raf = 0;
 let lastTs = 0;
 let acc = 0;
@@ -37,46 +46,8 @@ let hudTimer = 0;
 let running = false;
 
 // ---- visual feedback -------------------------------------------------------
-function addFx(e) {
-  const g = game;
-  if (!g) return;
-  const x = e.x ?? g.s.player.x;
-  const y = e.y ?? g.s.player.y;
-  const cfg = data.config.fx;
-  if (e.kind === 'cursor') {
-    fx.push({ x, y, kind: 'cursor', life: 0.85, maxLife: 0.85 });
-    return;
-  }
-  if (e.kind === 'swing') {
-    fx.push({ kind: 'swing', tool: e.tool, life: 0.3, maxLife: 0.3 });
-    return;
-  }
-  if (e.text) {
-    fx.push({ x: x + 0.5, y: y - 0.15, text: e.text, kind: e.kind || 'text', life: cfg.floatLife, maxLife: cfg.floatLife, vy: -0.75 });
-    return;
-  }
-  const n = e.kind === 'water' ? 8 : e.kind === 'harvest' ? 10
-    : e.kind === 'chip' ? 7 : e.kind === 'spark' ? 7 : e.kind === 'leaf' ? 6 : 5;
-  for (let i = 0; i < n; i++) {
-    fx.push({
-      x: x + 0.5, y: y + 0.5, kind: e.kind,
-      ox: (Math.random() - 0.5) * 11,
-      oy: (Math.random() - 0.5) * 9,
-      vx: (Math.random() - 0.5) * 0.35,
-      vy: e.kind === 'water' ? 0.5 + Math.random() * 0.5 : -0.5 - Math.random() * 0.7,
-      life: cfg.particleLife, maxLife: cfg.particleLife
-    });
-  }
-}
-
-function updateFx(dt) {
-  for (const f of fx) {
-    f.life -= dt;
-    f.x += (f.vx || 0) * dt;
-    f.y += (f.vy || 0) * dt;
-  }
-  fx = fx.filter((f) => f.life > 0);
-}
+function addFx(e) { feedback?.add(e); }
+function updateFx(dt) { feedback?.update(dt); }
 
 // ---- persistence -----------------------------------------------------------
 function saveNow(silent = true, message = '') {
@@ -91,6 +62,8 @@ function onSettingsChange() {
   Save.saveSettings(settings);
   document.body.classList.toggle('reduced-motion', !!settings.reducedMotion);
   renderer?.setReducedMotion?.(settings.reducedMotion);
+  feedback?.setReducedMotion(settings.reducedMotion);
+  game?.setReducedMotion(settings.reducedMotion);
   // Zoom applies immediately: the renderer re-measures and re-scales in place.
   renderer?.setZoom?.(settings.zoom);
   homepage?.refresh();
@@ -102,6 +75,8 @@ function onLogout() {
   audio?.stopAmbient();
   Auth.logout();
   stopLoop();
+  feedback?.clear();
+  feedback = null;
   game = null;
   fx = [];
   input.setEnabled(true);
@@ -119,14 +94,18 @@ function wireGame(g) {
   g.on('panel', (name) => ui.openPanel(name));
   g.on('dialogue', (d) => ui.showDialogue(d.npc));
   g.on('levelup', (info) => ui.showLevelUp(info));
-  g.on('day', (d) => ui.showDay({ ...d.info, weather: d.weather }));
-  g.on('rebirth', () => ui.refresh());
+  g.on('day', (d) => { feedback?.clear(); ui.showDay({ ...d.info, weather: d.weather }); });
+  g.on('rebirth', () => { feedback?.clear(); ui.refresh(); });
 }
 
 async function startGame(username, slot, rawState) {
   // The sheet load starts at boot; wait for it before the first game frame so
   // the farmer never pops in from the fallback. It always resolves.
   const loadedSheet = sheet ? await sheet.catch(() => null) : null;
+  const loadedIdle = idleSheet ? await idleSheet.catch(() => null) : null;
+  const loadedTools = toolSheet ? await toolSheet.catch(() => null) : null;
+  const loadedItems = itemAtlas ? await itemAtlas : null;
+  const loadedNpcs = npcSheets ? await npcSheets.catch(() => ({})) : {};
   currentUser = username;
   currentSlot = slot;
   const state = rawState
@@ -135,8 +114,11 @@ async function startGame(username, slot, rawState) {
   if (!rawState) Save.writeSlot(username, slot, state);
 
   game = new Game(data, state);
+  game.setReducedMotion(settings.reducedMotion);
+  feedback = createWorldFx({ data, getGame: () => game,
+    onSound: (name) => audio.play(name), reducedMotion: settings.reducedMotion });
+  fx = feedback.items;
   wireGame(game);
-  fx = [];
 
   if (!renderer) {
     const minimap = document.getElementById('minimap');
@@ -144,6 +126,10 @@ async function startGame(username, slot, rawState) {
       minimap,
       reducedMotion: !!settings.reducedMotion,
       playerSheet: loadedSheet,
+      playerIdleSheet: loadedIdle,
+      playerToolSheet: loadedTools,
+      npcSheets: loadedNpcs,
+      itemAtlas: loadedItems,
       zoom: settings.zoom
     });
     input.attachCanvas(document.getElementById('game-canvas'));
@@ -167,11 +153,13 @@ function frame(ts) {
   lastTs = ts;
   acc += dt;
   let steps = 0;
-  const paused = ui.isPanelOpen();
   while (acc >= STEP && steps < 8) {
-    if (!paused) game.tick(STEP);       // clock + autosave freeze while a panel is open
-    input.tick(STEP);
-    updateFx(STEP);
+    // Re-read each step: the impact itself may open a level-up panel.
+    if (!ui.isPanelOpen()) {
+      game.tick(STEP); // includes the tool timeline; no wall-clock timers
+      if (!ui.isPanelOpen()) input.tick(STEP);
+      if (!ui.isPanelOpen()) updateFx(STEP);
+    }
     acc -= STEP;
     steps++;
   }
@@ -200,6 +188,10 @@ async function boot() {
   settings = Save.loadSettings();
   // Relative URL, started here and resolved before the first game frame.
   sheet = loadFarmerSheet();
+  idleSheet = loadFarmerSheet({ src: './assets/sprites/farmer_idle.png' });
+  toolSheet = loadFarmerSheet({ layout: FARMER_TOOLS_SHEET });
+  npcSheets = loadNpcSheets();
+  itemAtlas = loadItemAtlas(data).then(atlas=>{document.body.classList.toggle('item-atlas-ready',!!atlas.ready);return atlas;});
   document.body.classList.toggle('reduced-motion', !!settings.reducedMotion);
 
   audio = createAudio(settings);

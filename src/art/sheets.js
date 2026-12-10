@@ -3,7 +3,7 @@
 //
 // The sheet (assets/sprites/farmer.png, 64x128) is a 4x4 grid of 16x32 frames
 // with a transparent background:
-//   columns 0-3 = walk frames (0 and 2 are the standing poses)
+//   columns 0-3 = distinct contact/passing/opposite-contact/passing poses
 //   rows        = 0 down, 1 left, 2 right, 3 up
 //
 // Loading is optional by design. If the file is missing, slow or has the wrong
@@ -11,6 +11,8 @@
 // once, and the renderer keeps drawing the procedural farmer. Nothing here
 // throws, blocks the loop or blanks the canvas.
 // =============================================================================
+
+import { walkFps } from './farmer-motion.js';
 
 export const FARMER_SHEET = Object.freeze({
   src: './assets/sprites/farmer.png',
@@ -20,8 +22,8 @@ export const FARMER_SHEET = Object.freeze({
   frameH: 32,
   cols: 4,
   rows: 4,
-  // Frame changes per second while walking (0, 1, 2, 3 at 8 fps).
-  walkFps: 8
+  // Default cadence matches six art pixels of planted-foot travel per frame.
+  walkFps: walkFps()
 });
 
 /** Row order of the sheet: 0 down, 1 left, 2 right, 3 up. */
@@ -61,15 +63,15 @@ export function handForDirection(dir) {
  * cycle depends on time and not on the screen refresh rate. Idle and reduced
  * motion always show the standing frame 0.
  */
-export function walkColumn(walkSeconds = 0, moving = true, reducedMotion = false) {
+export function walkColumn(walkSeconds = 0, moving = true, reducedMotion = false, fps = FARMER_SHEET.walkFps) {
   if (!moving || reducedMotion) return 0;
   const seconds = Number.isFinite(walkSeconds) ? Math.max(0, walkSeconds) : 0;
-  const step = Math.floor(seconds * FARMER_SHEET.walkFps);
+  const step = Math.floor(seconds * fps);
   return ((step % FARMER_SHEET.cols) + FARMER_SHEET.cols) % FARMER_SHEET.cols;
 }
 
-export function playerFrame({ dir = 'down', moving = false, walkSeconds = 0, reducedMotion = false } = {}) {
-  return { row: rowForDirection(dir), col: walkColumn(walkSeconds, moving, reducedMotion) };
+export function playerFrame({ dir = 'down', moving = false, walkSeconds = 0, reducedMotion = false, fps = FARMER_SHEET.walkFps } = {}) {
+  return { row: rowForDirection(dir), col: walkColumn(walkSeconds, moving, reducedMotion, fps) };
 }
 
 /** Top-left corner of the 16x32 player sprite: x = round(x*16 - 8), y = round(y*16 - 24). */
@@ -132,8 +134,14 @@ export function createSheetState(overrides = {}) {
   };
 }
 
-export function sheetWarning(reason) {
-  return `[PixelFarmer] farmer.png ${reason}; drawing the built-in farmer instead.`;
+export function sheetWarning(reason, src = FARMER_SHEET.src) {
+  const name = String(src).split('/').pop();
+  const fallback = name === 'items.png' ? 'using CSS and procedural item fallbacks'
+    : name.startsWith('npc_') ? 'drawing the built-in villager instead'
+    : name === 'farmer_tools.png' ? 'drawing the built-in tool poses instead'
+    : name === 'farmer_idle.png'
+    ? 'using the walk sheet for idle poses' : 'drawing the built-in farmer instead';
+  return `[PixelFarmer] ${name} ${reason}; ${fallback}.`;
 }
 
 function defaultImageFactory() {
@@ -151,8 +159,9 @@ function defaultWarn(message) {
  */
 export function loadFarmerSheet(options = {}) {
   const {
-    src = FARMER_SHEET.src,
-    sheet = createSheetState({ src }),
+    layout = FARMER_SHEET,
+    src = layout.src,
+    sheet = createSheetState({ ...layout, src }),
     createImage = defaultImageFactory,
     warn = defaultWarn,
     timeoutMs = 4000
@@ -177,7 +186,7 @@ export function loadFarmerSheet(options = {}) {
       sheet.ready = false;
       sheet.image = null;
       if (reason) {
-        sheet.warning = sheetWarning(reason);
+        sheet.warning = sheetWarning(reason, src);
         warn(sheet.warning);
       }
       resolve(sheet);
@@ -197,8 +206,8 @@ export function loadFarmerSheet(options = {}) {
     img.onload = () => {
       const w = img.naturalWidth || img.width || 0;
       const h = img.naturalHeight || img.height || 0;
-      if (w !== FARMER_SHEET.width || h !== FARMER_SHEET.height) {
-        finish('failed', `is ${w}x${h}, expected ${FARMER_SHEET.width}x${FARMER_SHEET.height}`);
+      if (w !== sheet.width || h !== sheet.height) {
+        finish('failed', `is ${w}x${h}, expected ${sheet.width}x${sheet.height}`);
         return;
       }
       sheet.image = img;

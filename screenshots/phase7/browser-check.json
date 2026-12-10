@@ -1,0 +1,157 @@
+{
+  "pageErrors": [],
+  "consoleErrors": [],
+  "failedRequests": [],
+  "fontNote": "External Google Fonts CSS replaced with empty CSS for the sandbox; production fallback font is used.",
+  "gameStrikeHP": 9,
+  "gameIconsUnchanged": true,
+  "desktop": [
+    {
+      "loaded": true,
+      "w": 32,
+      "h": 32,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 128,
+      "h": 128,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 32,
+      "h": 32,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 128,
+      "h": 128,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 32,
+      "h": 32,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 128,
+      "h": 128,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 32,
+      "h": 32,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 128,
+      "h": 128,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 32,
+      "h": 32,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 128,
+      "h": 128,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 32,
+      "h": 32,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 128,
+      "h": 128,
+      "rendering": "pixelated"
+    }
+  ],
+  "mobile": [
+    {
+      "loaded": true,
+      "w": 32,
+      "h": 32,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 128,
+      "h": 128,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 32,
+      "h": 32,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 128,
+      "h": 128,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 32,
+      "h": 32,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 128,
+      "h": 128,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 32,
+      "h": 32,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 128,
+      "h": 128,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 32,
+      "h": 32,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 128,
+      "h": 128,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 32,
+      "h": 32,
+      "rendering": "pixelated"
+    },
+    {
+      "loaded": true,
+      "w": 128,
+      "h": 128,
+      "rendering": "pixelated"
+    }
+  ],
+  "mobileNoOverflow": true
+}

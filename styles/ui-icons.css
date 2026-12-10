@@ -1,5 +1,5 @@
-/* Pixel UI symbols: block silhouettes built from theme tokens, never emoji or
-   external images. These are intentionally small so the HUD remains compact. */
+/* CSS fallback/UI symbols built from theme tokens. Item sprites use the
+   approved optional atlas below; these marks remain available without images. */
 
 .pixel-icon {
   position: relative;
@@ -56,3 +56,12 @@
 .item-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 24px; }
 .hud-chip .pixel-icon { width: 16px; height: 16px; flex-basis: 16px; transform: scale(.82); transform-origin: center; }
 .slot > .pixel-icon { width: 24px; height: 24px; flex-basis: 24px; }
+
+/* Approved 32px item atlas. Existing CSS symbols remain underneath until both
+   mapping and image validate; a missing/stale atlas never hides the fallback. */
+.item-sprite { position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;border-radius:0;image-rendering:pixelated;vertical-align:middle; }
+.item-atlas-ready .item-sprite { background-image:url('../assets/sprites/items.png');background-position:var(--item-x) var(--item-y);background-repeat:no-repeat; }
+.item-atlas-ready .item-sprite > .pixel-icon { visibility:hidden; }
+.item-sprite > .pixel-icon { transform:none;width:18px;height:18px;flex-basis:18px; }
+.icon-crop::before { left:3px;top:6px;width:13px;height:11px;border:2px solid var(--color-ink);background:var(--color-cream);border-radius:5px; }
+.icon-crop::after { left:8px;top:1px;width:3px;height:7px;background:var(--color-leaf);box-shadow:3px 1px 0 var(--color-grass-dark); }
