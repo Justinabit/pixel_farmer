@@ -111,7 +111,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
 
   const season = Time.seasonInfo(s, data);
   const phase = Time.dayPhase(s);
-  const night = phase.alpha > 0.2;
+  const night = phase.lightStrength > 0.01;
   const p = s.player;
 
   // ---- cached terrain layer ------------------------------------------------
@@ -281,7 +281,10 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   }
 
   // ---- day / night tint + warm windows ------------------------------------
-  if (phase.alpha > 0) px(view.x - TILE, view.y - TILE, view.w + TILE * 2, view.h + TILE * 2, alphaOf(C(phase.tint), phase.alpha));
+  for (const overlay of phase.overlays) {
+    px(view.x - TILE, view.y - TILE, view.w + TILE * 2, view.h + TILE * 2,
+      alphaOf(C(overlay.tint), overlay.alpha));
+  }
   drawLighting(ctx, art, data, C, phase, t, reduced);
 
   // ---- particles + floating text -------------------------------------------
@@ -424,6 +427,7 @@ export function createRenderer(canvas, data, opts = {}) {
   let ambientKind = '';
   let ambientSeed = null;
   let ambientClock = 0;
+  let ambientLightStrength = 0;
 
   function ambientValue(seed, kind, index, salt) {
     return seededRandom(`pf|ambient|${seed}|${kind}|${index}|${salt}`);
@@ -451,11 +455,12 @@ export function createRenderer(canvas, data, opts = {}) {
   function updateAmbient(game, t, dt) {
     const s = game.s;
     const phase = Time.dayPhase(s);
+    ambientLightStrength = phase.lightStrength;
     const season = Time.seasonInfo(s, data).name;
     let kind = 'butterfly';
     if (s.weather === 'rain') kind = 'rain';
     else if (s.weather === 'snow') kind = 'snow';
-    else if (phase.nightStrength > 0.28) kind = 'firefly';
+    else if (phase.lightStrength > 0) kind = 'firefly';
     else if (season === 'Spring') kind = 'petal';
     else if (season === 'Autumn') kind = 'leaf';
 
@@ -531,7 +536,7 @@ export function createRenderer(canvas, data, opts = {}) {
           break;
         case 'firefly': {
           const blink = (Math.sin(a.ph + t * 3) + 1) / 2;
-          ctx.fillStyle = alphaOf(C('--color-gold'), 0.2 + blink * 0.75);
+          ctx.fillStyle = alphaOf(C('--color-gold'), (0.2 + blink * 0.75) * ambientLightStrength);
           ctx.fillRect(Math.round(sx), Math.round(sy), 2, 2);
           break;
         }

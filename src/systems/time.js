@@ -24,31 +24,56 @@ function smoothstep(value) {
 }
 
 /**
- * Visual day/night tint. The clock remains the game's existing clock; only
- * the renderer-facing alpha is smoothed across two-hour dawn and three-hour
- * dusk windows so a minute tick cannot pop the scene between flat colors.
+ * Renderer-only day/night lighting. The game clock is intentionally not
+ * wrapped at midnight: 24:00–26:00 remains the late-night portion of the
+ * same in-game day. Separate dusk/night overlays let dusk fade out while the
+ * deeper night tint fades in around 19:00–21:00.
  */
 export function dayPhase(state) {
-  const minutes = ((state.time.minutes % 1440) + 1440) % 1440;
+  const minutes = Math.max(0, Number(state.time.minutes) || 0);
+  const at = (hour) => hour * 60;
   let name = 'Night';
-  let tint = '--color-sky-night';
-  let alpha = 0.48;
+  let duskAlpha = 0;
+  let nightAlpha = 0.48;
+  let lightStrength = 1;
 
-  if (minutes >= 360 && minutes < 480) {
+  if (minutes >= at(6) && minutes < at(8)) {
     name = 'Dawn';
-    tint = '--color-sky-dusk';
-    alpha = 0.48 * (1 - smoothstep((minutes - 360) / 120));
-  } else if (minutes >= 480 && minutes < 1020) {
+    duskAlpha = 0.14 * (1 - smoothstep((minutes - at(6)) / (2 * 60)));
+    nightAlpha = 0;
+    lightStrength = 0;
+  } else if (minutes >= at(8) && minutes < at(17)) {
     name = 'Day';
-    tint = '--color-sky-day';
-    alpha = 0;
-  } else if (minutes >= 1020 && minutes < 1200) {
+    nightAlpha = 0;
+    lightStrength = 0;
+  } else if (minutes >= at(17) && minutes < at(21)) {
     name = 'Dusk';
-    tint = '--color-sky-dusk';
-    alpha = 0.48 * smoothstep((minutes - 1020) / 180);
+    lightStrength = smoothstep((minutes - at(17)) / (4 * 60));
+    if (minutes < at(19)) {
+      duskAlpha = 0.20 * smoothstep((minutes - at(17)) / (2 * 60));
+      nightAlpha = 0;
+    } else {
+      const progress = smoothstep((minutes - at(19)) / (2 * 60));
+      duskAlpha = 0.20 * (1 - progress);
+      nightAlpha = 0.48 * progress;
+    }
   }
 
-  return { name, alpha, tint, nightStrength: alpha / 0.48 };
+  const overlays = [];
+  if (duskAlpha > 0) overlays.push({ tint: '--color-sky-dusk', alpha: duskAlpha });
+  if (nightAlpha > 0) overlays.push({ tint: '--color-sky-night', alpha: nightAlpha });
+  const alpha = duskAlpha + nightAlpha;
+  return {
+    name,
+    alpha,
+    tint: nightAlpha > duskAlpha ? '--color-sky-night' : '--color-sky-dusk',
+    duskAlpha,
+    nightAlpha,
+    overlays,
+    lightStrength,
+    // Kept as a compatibility alias for existing renderer consumers.
+    nightStrength: lightStrength
+  };
 }
 
 /** Advance the clock by real seconds. Returns true when the day should end. */
