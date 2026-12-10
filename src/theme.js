@@ -9,6 +9,7 @@ export const THEME_TOKENS = [
   '--color-gold', '--color-red', '--color-ink', '--color-white',
   '--color-sprout', '--color-teal', '--color-orange', '--color-berry',
   '--color-hay', '--color-stone', '--color-frost',
+  '--color-water', '--color-water-dark', '--color-sand',
   '--color-overlay', '--color-shade', '--color-highlight'
 ];
 

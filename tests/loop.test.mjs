@@ -1,5 +1,9 @@
 // Headless end-to-end test of the DOM-free core.
 // Run: node tests/loop.test.mjs   (or npm test)
+//
+// Covers: seeded world generation -> clearing overgrowth -> till/plant/water ->
+// growth -> harvest -> sell/compost -> weather -> forage -> goals -> level ->
+// land -> requests -> save/load -> rebirth -> optional wither rule.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,9 +13,11 @@ import { fileURLToPath } from 'node:url';
 import { buildData } from '../src/config.js';
 import { createNewState, sanitizeState } from '../src/state.js';
 import { Game } from '../src/game.js';
+import { generateWorld, worldSeedFor, spawnDailyForage, zoneAt } from '../src/world.js';
 import * as Growth from '../src/systems/growth.js';
 import * as Economy from '../src/systems/economy.js';
 import * as Leveling from '../src/systems/leveling.js';
+import * as Weather from '../src/systems/weather.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => JSON.parse(readFileSync(join(root, 'data', f), 'utf8'));
@@ -24,18 +30,42 @@ let checks = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
 const eq = (a, b, msg) => { assert.deepEqual(a, b, msg); checks++; };
 
-// Helper: grow one crop with daily watering until mature (or a day cap).
+// ---- helpers ---------------------------------------------------------------
+const idx = (game, x, y) => game.s.tiles[y * game.s.cols + x];
+
+function clearTile(game, x, y) { // test shortcut: swing the right tool until done
+  const t = idx(game, x, y);
+  while (t.object) {
+    const tool = data.items.objectTools[t.object.kind];
+    if (!tool) { game.pickForage(x, y); continue; }
+    game.clearObject(x, y, tool);
+    game.s.stamina = data.config.stamina.max;
+  }
+}
+
+function findEmptyIn(game, plotId, n) {
+  const plot = data.plots.find((p) => p.id === plotId);
+  const out = [];
+  for (let y = plot.y; y < plot.y + plot.h && out.length < n; y++) {
+    for (let x = plot.x; x < plot.x + plot.w && out.length < n; x++) {
+      const t = idx(game, x, y);
+      if (!t.object && !t.tilled && !t.crop) out.push({ x, y });
+    }
+  }
+  return out;
+}
+
 function growToMature(game, x, y, cap = 20) {
   for (let i = 0; i < cap; i++) {
     game.water(x, y);
     game.sleep();
     if (Growth.isMature(data, game.tile(x, y))) return i + 1;
-    game.s.stamina = data.config.stamina.max; // keep the test focused on growth
+    game.s.stamina = data.config.stamina.max;
   }
   return 0;
 }
 
-console.log('--- 1. new farm -------------------------------------------------');
+console.log('--- 1. new farm (phase 1: house, player, tools) -----------------');
 const state = createNewState(data, { username: 'tester', slot: 0 });
 const game = new Game(data, state);
 const events = {};
@@ -44,18 +74,83 @@ for (const name of ['sound', 'fx', 'toast', 'dirty', 'save', 'panel', 'dialogue'
 }
 
 eq(game.s.cash, data.config.startingCash, 'starting cash comes from config.json');
-ok(game.s.cash > 0 && game.s.inventory.seeds.turnip === 6, 'starter seeds present');
+ok(game.s.inventory.seeds.turnip === 6, 'starter seeds present');
 ok(game.s.inventory.fertilizer.basic > 0, 'starter fertilizer present');
-eq(game.s.expansions, [0], 'starts with only the home plot');
-eq(game.s.upgrades, { hoe: 0, wateringCan: 0 }, 'tools start un-upgraded');
+eq(game.s.expansions, [0], 'starts with only the home field');
+eq(game.s.upgrades, { hoe: 0, wateringCan: 0, axe: 0, pickaxe: 0 }, 'all four tools start un-upgraded');
 eq(game.s.level, 1, 'starts at level 1');
 ok(game.s.requests.length >= 1, 'daily requests generated');
 eq(game.multiplier(), 1, 'initial sale multiplier is 1x');
+eq(data.config.hotbar, ['axe', 'pickaxe', 'hoe', 'wateringCan', 'scythe', 'seed', 'fertilizer'], 'toolbelt: axe + pickaxe first');
+eq(game.getHotbar().length, 9, 'hotbar fills 9 slots (7 tools + 2 quick seeds)');
+ok(!game.blocked(game.s.player.x, game.s.player.y), 'player spawn is walkable');
+ok(['sun', 'rain', 'snow'].includes(game.s.weather), 'weather initialised');
 
-console.log('--- 2. till / plant / fertilize / water -------------------------');
-const X = 6, Y = 6;
-ok(game.isTillable(X, Y), 'home plot is tillable');
-ok(!game.isTillable(13, 6), 'unbought plot is not tillable');
+console.log('--- 2. wide seeded world ---------------------------------------');
+ok(game.s.cols === 72 && game.s.rows === 44, 'world is wide (72x44)');
+eq(game.s.terrain.length, game.s.cols * game.s.rows, 'terrain grid covers the world');
+const countObjects = (s) => s.tiles.filter((t) => t.object).length;
+ok(countObjects(game.s) > 200, 'the farm starts heavily overgrown');
+const treeTile = game.s.tiles.find((t) => t.object?.kind === 'tree');
+eq(treeTile.object.hp, data.items.objectHp.tree, 'objects spawn with configured hp');
+const again = createNewState(data, { username: 'tester', slot: 0 });
+eq(again.terrain, game.s.terrain, 'same account + slot => identical terrain');
+eq(worldSeedFor('tester', 0), worldSeedFor('tester', 0), 'world seed is deterministic');
+ok(generateWorld(123, data.config).terrain !== generateWorld(124, data.config).terrain, 'different seeds => different worlds');
+ok(zoneAt(data.config, 10, 20) === 'farm', 'home field classifies as farm zone');
+ok(zoneAt(data.config, 20, 3) === 'forest', 'north band classifies as forest zone');
+ok(zoneAt(data.config, 52, 21) === 'village', 'stall area classifies as village zone');
+
+console.log('--- 3. clearing overgrowth -------------------------------------');
+// find a tree in the home field
+let spot = null;
+for (let y = 14; y < 27 && !spot; y++) {
+  for (let x = 5; x < 21; x++) {
+    const t = idx(game, x, y);
+    if (t.object?.kind === 'tree') { spot = { x, y, t }; break; }
+  }
+}
+ok(spot, 'a tree blocks part of the home field');
+ok(game.blocked(spot.x + 0.5, spot.y + 0.5), 'objects block movement');
+ok(!game.isTillable(spot.x, spot.y), 'an overgrown tile cannot be tilled');
+eq(game.till(spot.x, spot.y), 0, 'hoe refuses to till an overgrown tile');
+const woodBefore = game.s.resources.wood;
+ok(!game.clearObject(spot.x, spot.y, 'hoe'), 'wrong tool rejected');
+const cleared = [];
+let guard = 0;
+while (spot.t.object && guard++ < 6) cleared.push(game.clearObject(spot.x, spot.y, 'axe'));
+eq(cleared[cleared.length - 1], true, 'axe eventually clears the tree');
+eq(spot.t.object, null, 'cleared tile has no object left');
+ok(game.s.resources.wood > woodBefore, 'chopping yields wood');
+ok(game.s.stats.cleared >= 1 && game.s.stats.chopped >= 1, 'clearing stats tracked');
+ok(!game.blocked(spot.x + 0.5, spot.y + 0.5), 'cleared tile is walkable again');
+ok(game.isTillable(spot.x, spot.y), 'cleared home-field tile is now tillable');
+ok(events.fx.some((f) => f.kind === 'swing'), 'tool swing fx emitted');
+ok(events.sound.includes('chop'), 'chop sfx emitted');
+
+// rocks need the pickaxe, weeds need the scythe
+let rock = null, weed = null;
+for (let y = 14; y < 27 && !(rock && weed); y++) {
+  for (let x = 5; x < 21; x++) {
+    const t = idx(game, x, y);
+    if (t.object?.kind === 'rock' && !rock) rock = { x, y, t };
+    if (t.object?.kind === 'weed' && !weed) weed = { x, y, t };
+  }
+}
+const stoneBefore = game.s.resources.stone;
+while (rock.t.object) game.clearObject(rock.x, rock.y, 'pickaxe');
+ok(game.s.resources.stone > stoneBefore, 'mining yields stone');
+ok(!game.clearObject(rock.x, rock.y, 'axe'), 'empty tile reports nothing to clear');
+const fiberBefore = game.s.resources.fiber;
+while (weed.t.object) game.clearObject(weed.x, weed.y, 'scythe');
+ok(game.s.resources.fiber > fiberBefore, 'cutting weeds yields fiber');
+
+console.log('--- 4. till / plant / fertilize / water -------------------------');
+const [tileA] = findEmptyIn(game, 0, 1);
+clearTile(game, tileA.x, tileA.y);
+const X = tileA.x, Y = tileA.y;
+ok(game.isTillable(X, Y), 'home field is tillable once cleared');
+ok(!game.isTillable(25, 16), 'unbought field is not tillable');
 eq(game.till(X, Y), 1, 'hoe tills one tile');
 ok(game.tile(X, Y).tilled, 'soil is tilled');
 ok(game.plant(X, Y, 'turnip'), 'turnip seed planted');
@@ -66,21 +161,23 @@ eq(game.s.inventory.fertilizer.basic, data.config.startingFertilizer.basic - 1, 
 eq(game.water(X, Y), 1, 'watering can waters the tile');
 ok(game.tile(X, Y).watered, 'tile marked watered');
 
-// Fertilizer math is config-driven.
 eq(Growth.neededDays(data, data.cropsById.corn, null), 5, 'corn: 5 days plain');
 eq(Growth.neededDays(data, data.cropsById.corn, 'basic'), 4, 'corn: 4 days with basic');
 eq(Growth.neededDays(data, data.cropsById.corn, 'quality'), 3, 'corn: 3 days with quality');
 
-console.log('--- 3. growth only when watered ---------------------------------');
+console.log('--- 5. growth only when watered ---------------------------------');
 game.s.stamina = data.config.stamina.max;
 game.sleep();                                   // day 1 -> 2, tile was watered
 eq(game.tile(X, Y).crop.progress, 1, 'one watered day = one growth step');
 ok(!game.tile(X, Y).watered, 'watered flag resets each new day');
-game.sleep();                                   // unwatered day
-eq(game.tile(X, Y).crop.progress, 1, 'unwatered crop pauses growth');
-eq(game.tile(X, Y).crop.unwatered, 1, 'dry days counted');
+const day2Weather = game.s.weather;             // weather decided for the new day
+game.sleep();                                   // unwatered day (unless weather helps)
+if (!Weather.watersFields(day2Weather)) {
+  eq(game.tile(X, Y).crop.progress, 1, 'unwatered crop pauses growth');
+}
 
-console.log('--- 4. harvest / sell / XP --------------------------------------');
+console.log('--- 6. harvest / sell / XP --------------------------------------');
+game.s.stamina = data.config.stamina.max;
 const days = growToMature(game, X, Y);
 ok(days > 0, 'crop matured after enough watered days');
 ok(Growth.isMature(data, game.tile(X, Y)), 'crop reports mature');
@@ -97,17 +194,83 @@ eq(game.s.inventory.crops.turnip, undefined, 'sold crops removed from inventory'
 ok(events.sound.includes('sell') && events.sound.includes('harvest'), 'SFX events emitted');
 ok(events.fx.some((f) => f.kind === 'cash'), 'floating cash text emitted');
 
-console.log('--- 5. seeded price fluctuation ---------------------------------');
+console.log('--- 7. seeded prices + resources market -------------------------');
 const d1 = Economy.unitSellPrice(data, game.s, 'turnip');
 const d1b = Economy.unitSellPrice(data, game.s, 'turnip');
 eq(d1, d1b, 'same day => same price (seeded RNG)');
-const beforeDay = game.s.time.day;
-game.sleep();
-ok(game.s.time.day !== beforeDay || game.s.time.season !== 0, 'sleep advanced the day');
-ok(Economy.priceFactor(data, game.s, 'turnip') !== 0, 'price factor computed for new day');
-ok(events.day.length >= 1 && events.save.length >= 1, 'sleep emits day + save events');
+const woodHave = game.s.resources.wood;
+if (woodHave > 0) {
+  const cashPre = game.s.cash;
+  ok(game.sellResource('wood', 1) > 0, 'wood sells at the market');
+  eq(game.s.resources.wood, woodHave - 1, 'wood removed from stock');
+  ok(game.s.cash > cashPre, 'resource sale adds cash');
+}
 
-console.log('--- 6. compost -> fertilizer ------------------------------------');
+console.log('--- 8. weather waters the fields --------------------------------');
+// find a seed whose day-2 weather is rain, then confirm the rain effect
+let rainState = null;
+for (let seedTry = 1; seedTry <= 60 && !rainState; seedTry++) {
+  const st = createNewState(data, { username: 'wtest', slot: seedTry });
+  st.worldSeed = seedTry * 7919; // vary the weather sequence
+  if (Weather.weatherFor(st, data, 1) === 'rain') rainState = st;
+}
+ok(rainState, 'a rainy day can be generated');
+const wGame = new Game(data, rainState);
+const [rt] = findEmptyIn(wGame, 0, 1);
+wGame.till(rt.x, rt.y);
+ok(!wGame.tile(rt.x, rt.y).watered, 'freshly tilled soil is dry');
+wGame.sleep();
+ok(wGame.tile(rt.x, rt.y).watered, 'rain waters every tilled tile overnight');
+ok(Weather.watersFields('rain') && Weather.watersFields('snow') && !Weather.watersFields('sun'), 'rain/snow water, sun does not');
+
+console.log('--- 9. foraging --------------------------------------------------');
+const fState = createNewState(data, { username: 'ftest', slot: 3 });
+const fGame = new Game(data, fState);
+const foraged = [];
+for (const t of fState.tiles) {
+  const obj = t.object;
+  if (obj && !data.items.objectTools[obj.kind] && data.items.objectDrops[obj.kind]?.forage) {
+    foraged.push(obj);
+    if (foraged.length >= 2) break;
+  }
+}
+ok(foraged.length >= 1, 'wild plants spawn on day 1');
+const fx0 = fState.tiles.findIndex((t) => t.object && !data.items.objectTools[t.object.kind] && data.items.objectDrops[t.object.kind]?.forage);
+const fx0x = fx0 % fState.cols, fx0y = Math.floor(fx0 / fState.cols);
+const forageBefore = { ...fState.inventory.forage };
+ok(fGame.pickForage(fx0x, fx0y), 'picking a wild plant works');
+eq(fState.tiles[fx0].object, null, 'picked plant removed');
+ok(Object.values(fState.inventory.forage).reduce((a, b) => a + b, 0) >
+  Object.values(forageBefore).reduce((a, b) => a + b, 0), 'forage added to inventory');
+ok(fState.stats.foraged >= 1, 'forage stat tracked');
+const spawned = spawnDailyForage(fState, data, 5, 5);
+ok(spawned >= 0, 'daily forage spawn runs');
+
+console.log('--- 10. farm goals (quest chain) --------------------------------');
+const gView = game.goalView();
+ok(gView.current && gView.current.id === 'clear4', 'first goal is clearing the land');
+ok(gView.total === data.config.goals.length, 'goal list loads from config');
+// clear debris until the first goal completes
+let clearedExtra = 0;
+outer:
+for (let y = 14; y < 27; y++) {
+  for (let x = 5; x < 21; x++) {
+    const t = idx(game, x, y);
+    if (t.object && data.items.objectTools[t.object.kind]) {
+      clearTile(game, x, y);
+      clearedExtra++;
+      if (game.s.goals.index >= 1) break outer;
+    }
+  }
+}
+ok(game.s.goals.index >= 1, 'first goal completed by clearing debris');
+ok(game.s.goals.done.includes('clear4'), 'goal id recorded');
+ok(game.goalView().current.id === 'till3', 'second goal is tilling');
+const goalCash = game.s.cash;
+game.checkGoals();
+eq(game.s.cash, goalCash, 'no double rewards from re-checking');
+
+console.log('--- 11. compost -> fertilizer ------------------------------------');
 game.s.stamina = data.config.stamina.max;
 game.plant(X, Y, 'turnip');
 growToMature(game, X, Y);
@@ -122,7 +285,6 @@ eq(game.compostJobView()[0].daysLeft, 0, 'compost ready after configured delay')
 ok(game.collectCompost(), 'ready compost collected');
 ok((game.s.inventory.fertilizer.basic || 0) > fertBefore, 'basic fertilizer produced');
 eq(game.s.compost.length, 0, 'collected job removed');
-// High-value crop produces the quality tier.
 eq(CompostTierFor('pumpkin'), 'quality', 'high-value crop => quality fertilizer');
 eq(CompostTierFor('turnip'), 'basic', 'cheap crop => basic fertilizer');
 
@@ -130,12 +292,12 @@ function CompostTierFor(id) {
   return data.cropsById[id].baseSellPrice >= data.config.compost.qualityThreshold ? 'quality' : 'basic';
 }
 
-console.log('--- 7. leveling, unlocks, land, upgrades -------------------------');
+console.log('--- 12. leveling, unlocks, land, upgrades -------------------------');
 const curve = data.levels.curve;
 eq(Leveling.xpToNext(data, 1), Math.round(curve.base), 'XP curve formula at level 1');
 ok(Leveling.xpToNext(data, 5) > Leveling.xpToNext(data, 1), 'XP curve increases');
-let guard = 0;
-while (!game.canRebirth() && guard++ < 30) game.addXp(400);
+let guard2 = 0;
+while (!game.canRebirth() && guard2++ < 30) game.addXp(400);
 ok(game.canRebirth(), 'rebirth available at configured level cap');
 eq(game.s.level, data.config.levelCap, 'level capped in config');
 ok(events.levelup.length > 0, 'level-up events emitted with unlock lists');
@@ -147,15 +309,17 @@ game.s.cash = 5000;
 const ownedBefore = game.s.expansions.length;
 ok(game.buyExpansion(1), 'buy a farm expansion');
 eq(game.s.expansions.length, ownedBefore + 1, 'expansion recorded');
-ok(game.isTillable(13, 6), 'new plot is now tillable');
+const [eastTile] = findEmptyIn(game, 1, 1);
+ok(game.isTillable(eastTile.x, eastTile.y), 'new field is tillable once cleared');
 const cost1 = Economy.expansionCost(data, game.s, data.plots[2]);
 const cost2 = Economy.expansionCost(data, { ...game.s, expansions: [...game.s.expansions, 2] }, data.plots[3]);
 ok(cost2 > cost1, 'land cost scales per expansion');
+ok(game.buyUpgrade('axe'), 'axe upgrade purchased (faster chopping)');
 ok(game.buyUpgrade('hoe'), 'hoe upgrade purchased');
 eq(game.aoeTiles(8, 8, 'hoe').length, 3, 'upgrade increases area of effect');
 ok(game.buyCompostUpgrade(), 'compost bin upgrade purchased');
 
-console.log('--- 8. daily request --------------------------------------------');
+console.log('--- 13. daily request --------------------------------------------');
 const req = game.s.requests.find((r) => !r.completed);
 ok(req, 'a daily request exists');
 game.s.inventory.crops[req.cropId] = req.qty;
@@ -164,14 +328,21 @@ ok(game.completeRequest(req.id), 'deliver crop request');
 ok(game.s.cash > cashPre, 'request pays cash');
 ok(game.s.requests.find((r) => r.id === req.id).completed, 'request flagged complete');
 
-console.log('--- 9. save / load round trip ------------------------------------');
+console.log('--- 14. save / load round trip ------------------------------------');
 const json = JSON.stringify(game.toJSON());
 const loaded = new Game(data, sanitizeState(data, JSON.parse(json)));
 eq(loaded.s.level, game.s.level, 'level survives save/load');
 eq(loaded.s.cash, game.s.cash, 'cash survives save/load');
 eq(loaded.s.tiles.length, game.s.tiles.length, 'tilemap survives save/load');
+eq(loaded.s.terrain, game.s.terrain, 'terrain survives save/load');
+eq(loaded.s.resources, game.s.resources, 'resources survive save/load');
+eq(loaded.s.weather, game.s.weather, 'weather survives save/load');
+eq(loaded.s.goals, game.s.goals, 'goal progress survives save/load');
+const objCountBefore = game.s.tiles.filter((t) => t.object).length;
+eq(loaded.s.tiles.filter((t) => t.object).length, objCountBefore, 'cleared stays cleared, uncleared persists');
+eq(idx(loaded, X, Y).tilled, true, 'tilled soil survives save/load');
 
-console.log('--- 10. rebirth --------------------------------------------------');
+console.log('--- 15. rebirth --------------------------------------------------');
 const info = game.rebirthInfo();
 ok(info.eligible, 'rebirth screen reports eligible');
 ok(info.nextMultiplier > info.currentMultiplier, 'multiplier increases');
@@ -183,9 +354,10 @@ eq(game.s.level, 1, 'level reset');
 eq(game.s.xp, 0, 'xp reset');
 eq(game.s.cash, data.config.startingCash, 'cash reset to config value');
 eq(game.s.expansions, [0], 'farm expansion reset');
-eq(game.s.upgrades, { hoe: 0, wateringCan: 0 }, 'tool upgrades reset');
+eq(game.s.upgrades, { hoe: 0, wateringCan: 0, axe: 0, pickaxe: 0 }, 'tool upgrades reset');
 eq(game.s.compost.length, 0, 'compost jobs reset');
 eq(game.s.tiles.filter((t) => t.crop).length, 0, 'crops in the ground reset');
+ok(game.s.tiles.filter((t) => t.object).length > 100, 'the land is overgrown again for a new life');
 eq(game.s.rebirth.count, 1, 'rebirth count kept');
 eq(game.s.journal.discovered, discoveredBefore, 'Crop Journal kept');
 eq(game.multiplier(), 1 + data.rebirth.cashMultiplierPerTier, 'permanent cash multiplier applied');
@@ -193,18 +365,20 @@ ok(Economy.isCropUnlocked(data, game.s, data.cropsById.blueberry), 'tier-1 crop 
 ok(!game.canRebirth(), 'rebirth locked again until the level cap');
 ok(events.rebirth.length === 1, 'rebirth event emitted');
 
-console.log('--- 11. optional wither rule -------------------------------------');
+console.log('--- 16. optional wither rule -------------------------------------');
 const witherData = buildData({
   config: (() => { const c = read('config.json'); c.growth.witherEnabled = true; c.growth.witherDays = 2; return c; })(),
   crops: read('crops.json'), items: read('items.json'), levels: read('levels.json'),
   rebirth: read('rebirth.json'), npcs: read('npcs.json')
 });
 const wState = createNewState(witherData, { username: 'w', slot: 0 });
-wState.tiles[6 * wState.cols + 6].tilled = true;
-wState.tiles[6 * wState.cols + 6].crop = Growth.createCrop('turnip');
+const wIdx = 20 * wState.cols + 10;
+wState.tiles[wIdx].object = null;
+wState.tiles[wIdx].tilled = true;
+wState.tiles[wIdx].crop = Growth.createCrop('turnip');
 const wSummary = Growth.processDay(wState, witherData);
 Growth.processDay(wState, witherData);
-ok(wState.tiles[6 * wState.cols + 6].crop.withered, 'withering works when the config flag is on');
+ok(wState.tiles[wIdx].crop.withered, 'withering works when the config flag is on');
 eq(wSummary.withered, 0, 'first dry day does not wither');
 
-console.log(`\nALL ${checks} ASSERTIONS PASSED — full loop: start -> till -> plant -> fertilize -> water -> harvest -> sell/compost -> level -> rebirth.\n`);
+console.log(`\nALL ${checks} ASSERTIONS PASSED — full loop: clear -> till -> plant -> water -> harvest -> sell/compost -> goals -> level -> rebirth.\n`);

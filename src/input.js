@@ -52,6 +52,7 @@ export function createInput({ getGame, getUI, getRenderer, getSettings }) {
       case 'KeyI': ui.togglePanel('inventory'); e.preventDefault(); break;
       case 'KeyJ': ui.togglePanel('journal'); e.preventDefault(); break;
       case 'KeyR': ui.togglePanel('requests'); e.preventDefault(); break;
+      case 'KeyG': ui.togglePanel('goals'); e.preventDefault(); break;
       case 'KeyC': ui.togglePanel('compost'); e.preventDefault(); break;
       case 'KeyM': ui.togglePanel('market'); e.preventDefault(); break;
       case 'KeyB': ui.togglePanel('rebirth'); e.preventDefault(); break;

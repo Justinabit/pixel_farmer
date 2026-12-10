@@ -61,6 +61,10 @@ export function createAudio(settings) {
 
   const sfx = {
     till: () => { noise({ dur: 0.11, vol: 0.2, filter: 700 }); tone({ freq: 130, dur: 0.09, type: 'square', vol: 0.1, slide: -40 }); },
+    chop: () => { noise({ dur: 0.1, vol: 0.22, filter: 900 }); tone({ freq: 190, dur: 0.1, type: 'square', vol: 0.16, slide: -70 }); tone({ freq: 120, dur: 0.12, type: 'triangle', vol: 0.12, delay: 0.06 }); },
+    mine: () => { tone({ freq: 780, dur: 0.08, type: 'square', vol: 0.12, slide: -320 }); noise({ dur: 0.12, vol: 0.16, filter: 2200 }); },
+    scythe: () => { noise({ dur: 0.16, vol: 0.14, filter: 3200 }); tone({ freq: 520, dur: 0.1, type: 'triangle', vol: 0.08, slide: -180 }); },
+    forage: () => { tone({ freq: 659, dur: 0.08, type: 'triangle', vol: 0.13 }); tone({ freq: 880, dur: 0.12, type: 'triangle', vol: 0.12, delay: 0.07 }); },
     water: () => { noise({ dur: 0.28, vol: 0.1, filter: 2600 }); tone({ freq: 620, dur: 0.1, type: 'sine', vol: 0.08, slide: -220 }); },
     plant: () => { tone({ freq: 330, dur: 0.09, type: 'triangle', vol: 0.16 }); tone({ freq: 494, dur: 0.11, type: 'triangle', vol: 0.14, delay: 0.07 }); },
     harvest: () => { tone({ freq: 523, dur: 0.09, type: 'square', vol: 0.14 }); tone({ freq: 784, dur: 0.13, type: 'square', vol: 0.13, delay: 0.08 }); },

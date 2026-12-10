@@ -45,11 +45,16 @@ function addFx(e) {
     fx.push({ x, y, kind: 'cursor', life: 0.85, maxLife: 0.85 });
     return;
   }
+  if (e.kind === 'swing') {
+    fx.push({ kind: 'swing', tool: e.tool, life: 0.3, maxLife: 0.3 });
+    return;
+  }
   if (e.text) {
     fx.push({ x: x + 0.5, y: y - 0.15, text: e.text, kind: e.kind || 'text', life: cfg.floatLife, maxLife: cfg.floatLife, vy: -0.75 });
     return;
   }
-  const n = e.kind === 'water' ? 8 : e.kind === 'harvest' ? 10 : 5;
+  const n = e.kind === 'water' ? 8 : e.kind === 'harvest' ? 10
+    : e.kind === 'chip' ? 7 : e.kind === 'spark' ? 7 : e.kind === 'leaf' ? 6 : 5;
   for (let i = 0; i < n; i++) {
     fx.push({
       x: x + 0.5, y: y + 0.5, kind: e.kind,
@@ -83,6 +88,7 @@ function saveNow(silent = true, message = '') {
 function onSettingsChange() {
   Save.saveSettings(settings);
   document.body.classList.toggle('reduced-motion', !!settings.reducedMotion);
+  renderer?.setReducedMotion?.(settings.reducedMotion);
   homepage?.refresh();
 }
 
@@ -109,7 +115,7 @@ function wireGame(g) {
   g.on('panel', (name) => ui.openPanel(name));
   g.on('dialogue', (d) => ui.showDialogue(d.npc));
   g.on('levelup', (info) => ui.showLevelUp(info));
-  g.on('day', (d) => ui.showDay(d.info));
+  g.on('day', (d) => ui.showDay({ ...d.info, weather: d.weather }));
   g.on('rebirth', () => ui.refresh());
 }
 
@@ -126,15 +132,21 @@ function startGame(username, slot, rawState) {
   fx = [];
 
   if (!renderer) {
-    renderer = createRenderer(document.getElementById('game-canvas'), data);
+    const minimap = document.getElementById('minimap');
+    renderer = createRenderer(document.getElementById('game-canvas'), data, {
+      minimap,
+      reducedMotion: !!settings.reducedMotion
+    });
     input.attachCanvas(document.getElementById('game-canvas'));
   }
   screens.showGame();
   input.setEnabled(true);
   renderer.resize(true);
   ui.refresh();
-  ui.showDay({ day: state.time.day, season: game.seasonName() });
-  ui.toast(rawState ? 'Welcome back to your farm.' : 'New farm! Till, plant, water, then sleep in the farmhouse.');
+  ui.showDay({ day: state.time.day, season: game.seasonName(), weather: state.weather });
+  ui.toast(rawState
+    ? `Welcome back to your farm. Today's weather: ${game.weatherLabel()}.`
+    : 'Your farm is overgrown! Phase 1: clear space with your tools (1-7), then till and plant. Press G for Farm Goals.');
   startLoop();
 }
 

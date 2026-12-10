@@ -32,6 +32,11 @@
   --color-stone: #8f8b7a;
   --color-frost: #c9d8d2;
 
+  /* Water / shore / forage tokens for the wide outdoor map. */
+  --color-water: #4a86c8;
+  --color-water-dark: #33629e;
+  --color-sand: #e6cf9c;
+
   /* Alpha variants (8-digit hex) of --color-ink / --color-white. Used for
      day-night tinting and panel backdrops without introducing new colors. */
   --color-overlay: #2a2118b8;
@@ -71,6 +76,9 @@
   --color-hay: #d9b66a;
   --color-stone: #8f8b7a;
   --color-frost: #c9d8d2;
+  --color-water: #4a86c8;
+  --color-water-dark: #33629e;
+  --color-sand: #e6cf9c;
   --color-overlay: #2a2118b8;
   --color-shade: #2a211840;
   --color-highlight: #fffdf633;

@@ -25,7 +25,8 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     level: $('hud-level'), xpFill: $('hud-xp-fill'), xpText: $('hud-xp-text'),
     stamina: $('hud-stamina'), multiplier: $('hud-multiplier'),
     hint: $('hud-hint'), trend: $('hud-trend'), mute: $('btn-mute'),
-    banner: $('day-banner')
+    banner: $('day-banner'),
+    weather: $('hud-weather'), resources: $('hud-resources'), goal: $('hud-goal')
   };
 
   let stack = [];
@@ -69,6 +70,13 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     hud.time.textContent = formatClock(s.time.minutes);
     hud.hint.textContent = g.hint();
     hud.trend.textContent = `Market today: ${g.trendText()}  |  prices shift each day`;
+    if (hud.weather) hud.weather.textContent = `Weather: ${g.weatherLabel()}`;
+    if (hud.goal) {
+      const gv = g.goalView();
+      hud.goal.textContent = gv.current
+        ? `Goal: ${gv.current.desc} (${gv.current.have}/${gv.current.target})`
+        : 'All Farm Goals complete!';
+    }
   }
 
   function refresh() {
@@ -89,6 +97,9 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       hud.stamina.textContent = 'Energy: unlimited';
     }
     hud.multiplier.textContent = `Sales x${g.multiplier().toFixed(2)}  RB ${s.rebirth.count}`;
+    if (hud.resources) {
+      hud.resources.textContent = `Wood ${s.resources.wood || 0}  Stone ${s.resources.stone || 0}  Fiber ${s.resources.fiber || 0}`;
+    }
     hud.mute.textContent = settings.muted ? 'Sound: Off' : 'Sound: On';
     renderHotbar();
   }
@@ -97,7 +108,9 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     if (slot.tool === 'hoe') return '--color-soil';
     if (slot.tool === 'wateringCan') return '--color-sky-day';
     if (slot.tool === 'fertilizer') return '--color-hay';
-    if (slot.tool === 'scythe') return '--color-stone';
+    if (slot.tool === 'scythe') return '--color-frost';
+    if (slot.tool === 'axe') return '--color-wood';
+    if (slot.tool === 'pickaxe') return '--color-stone';
     if (slot.seedId && data.cropsById[slot.seedId]) return data.cropsById[slot.seedId].palette.fruit;
     return '--color-wood-dark';
   }
@@ -147,6 +160,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       case 'compost': return compostHTML(g);
       case 'journal': return journalHTML(g);
       case 'requests': return requestsHTML(g);
+      case 'goals': return goalsHTML(g);
       case 'dialogue': return dialogueHTML(g, p.npc);
       case 'pause': return pauseHTML(g);
       case 'settings': return settingsHTML();
@@ -189,10 +203,28 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         <span class="row-num">x${s.inventory.fertilizer[tier] || 0}</span>
         <button class="btn small" data-action="select-fert" data-tier="${tier}">Select</button></div>`).join('');
 
+    const resRows = ['wood', 'stone', 'fiber'].map((id) => {
+      const r = data.items.resources[id];
+      return `<div class="row">${swatch(r.swatch)}<div class="row-main"><b>${esc(r.name)}</b>
+        <small>Gathered by clearing the land · ${r.price}g each at the market</small></div>
+        <span class="row-num">x${s.resources[id] || 0}</span></div>`;
+    }).join('');
+
+    const forageRows = Object.entries(s.inventory.forage).filter(([, n]) => n > 0).map(([id, n]) => {
+      const r = data.items.resources[id];
+      if (!r) return '';
+      return `<div class="row">${swatch(r.swatch)}<div class="row-main"><b>${esc(r.name)}</b>
+        <small>Foraged in the wild · ${r.price}g each</small></div>
+        <span class="row-num">x${n}</span>
+        <button class="btn small" data-action="sell-resource" data-id="${id}" data-qty="1">Sell 1</button></div>`;
+    }).join('');
+
     return head('Inventory', `Day ${s.time.day}, ${g.seasonName()} · ${formatMoney(s.cash)} in your pocket`) + `
       <div class="panel-body">
-        <h3>Seed packets <span class="muted">select one, then plant with 3 / E</span></h3>${seedRows}
+        <h3>Seed packets <span class="muted">select one, then plant with 6 / E</span></h3>${seedRows}
         <h3>Harvest basket</h3>${cropRows}
+        <h3>Resources <span class="muted">from clearing trees, rocks and weeds</span></h3>${resRows}
+        ${forageRows ? `<h3>Forage</h3>${forageRows}` : ''}
         <h3>Fertilizer</h3>${fertRows}
       </div>` + foot(`
         <button class="btn" data-action="open-panel" data-panel="market">Market</button>
@@ -219,6 +251,22 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       body += `<div class="row total"><div class="row-main"><b>Basket total</b></div>
         <span class="row-num">${formatMoney(entries.reduce((t, [id, n]) => t + g.getSellQuote(id).unit * n, 0))}</span>
         <button class="btn small" data-action="sell-all">Sell everything</button></div>`;
+      // Resources & forage goods (from clearing the land and exploring).
+      const goods = [
+        ...['wood', 'stone', 'fiber'].map((id) => [id, s.resources[id] || 0]),
+        ...Object.entries(s.inventory.forage).map(([id, n]) => [id, n])
+      ].filter(([, n]) => n > 0);
+      if (goods.length) {
+        body += `<h3>Resources & forage</h3>` + goods.map(([id, n]) => {
+          const r = data.items.resources[id];
+          if (!r) return '';
+          return `<div class="row">${swatch(r.swatch)}<div class="row-main"><b>${esc(r.name)}</b>
+            <small>${r.price}g each · you get <b>${Math.round(r.price * g.multiplier())}g</b></small></div>
+            <span class="row-num">x${n}</span>
+            <button class="btn small" data-action="sell-resource" data-id="${id}" data-qty="1">Sell 1</button>
+            <button class="btn small" data-action="sell-resource" data-id="${id}" data-qty="${n}">Sell all</button></div>`;
+        }).join('');
+      }
     } else if (tab === 'seeds') {
       body = `<p class="hint-line">Locked entries appear as silhouettes with their unlock requirement. New crops come from leveling up and from rebirth tiers.</p>`;
       body += `<div class="card-grid">${data.crops.map((c) => {
@@ -246,12 +294,12 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <span class="row-num">${f.cost}g</span>
           <button class="btn small" data-action="buy-fert" data-tier="${tier}" data-qty="1">Buy 1</button>
           <button class="btn small" data-action="buy-fert" data-tier="${tier}" data-qty="5">Buy 5</button></div>`).join('');
-      body += `<h3>Tool upgrades <span class="muted">larger area of effect</span></h3>`;
+      body += `<h3>Tool upgrades <span class="muted">bigger areas, faster clearing</span></h3>`;
       for (const tool of Object.keys(data.items.toolUpgrades)) {
         const info = g.upgradeInfo(tool);
         const label = data.items.toolLabels[tool];
         const next = info.next;
-        body += `<div class="row">${swatch(tool === 'hoe' ? '--color-soil' : '--color-sky-day')}
+        body += `<div class="row">${swatch(iconToken({ tool }, data))}
           <div class="row-main"><b>${esc(label)}</b><small>Tier ${info.level}${next ? ` → ${esc(next.name)}: ${esc(next.note)}` : ' · fully upgraded'}</small></div>
           <span class="row-num">${next ? `${next.cost}g` : 'MAX'}</span>
           ${next ? `<button class="btn small ${info.gated ? 'disabled' : ''}" data-action="buy-upgrade" data-tool="${tool}">${info.gated ? `Needs LV ${next.requiredLevel}` : 'Upgrade'}</button>` : ''}</div>`;
@@ -261,7 +309,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         <span class="row-num">${up.cost}g</span>
         <button class="btn small ${s.compostUpgraded ? 'disabled' : ''}" data-action="buy-compost-upgrade">${s.compostUpgraded ? 'Owned' : `Buy (LV ${up.requiredLevel})`}</button></div>`;
     } else {
-      body = `<p class="hint-line">The farm starts with one plot. Each extra plot adds tillable tiles and its price scales with how many you already own.</p>`;
+      body = `<p class="hint-line">Every field you buy arrives overgrown: trees, rocks, weeds and branches cover it. Clear the land with your tools before you can till and plant. Prices scale with how many fields you already own.</p>`;
       body += data.plots.filter((p) => !p.startOwned).map((plot) => {
         const owned = s.expansions.includes(plot.id);
         const cost = Economy.expansionCost(data, s, plot);
@@ -276,6 +324,32 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       `<div class="panel-body">${body}</div>` +
       foot(`<span class="muted">Daily fluctuation: +/-${Math.round(data.config.economy.priceFluctuation * 100)}% (seeded by day)</span>
         <button class="btn" data-action="close-panel">Leave stall</button>`);
+  }
+
+  function goalsHTML(g) {
+    const gv = g.goalView();
+    const goals = g.config.goals || [];
+    const doneCount = gv.doneCount;
+    const rows = goals.map((goal, i) => {
+      const done = i < doneCount;
+      const current = i === doneCount;
+      const have = current ? gv.current?.have || 0 : done ? goal.target : 0;
+      const reward = [];
+      if (goal.reward?.cash) reward.push(`${goal.reward.cash}g`);
+      if (goal.reward?.xp) reward.push(`${goal.reward.xp} XP`);
+      if (goal.reward?.seeds) reward.push(`${Object.values(goal.reward.seeds).reduce((a, b) => a + b, 0)} seeds`);
+      return `<div class="row ${done ? 'done' : ''} ${current ? 'selected' : ''}">
+        <div class="row-main"><b>${done ? '[x]' : current ? '[>]' : '[ ]'} ${esc(goal.desc)}</b>
+          <small>${esc(goal.hint || '')}</small>
+          ${current ? `<span class="bar small"><span style="width:${Math.round((have / goal.target) * 100)}%"></span></span>` : ''}</div>
+        <span class="row-num">${done ? 'DONE' : `${have}/${goal.target}`}</span>
+        <span class="row-num">${reward.join(' · ') || '—'}</span></div>`;
+    }).join('');
+    return head('Farm Goals', `Phase ${Math.min(doneCount + 1, goals.length)} of ${goals.length} · from overgrown field to thriving farm`) + `
+      <div class="panel-body">
+        <p class="hint-line">Your farmhouse and tools are all you start with. Clear the overgrown land first, then till, plant and grow your way to a full valley farm.</p>
+        ${rows}
+      </div>` + foot(`<button class="btn primary" data-action="close-panel">Back to work</button>`);
   }
 
   function compostHTML(g) {
@@ -387,7 +461,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <button class="btn" data-action="open-panel" data-panel="logout">Logout</button>
         </div>
         <h3>Controls</h3>
-        <p class="hint-line">WASD / arrows move · E or Space interact · 1-9 hotbar · I inventory · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click a nearby tile to face and interact with it.</p>
+        <p class="hint-line">WASD / arrows move · E or Space interact (clear, plant, talk, forage) · 1-9 hotbar (1 Axe, 2 Pickaxe, 3 Hoe, 4 Watering Can, 5 Scythe, 6 Seeds, 7 Fertilizer) · I inventory · G goals · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click a nearby tile to face and interact with it.</p>
       </div>` + foot('<span class="muted">Progress autosaves on sleep and every few minutes.</span>');
   }
 
@@ -527,7 +601,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
 
   function showLevelUp(info) { pushPanel('levelup', { info }); }
   function showDialogue(npc) { openPanel('dialogue', { npc }); }
-  function showDay(info) { showBanner(`DAY ${info.day}  ·  ${info.season.toUpperCase()}`); }
+  function showDay(info) { showBanner(`DAY ${info.day}  ·  ${info.season.toUpperCase()}${info.weather ? `  ·  ${info.weather.toUpperCase()}` : ''}`); }
 
   // ---- actions ------------------------------------------------------------
   function handleAction(action, d, el) {
@@ -542,6 +616,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       case 'select-fert': g.setSelectedFertilizer(d.tier); break;
       case 'sell': g.sellCrop(d.id, Number(d.qty)); break;
       case 'sell-all': g.sellAll(); break;
+      case 'sell-resource': g.sellResource(d.id, Number(d.qty)); break;
       case 'buy-seed': g.buySeed(d.id, Number(d.qty)); break;
       case 'buy-fert': g.buyFertilizer(d.tier, Number(d.qty)); break;
       case 'buy-upgrade': g.buyUpgrade(d.tool); break;

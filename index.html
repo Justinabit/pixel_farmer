@@ -92,9 +92,11 @@
         <span class="hud-logo">PIXEL FARMER</span>
         <span class="hud-chip" id="hud-date"></span>
         <span class="hud-chip" id="hud-time"></span>
+        <span class="hud-chip" id="hud-weather"></span>
       </div>
       <div class="hud-block">
         <span class="hud-chip gold" id="hud-cash"></span>
+        <span class="hud-chip" id="hud-resources"></span>
         <span class="hud-chip" id="hud-stamina"></span>
         <span class="hud-chip level-chip">
           <span id="hud-level"></span>
@@ -104,6 +106,7 @@
         <span class="hud-chip" id="hud-multiplier"></span>
       </div>
       <div class="hud-block hud-actions">
+        <button class="btn small" data-action="open-panel" data-panel="goals">Goals</button>
         <button class="btn small" data-action="open-panel" data-panel="journal">Journal</button>
         <button class="btn small" data-action="open-panel" data-panel="requests">Requests</button>
         <button class="btn small" data-action="open-panel" data-panel="rebirth">Rebirth</button>
@@ -114,10 +117,11 @@
       </div>
     </header>
 
-    <div id="hud-sub"><span id="hud-hint"></span><span id="hud-trend"></span></div>
+    <div id="hud-sub"><span id="hud-hint"></span><span id="hud-goal"></span><span id="hud-trend"></span></div>
 
     <div id="stage">
       <canvas id="game-canvas" aria-label="Top-down farm map"></canvas>
+      <canvas id="minimap" width="180" height="110" aria-label="World minimap"></canvas>
       <div id="day-banner"></div>
     </div>
 

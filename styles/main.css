@@ -185,11 +185,27 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--color-gold)
   font-size: 12px;
 }
 #hud-hint { color: var(--color-gold); font-weight: 600; }
+#hud-goal { color: var(--color-white); font-weight: 600; }
+.row.done { opacity: 0.55; }
+.row.done b { text-decoration: line-through; }
 
 #stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 #game-canvas {
   position: absolute; inset: 0; display: block;
   image-rendering: pixelated;
+}
+
+#minimap {
+  position: absolute; top: 10px; right: 10px;
+  width: 180px; height: 110px;
+  border: 2px solid var(--color-ink);
+  box-shadow: var(--shadow-hard);
+  image-rendering: pixelated;
+  background: var(--color-ink);
+  opacity: 0.92;
+}
+@media (max-width: 760px) {
+  #minimap { width: 110px; height: 68px; }
 }
 
 #day-banner {
