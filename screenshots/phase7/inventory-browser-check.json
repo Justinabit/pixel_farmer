@@ -1,0 +1,22 @@
+{
+  "warnings": [],
+  "pageErrors": [],
+  "consoleErrors": [],
+  "failedRequests": [],
+  "fontNote": "External Google Fonts CSS replaced with empty CSS for the sandbox; production fallback font is used.",
+  "slots": 44,
+  "native32": true,
+  "keyboardFocusContained": true,
+  "namedDialog": true,
+  "seedSelection": true,
+  "hoverCannotRedirectPinnedAction": true,
+  "lastItemFocusRetained": true,
+  "compost": true,
+  "drink": true,
+  "mobileTouchTargets": true,
+  "noMobileOverflow": true,
+  "marketIcons": true,
+  "compostIcons": true,
+  "journalIcons": true,
+  "sharedWorldStrike": true
+}

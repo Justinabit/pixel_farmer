@@ -11,6 +11,7 @@ import { createAudio } from './audio.js';
 import { createUI } from './ui.js';
 import { createScreens } from './screens.js';
 import { loadFarmerSheet } from './art/sheets.js';
+import { loadItemAtlas } from './art/item-atlas.js';
 import { loadNpcSheets } from './art/npcs.js';
 import { createWorldFx } from './systems/world-fx.js';
 import { FARMER_TOOLS_SHEET } from './art/farmer-tools.js';
@@ -32,6 +33,7 @@ let sheet = null;
 let idleSheet = null;
 let toolSheet = null;
 let npcSheets = null;
+let itemAtlas = null;
 let currentUser = null;
 let currentSlot = 0;
 
@@ -102,6 +104,7 @@ async function startGame(username, slot, rawState) {
   const loadedSheet = sheet ? await sheet.catch(() => null) : null;
   const loadedIdle = idleSheet ? await idleSheet.catch(() => null) : null;
   const loadedTools = toolSheet ? await toolSheet.catch(() => null) : null;
+  const loadedItems = itemAtlas ? await itemAtlas : null;
   const loadedNpcs = npcSheets ? await npcSheets.catch(() => ({})) : {};
   currentUser = username;
   currentSlot = slot;
@@ -126,6 +129,7 @@ async function startGame(username, slot, rawState) {
       playerIdleSheet: loadedIdle,
       playerToolSheet: loadedTools,
       npcSheets: loadedNpcs,
+      itemAtlas: loadedItems,
       zoom: settings.zoom
     });
     input.attachCanvas(document.getElementById('game-canvas'));
@@ -187,6 +191,7 @@ async function boot() {
   idleSheet = loadFarmerSheet({ src: './assets/sprites/farmer_idle.png' });
   toolSheet = loadFarmerSheet({ layout: FARMER_TOOLS_SHEET });
   npcSheets = loadNpcSheets();
+  itemAtlas = loadItemAtlas(data).then(atlas=>{document.body.classList.toggle('item-atlas-ready',!!atlas.ready);return atlas;});
   document.body.classList.toggle('reduced-motion', !!settings.reducedMotion);
 
   audio = createAudio(settings);

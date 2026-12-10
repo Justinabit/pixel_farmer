@@ -7,6 +7,7 @@ import { Game } from '../src/game.js';
 import { createNewState, sanitizeState } from '../src/state.js';
 import { TOOL_ACTION, ANIMATED_TOOLS, toolPose } from '../src/systems/tool-action.js';
 import { FARMER_TOOLS_SHEET, toolBodyFrame, toolBodyPose, ACTION_TOOL_GRIP } from '../src/art/farmer-tools.js';
+import {ITEM_TOOL_GRIP} from '../src/art/item-tools.js';
 import { loadFarmerSheet } from '../src/art/sheets.js';
 import { createToolActionArt } from '../src/art/tool-actions.js';
 import { drawWorldScene } from '../src/renderer.js';
@@ -244,7 +245,7 @@ for (const tool of ANIMATED_TOOLS) for (const dir of Object.keys(dirs)) {
     const bodyIndex = draws.findIndex(d => d[0] === image), toolIndex = dir === 'up' ? bodyIndex - 1 : bodyIndex + 1;
     const bodyDraw = draws[bodyIndex], toolDraw = draws[toolIndex];
     eq([bodyDraw[1], bodyDraw[2]], [f.sx, f.sy], `${tool}/${dir}/${phase}: correct action source frame`);
-    eq([toolDraw[1] + 12, toolDraw[2] + 12], [bodyDraw[5] + p.hand.x, bodyDraw[6] + p.hand.y], `${tool}/${dir}/${phase}: rendered grip stays exactly in hand`);
+    eq([toolDraw[1] + ITEM_TOOL_GRIP.x, toolDraw[2] + ITEM_TOOL_GRIP.y], [bodyDraw[5] + p.hand.x, bodyDraw[6] + p.hand.y], `${tool}/${dir}/${phase}: rendered grip stays exactly in hand`);
     eq(g.s, before, 'drawing never applies an impact');
     drawWorldScene(ctx, g, data, theme, 10, [], view, { playerToolSheet: { ready: false, image: null } });
     eq(g.s, before, 'missing images keep headless drawing safe and mutation-free');

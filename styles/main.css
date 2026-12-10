@@ -472,3 +472,30 @@ body.reduced-motion *, body.reduced-motion *::before, body.reduced-motion *::aft
   animation-duration: 0.001ms !important;
   transition-duration: 0.001ms !important;
 }
+
+/* Inventory uses native 32px icons inside square, touch-sized slots. No
+   fractional icon transforms or sprite-sheet scaling at responsive sizes. */
+.inventory-details { position:sticky;top:0;z-index:2;padding:12px;border:2px solid var(--color-wood-dark);background:var(--color-cream);color:var(--color-ink);min-height:148px; }
+.inventory-detail-title { display:flex;align-items:center;gap:12px; }
+.inventory-detail-title h3 { margin:0; }
+.inventory-detail-title span { font-size:13px; }
+.inventory-details p { margin:6px 0;font-size:14px; }
+.inventory-actions { display:flex;flex-wrap:wrap;gap:8px; }
+.inventory-group { margin-top:16px; }
+.inventory-grid { display:grid;grid-template-columns:repeat(auto-fill,64px);gap:8px; }
+.inventory-grid .empty { grid-column:1/-1; }
+.inventory-slot { position:relative;display:flex;align-items:center;justify-content:center;width:64px;height:64px;padding:4px;border:2px solid var(--color-wood-dark);background:var(--color-parchment);color:var(--color-ink);cursor:pointer; }
+.inventory-slot:hover,.inventory-slot.inspected { border-color:var(--color-gold);box-shadow:inset 0 0 0 2px var(--color-wood-dark); }
+.inventory-slot:focus-visible { outline:3px solid var(--color-water-dark);outline-offset:2px; }
+.inventory-quantity { position:absolute;right:3px;bottom:1px;font-size:13px;font-weight:bold;background:var(--color-cream);padding:0 2px;line-height:16px;max-width:60px;overflow:hidden; }
+.inventory-equipped { position:absolute;top:0;left:4px;color:var(--color-grass-dark);font-weight:bold; }
+@media (max-width:480px) { .inventory-grid { grid-template-columns:repeat(auto-fill,56px);gap:6px; } .inventory-slot { width:56px;height:56px; } .inventory-details { position:static; } }
+/* Native item icons take more space than the old CSS marks; wrap stats instead
+   of centering overflowing chips off-screen at intermediate viewport widths. */
+.hud-stats-group { flex-wrap:wrap; }
+@media (max-width:480px) {
+  /* Keep tap-selected details/actions visible even for the last inventory row. */
+  .inventory-details { position:sticky;top:0;padding:8px;min-height:0; }
+  .inventory-details p { font-size:12px;line-height:1.3; }
+  .inventory-actions .btn { min-height:44px; }
+}

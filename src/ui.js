@@ -10,6 +10,8 @@ import * as Leveling from './systems/leveling.js';
 import * as Economy from './systems/economy.js';
 import * as Journal from './systems/journal.js';
 import * as Requests from './systems/requests.js';
+import {itemSpriteHTML,inventoryGridHTML,inventoryGroups,inventoryDetailsHTML} from './item-ui.js';
+import {worldItemId} from './art/items.js';
 import { ZOOM_STEPS, isValidZoom } from './art/view.js';
 
 const TOKEN_SET = new Set(THEME_TOKENS);
@@ -40,6 +42,8 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
 
   let stack = [];
   let tab = 'sell';
+  let inventorySelection = null;
+  let inventoryOpener = null;
   let rebirthStep = 0;
   let dialogueLine = 0;
   let bannerTimer = null;
@@ -48,7 +52,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   // ---- generic pieces -----------------------------------------------------
   const head = (title, sub = '') => `
     <div class="panel-head">
-      <div><h2>${esc(title)}</h2>${sub ? `<p class="panel-sub">${esc(sub)}</p>` : ''}</div>
+      <div><h2 id="active-panel-title">${esc(title)}</h2>${sub ? `<p class="panel-sub">${esc(sub)}</p>` : ''}</div>
       <button class="btn-icon" data-action="close-panel" aria-label="Close">X</button>
     </div>`;
 
@@ -59,7 +63,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   }
 
   function swatchForCrop(crop) {
-    return swatch(crop.palette.fruit);
+    return itemSpriteHTML(getGame().data, `crop:${crop.id}`);
   }
 
   function iconClass(value) {
@@ -67,6 +71,9 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   }
 
   function pixelIcon(kind, label = '') {
+    const g=getGame();
+    const item=g && itemSpriteHTML(g.data,kind);
+    if(item)return item+(label?`<span>${esc(label)}</span>`:'');
     return `<span class="pixel-icon icon-${iconClass(kind)}" aria-hidden="true"></span>${label ? `<span>${esc(label)}</span>` : ''}`;
   }
 
@@ -161,7 +168,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       <button class="slot ${slot.index === g.s.activeTool ? 'active' : ''} ${slot.tool ? '' : 'empty'}"
               data-action="set-tool" data-index="${slot.index}" title="${esc(slot.label)}">
         <span class="slot-num">${slot.index + 1}</span>
-        ${pixelIcon(hotbarIconKind(slot))}
+        ${itemSpriteHTML(g.data,slot.tool==='seed'?`seed:${slot.seedId||g.s.selectedSeed}`:worldItemId(g,slot.tool))||pixelIcon(hotbarIconKind(slot))}
         <span class="slot-label">${esc(slot.label)}</span>
         ${slot.count !== null ? `<span class="slot-count">${slot.count}</span>` : ''}
       </button>`).join('');
@@ -226,69 +233,18 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   }
 
   function inventoryHTML(g) {
-    const s = g.s;
-    const data = g.data;
-    const seeds = Object.entries(s.inventory.seeds).filter(([, n]) => n > 0);
-    const crops = Object.entries(s.inventory.crops).filter(([, n]) => n > 0);
-    const seedRows = seeds.length ? seeds.map(([id, n]) => {
-      const c = data.cropsById[id];
-      if (!c) return '';
-      return `<div class="row ${s.selectedSeed === id ? 'selected' : ''}">
-        ${swatchForCrop(c)}<div class="row-main"><b>${esc(c.name)}</b><small>${esc(c.seasons.join(' / '))} · ${c.daysToMature} days · base ${c.baseSellPrice}g</small></div>
-        <span class="row-num">x${n}</span>
-        <button class="btn small" data-action="select-seed" data-id="${id}">Select</button></div>`;
-    }).join('') : '<p class="empty">No seeds. Buy some at the market stall.</p>';
-
-    const cropRows = crops.length ? crops.map(([id, n]) => {
-      const c = data.cropsById[id];
-      if (!c) return '';
-      const q = g.getSellQuote(id);
-      return `<div class="row">${swatchForCrop(c)}<div class="row-main"><b>${esc(c.name)}</b>
-        <small>Today ${q.today}g ${trendHtml(q.trend)} · you get ${q.unit}g each</small></div>
-        <span class="row-num">x${n}</span>
-        <button class="btn small" data-action="sell" data-id="${id}" data-qty="1">Sell 1</button>
-        <button class="btn small" data-action="compost" data-id="${id}" data-qty="1">Compost 1</button></div>`;
-    }).join('') : '<p class="empty">No harvested crops yet.</p>';
-
-    const fertRows = Object.entries(data.items.fertilizers).map(([tier, f]) => `
-      <div class="row ${s.selectedFertilizer === tier ? 'selected' : ''}">${swatch(f.swatch)}
-        <div class="row-main"><b>${esc(f.name)}</b><small>${esc(f.note)}</small></div>
-        <span class="row-num">x${s.inventory.fertilizer[tier] || 0}</span>
-        <button class="btn small" data-action="select-fert" data-tier="${tier}">Select</button></div>`).join('');
-
-    const resRows = ['wood', 'stone', 'fiber'].map((id) => {
-      const r = data.items.resources[id];
-      return `<div class="row">${swatch(r.swatch)}<div class="row-main"><b>${esc(r.name)}</b>
-        <small>Gathered by clearing the land · ${r.price}g each at the market</small></div>
-        <span class="row-num">x${s.resources[id] || 0}</span></div>`;
-    }).join('');
-
-    const forageRows = Object.entries(s.inventory.forage).filter(([, n]) => n > 0).map(([id, n]) => {
-      const r = data.items.resources[id];
-      if (!r) return '';
-      return `<div class="row">${swatch(r.swatch)}<div class="row-main"><b>${esc(r.name)}</b>
-        <small>Foraged in the wild · ${r.price}g each</small></div>
-        <span class="row-num">x${n}</span>
-        <button class="btn small" data-action="sell-resource" data-id="${id}" data-qty="1">Sell 1</button></div>`;
-    }).join('');
-
-    return head('Inventory', `Day ${s.time.day}, ${g.seasonName()} · ${formatMoney(s.cash)} in your pocket`) + `
-      <div class="panel-body">
-        <h3>Energy</h3>
-        <div class="row energy-row">${pixelIcon('energy-drink')}
-          <div class="row-main"><b>Energy Drinks</b><small>Restores up to ${data.items.energyDrink.energy} energy · ${s.energyDrinkPurchases || 0}/${data.items.energyDrink.maxPerDay} bought today</small></div>
-          <span class="row-num">x${s.inventory.energyDrinks || 0}</span>
-          <button class="btn small" data-action="drink-energy" ${(s.inventory.energyDrinks || 0) < 1 || s.stamina >= g.maxEnergy() ? 'disabled' : ''}>Drink</button>
-        </div>
-        <h3>Seed packets <span class="muted">select one, then plant with 6 / E</span></h3>${seedRows}
-        <h3>Harvest basket</h3>${cropRows}
-        <h3>Resources <span class="muted">from clearing trees, rocks and weeds</span></h3>${resRows}
-        ${forageRows ? `<h3>Forage</h3>${forageRows}` : ''}
-        <h3>Fertilizer</h3>${fertRows}
-      </div>` + foot(`
-        <button class="btn" data-action="open-panel" data-panel="market">Market</button>
-        <button class="btn" data-action="open-panel" data-panel="compost">Compost bin</button>
-        <button class="btn" data-action="open-panel" data-panel="journal">Crop Journal</button>`);
+    const view=inventoryGridHTML(g,inventorySelection);inventorySelection=view.selectedKey;
+    return head('Inventory',`Day ${g.s.time.day}, ${g.seasonName()} · ${formatMoney(g.s.cash)} in your pocket`)+
+      `<div class="panel-body inventory-body">${view.html}</div>`+foot(`<button class="btn" data-action="open-panel" data-panel="market">Market</button><button class="btn" data-action="open-panel" data-panel="compost">Compost bin</button><button class="btn" data-action="open-panel" data-panel="journal">Crop Journal</button>`);
+  }
+  function inspectItem(key,preview=false){
+    const g=getGame(),item=g&&inventoryGroups(g).flatMap(group=>group.items).find(i=>i.key===key);
+    if(!item)return;
+    if(!preview)inventorySelection=key;
+    const details=panelLayer.querySelector('.inventory-details');if(details)details.innerHTML=inventoryDetailsHTML(g,item);
+    for(const slot of panelLayer.querySelectorAll('.inventory-slot')){
+      slot.classList.toggle('inspected',slot.dataset.inventoryKey===key);slot.setAttribute('aria-pressed',String(slot.dataset.inventoryKey===inventorySelection));
+    }
   }
 
   function marketHTML(g) {
@@ -319,7 +275,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         body += `<h3>Resources & forage</h3>` + goods.map(([id, n]) => {
           const r = data.items.resources[id];
           if (!r) return '';
-          return `<div class="row">${swatch(r.swatch)}<div class="row-main"><b>${esc(r.name)}</b>
+          return `<div class="row">${itemSpriteHTML(data,id)}<div class="row-main"><b>${esc(r.name)}</b>
             <small>${r.price}g each · you get <b>${Math.round(r.price * g.multiplier())}g</b></small></div>
             <span class="row-num">x${n}</span>
             <button class="btn small" data-action="sell-resource" data-id="${id}" data-qty="1">Sell 1</button>
@@ -338,7 +294,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
             <small class="req">Locked: ${esc(Economy.unlockRequirement(data, c))}</small>
             <button class="btn small" data-action="locked-seed" data-id="${c.id}">Locked</button></div>`;
         }
-        return `<div class="shop-card">${swatchForCrop(c)}
+        return `<div class="shop-card">${itemSpriteHTML(data,`seed:${c.id}`)}
           <b>${esc(c.name)}</b><small>${esc(c.seasons.join(' / '))} · ${c.daysToMature} days</small>
           <small>base ${c.baseSellPrice}g · compost ${c.compostYield}</small>
           <small class="price">${c.seedCost}g per seed · have ${s.inventory.seeds[c.id] || 0}</small>
@@ -358,7 +314,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <button class="btn small" data-action="buy-energy-drink" data-qty="1" ${drinkRoom < 1 ? 'disabled' : ''}>Buy 1</button>
           <button class="btn small" data-action="buy-energy-drink" data-qty="${drinkRoom}" ${drinkRoom < 1 ? 'disabled' : ''}>Buy ${drinkRoom || 'max'}</button></div>
         <h3>Fertilizer</h3>` + Object.entries(data.items.fertilizers).map(([tier, f]) => `
-        <div class="row">${swatch(f.swatch)}<div class="row-main"><b>${esc(f.name)}</b><small>${esc(f.note)} · have ${s.inventory.fertilizer[tier] || 0}</small></div>
+        <div class="row">${itemSpriteHTML(data,`fertilizer:${tier}`)}<div class="row-main"><b>${esc(f.name)}</b><small>${esc(f.note)} · have ${s.inventory.fertilizer[tier] || 0}</small></div>
           <span class="row-num">${f.cost}g</span>
           <button class="btn small" data-action="buy-fert" data-tier="${tier}" data-qty="1">Buy 1</button>
           <button class="btn small" data-action="buy-fert" data-tier="${tier}" data-qty="5">Buy 5</button></div>`).join('');
@@ -367,13 +323,13 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         const info = g.upgradeInfo(tool);
         const label = data.items.toolLabels[tool];
         const next = info.next;
-        body += `<div class="row">${swatch(iconToken({ tool }, data))}
+        body += `<div class="row">${itemSpriteHTML(data,next?`upgrade:${tool}:${info.level+1}`:worldItemId(g,tool))}
           <div class="row-main"><b>${esc(label)}</b><small>Tier ${info.level}${next ? ` → ${esc(next.name)}: ${esc(next.note)}` : ' · fully upgraded'}</small></div>
           <span class="row-num">${next ? `${next.cost}g` : 'MAX'}</span>
           ${next ? `<button class="btn small ${info.gated ? 'disabled' : ''}" data-action="buy-upgrade" data-tool="${tool}">${info.gated ? `Needs LV ${next.requiredLevel}` : 'Upgrade'}</button>` : ''}</div>`;
       }
       const up = data.items.compostUpgrade;
-      body += `<div class="row">${swatch('--color-soil-wet')}<div class="row-main"><b>${esc(up.name)}</b><small>${esc(up.note)}</small></div>
+      body += `<div class="row">${itemSpriteHTML(data,'compostUpgrade')}<div class="row-main"><b>${esc(up.name)}</b><small>${esc(up.note)}</small></div>
         <span class="row-num">${up.cost}g</span>
         <button class="btn small ${s.compostUpgraded ? 'disabled' : ''}" data-action="buy-compost-upgrade">${s.compostUpgraded ? 'Owned' : `Buy (LV ${up.requiredLevel})`}</button></div>`;
     } else {
@@ -426,7 +382,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const jobs = g.compostJobView();
     const crops = Object.entries(s.inventory.crops).filter(([, n]) => n > 0);
     const jobRows = jobs.length ? jobs.map((j) => `
-      <div class="row">${swatch(j.tier === 'quality' ? '--color-gold' : '--color-hay')}
+      <div class="row">${itemSpriteHTML(data,`fertilizer:${j.tier}`)}
         <div class="row-main"><b>${esc(j.cropName)} x${j.qty}</b>
           <small>${j.daysLeft ? `Ready in ${j.daysLeft} day${j.daysLeft === 1 ? '' : 's'}` : 'Ready to collect'} → ${esc(data.items.fertilizers[j.tier].name)}</small></div>
         <span class="row-num">${j.daysLeft ? `${j.daysLeft}d` : 'READY'}</span></div>`).join('') : '<p class="empty">The bin is empty. Add harvested crops below.</p>';
@@ -443,7 +399,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       <div class="panel-body">
         <h3>Fertilizer in inventory</h3>
         <div class="pill-row">
-          ${Object.entries(data.items.fertilizers).map(([tier, f]) => `<span class="pill">${swatch(f.swatch)} ${esc(f.name)} x${s.inventory.fertilizer[tier] || 0}</span>`).join('')}
+          ${Object.entries(data.items.fertilizers).map(([tier, f]) => `<span class="pill">${itemSpriteHTML(data,`fertilizer:${tier}`)} ${esc(f.name)} x${s.inventory.fertilizer[tier] || 0}</span>`).join('')}
           ${s.compostUpgraded ? '<span class="pill">Bin upgraded: double yield</span>' : ''}
         </div>
         <h3>Active bins</h3>${jobRows}
@@ -627,6 +583,9 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
 
   // ---- panel stack --------------------------------------------------------
   function renderPanels() {
+    const oldBody=panelLayer.querySelector('.inventory-body'),oldScroll=oldBody?.scrollTop||0;
+    const active=document.activeElement,wasInventory=!!oldBody?.contains(active);
+    const focusedAction=active?.dataset?.action;
     // Synchronize through every close/replace/push route, including Escape and
     // backdrop clicks. A covered dialogue remains active until removed.
     getGame()?.setDialogueNpc(stack.find(p => p.name === 'dialogue')?.npc?.id ?? null);
@@ -641,12 +600,22 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const top = stack[stack.length - 1];
     const wide = ['rebirth', 'journal', 'market'].includes(top.name);
     panelLayer.innerHTML = `<div class="panel-backdrop" data-action="close-panel"></div>
-      <div class="panel ${wide ? 'wide' : ''} ${top.name === 'levelup' ? 'celebrate' : ''}" role="dialog" aria-modal="true">
+      <div class="panel ${wide ? 'wide' : ''} ${top.name === 'levelup' ? 'celebrate' : ''}" role="dialog" aria-modal="true" aria-labelledby="active-panel-title">
         ${panelHTML(top)}</div>`;
+    if(top.name==='inventory'&&!oldBody)panelLayer.querySelector('.inventory-slot')?.focus({preventScroll:true});
+    if(top.name==='inventory'&&oldBody){
+      const body=panelLayer.querySelector('.inventory-body');body.scrollTop=oldScroll;
+      if(wasInventory){
+        const action=[...body.querySelectorAll('.inventory-actions button')].find(b=>b.dataset.action===focusedAction&&!b.disabled);
+        const slot=[...body.querySelectorAll('.inventory-slot')].find(b=>b.dataset.inventoryKey===inventorySelection);
+        (action||slot)?.focus({preventScroll:true});
+      }
+    }
   }
 
   function openPanel(name, extra = {}) {
     audio?.play('click');
+    if(name==='inventory'&&!panelLayer.querySelector('.inventory-body'))inventoryOpener=document.activeElement;
     if (name === 'market') tab = 'sell';
     if (name === 'rebirth') rebirthStep = 0;
     if (name === 'dialogue') dialogueLine = 0;
@@ -655,8 +624,13 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   }
   function closePanel() {
     if (!stack.length) return;
+    const wasInventory=stack.at(-1)?.name==='inventory';
     stack.pop();
     renderPanels();
+    if(wasInventory){
+      const target=inventoryOpener?.isConnected&&inventoryOpener.matches('button,a,input,[tabindex]')?inventoryOpener:$('hud').querySelector('[data-panel="pause"]');
+      target?.focus({preventScroll:true});
+    }
   }
   function togglePanel(name) {
     if (stack.length && stack[stack.length - 1].name === name) closePanel();
@@ -685,6 +659,8 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       case 'close-panel': closePanel(); return;
       case 'open-panel': openPanel(d.panel); return;
       case 'tab': tab = d.tab; audio?.play('click'); renderPanels(); return;
+      case 'inspect-item': inspectItem(d.inventoryKey); return;
+      case 'inventory-equip': g.setTool(Number(d.index)); break;
       case 'set-tool': g.setTool(Number(d.index)); refresh(); return;
       case 'select-seed': g.setSelectedSeed(d.id); break;
       case 'select-fert': g.setSelectedFertilizer(d.tier); break;
@@ -764,6 +740,27 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     refresh();
   }
 
+  panelLayer.addEventListener('pointerover',e=>{const slot=e.target.closest('.inventory-slot');if(slot&&!slot.contains(e.relatedTarget))inspectItem(slot.dataset.inventoryKey,true)});
+  // Click/focus pins the selection. Hover is a preview only: crossing other
+  // slots en route to the action area must not silently change a pinned sale.
+  panelLayer.addEventListener('pointerout',e=>{
+    const grid=e.target.closest('.inventory-grid');
+    if(grid&&!grid.contains(e.relatedTarget))inspectItem(inventorySelection);
+  });
+  panelLayer.addEventListener('focusin',e=>{const slot=e.target.closest('.inventory-slot');if(slot)inspectItem(slot.dataset.inventoryKey)});
+  panelLayer.addEventListener('keydown',e=>{
+    if(e.key==='Tab'&&panelLayer.querySelector('.inventory-body')){
+      const buttons=[...panelLayer.querySelectorAll('button:not(:disabled)')];
+      if(e.shiftKey&&document.activeElement===buttons[0]){buttons.at(-1)?.focus();e.preventDefault();return;}
+      if(!e.shiftKey&&document.activeElement===buttons.at(-1)){buttons[0]?.focus();e.preventDefault();return;}
+    }
+    const slot=e.target.closest('.inventory-slot');if(!slot)return;
+    const keys=['ArrowRight','ArrowLeft','ArrowDown','ArrowUp','Home','End'];if(!keys.includes(e.key))return;
+    const slots=[...panelLayer.querySelectorAll('.inventory-slot')],index=slots.indexOf(slot);
+    const columns=Math.max(1,getComputedStyle(slot.parentElement).gridTemplateColumns.split(' ').length);
+    const next=e.key==='Home'?0:e.key==='End'?slots.length-1:index+({ArrowRight:1,ArrowLeft:-1,ArrowDown:columns,ArrowUp:-columns}[e.key]);
+    slots[Math.max(0,Math.min(slots.length-1,next))]?.focus();e.preventDefault();
+  });
   panelLayer.addEventListener('click', (e) => {
     const el = e.target.closest('[data-action]');
     if (!el) return;

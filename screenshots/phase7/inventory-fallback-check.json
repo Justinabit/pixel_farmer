@@ -1,0 +1,12 @@
+{
+  "warnings": [
+    "[PixelFarmer] items.png could not be loaded from ./assets/sprites/items.png; using CSS and procedural item fallbacks."
+  ],
+  "pageErrors": [],
+  "consoleErrors": [],
+  "failedRequests": [],
+  "fontNote": "External Google Fonts CSS replaced with empty CSS for the sandbox; production fallback font is used.",
+  "slots": 44,
+  "native32": true,
+  "cssFallback": true
+}

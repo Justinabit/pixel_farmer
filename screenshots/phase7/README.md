@@ -1,43 +1,70 @@
-# Phase 7 — sample approval checkpoint (not the completed phase)
+# Phase 7 — approved atlas and inventory
 
-**Awaiting user approval. No game icons or inventory controls have been replaced.**
+The user approved the six sample styles before replacement. The final atlas is
+`assets/sprites/items.png`, with an explicit 32x32 rectangle mapping in
+`assets/sprites/items.json`. It contains 53 original icons: tools, upgrades,
+compost upgrade, all fourteen crops and their individual seed packets,
+fertilizers, resources, forage and the energy drink. The six approved PNG
+samples in `assets/samples/items/` retain their exact original pixels.
 
-`item-samples.png` shows the six requested original icons: axe, watering can,
-turnip seed packet, turnip, wood and stone. Each is shown at native 32x32 and a
-whole-number 4x enlargement (128x128). The six individual PNGs in
-`assets/samples/items/` have transparent backgrounds; the cream background belongs
-only to the inspection layout. `manifest.json` is explicitly a pending sample
-manifest, not the final atlas mapping.
+## Current evidence
 
-Open `samples.html` through the running server for exact CSS-pixel 1x/4x views,
-readable labels, image alternatives and a responsive layout. All art is original
-pixel authoring in `tools/item-sample-art.mjs`, using the existing theme palette,
-dark outlines and top-left light. The turnip packet carries a matching miniature
-crop illustration, folded paper and crimped edges. Metal, wood, water/paint,
-foliage and stone use the existing material ramps. No third-party images, runtime
-dependencies or application imports were added. Run `node tools/item-samples.mjs`
-to reproduce the samples and previews manually; this is not a build requirement.
+- `full-atlas.png`: complete catalog at 2x integer enlargement, labeled by name/ID.
+- `item-samples.png`, `samples.html`: approved six at native 32x32 and 4x (128x128).
+  Backgrounds belong to the preview, not the transparent PNG files.
+- `inventory-desktop.png`: grouped square inventory with native 32px icons,
+  bottom-right quantities, selected/equipped indicators and live details/actions.
+- `inventory-mobile.png`: responsive 56px slots, native icons and sticky details.
+- `inventory-touch.png`: actual touch-event selection in a mobile Chromium context
+  (`hasTouch` / `isMobile`), not just a resized desktop viewport.
+- `inventory-fallback.png`: functional inventory after deliberately malformed
+  atlas image data; CSS symbols remain visible and seed selection still works.
+- `market-items.png`: shop tools/supplies using the shared catalog.
+- `world-shared-items.png`: original final-hit tree/FX plus full native item drops
+  and shared tool art. Frozen action timing is verification-only for this image.
+- `inventory-browser-check.json`: desktop/keyboard/mobile-size behavior and shop,
+  compost, journal and strike checks; no warnings/errors/failed requests.
+- `inventory-touch-check.json`: touch-event selection passed without errors.
+- `inventory-fallback-check.json`: exactly one expected fallback warning, no page
+  or console errors, no failed requests (malformed response was HTTP 200).
 
-## Verification
+The browser fixture gives the inventory crops/seeds/resources and puts a tree in
+front of the player; these are verification-only saved-state edits, not balance
+changes. Normal register/continue, I/E/Escape, arrow/Tab keys and UI buttons were
+used. Checks cover seed/fertilizer selection, last-item removal and focus safety,
+compost/drink actions, keyboard focus containment, pinned-action safety after hover previews, a named dialog, native icon
+sizes, mobile overflow/touch targets, all shop tabs and discovered journal art.
+Temporary assertions exposed Game through a test wrapper; no production debug
+API or browser dependency was installed in the project.
 
-- `tests/item-samples.test.mjs`: 8,934 assertions for dimensions, transparency,
-  hard alpha, palette membership, exact reproducibility, unique silhouettes,
-  safety margins, preview sizes/labels and separation from the game UI.
-- `browser-check.json`: real game registration/continue and E-key strike still
-  work; the existing CSS axe icon remains installed; all twelve preview images
-  load at the expected native/4x dimensions with pixelated rendering on 1000px
-  desktop and 375px mobile-sized viewports. No horizontal overflow on mobile.
-- `browser-samples.png` and `browser-mobile.png`: real browser preview captures.
-- No page errors, console errors or failed requests occurred. External Google
-  Fonts CSS was stubbed to empty for the game smoke test only; the standalone
-  sample preview does not load external fonts. Physical touch/high-refresh
-  hardware and subjective recognizability still need human review.
+## Automated verification and reproduction
 
-## Approval boundary
+`tests/items.test.mjs` covers all 53 rects and original/fallback PNG equality,
+unique crops/packets/upgrades, exact approved sample retention, stale/malformed
+mapping rejection, image/HTTP/JSON/timeout failures, inventory metadata/actions,
+safe depleted selection, world IDs, all tool directions/phases touching the same
+hand grip, bounded caches and identical image-free drop rendering. The existing
+sample suite continues to check transparency, theme-only palette and hard alpha.
 
-The final `assets/sprites/items.png` atlas and its complete JSON mapping,
-additional item/crop/tool/upgrade/seed/fertilizer/forage/drink icons, grouped
-inventory slot UI, focus/tap/keyboard/screen-reader behavior, CSS fallbacks and
-reuse in world tools/drops are **not implemented at this checkpoint**. They follow
-only after sample approval. This sample-only checkpoint is committed for PR
-review; Phase 7 is not complete and sample approval is still pending.
+Run `node tools/item-atlas.mjs` for the atlas and complete preview, or
+`node tools/item-samples.mjs` for the approved six previews. These are optional
+manual authoring commands; no runtime build step or dependencies were added.
+Atlas source/fallback art shares the exact same authoring. All colors still come
+only from `styles/theme.css`. Save format, rewards, collision and strike timing
+are unchanged. The only new core event is visual feedback for an existing bonus
+seed reward. Tool poses rasterize shared art at whole pixels around the existing
+hand location; reduced motion and menu timing remain under their existing gates.
+
+## Limitations and historical checkpoint evidence
+
+Screenshots are inspection frames, not a recording or proof of subjective feel.
+Physical touch/high-refresh hardware, audible playback and an actual screen-reader
+listening session remain unverified. ARIA naming/selection, focus navigation,
+keyboard behavior and emulated touch were exercised programmatically. External
+Google Fonts CSS was stubbed only during sandbox game verification; fallback fonts
+were exercised. The standalone sample page has no external font request.
+
+`browser-check.json`, `browser-samples.png` and `browser-mobile.png` are retained
+from the earlier **sample-only approval checkpoint**. Their “game icons unchanged”
+claim describes that earlier checkpoint, not the current completed implementation.
+The newer `inventory-*` reports describe the final atlas/UI work.

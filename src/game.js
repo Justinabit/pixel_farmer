@@ -632,6 +632,7 @@ export class Game {
       }
       if (drop.bonusSeed && seededRandom(`bonus|${x}|${y}|${this.s.stats.cleared}`) < drop.bonusSeed) {
         this.s.inventory.seeds.turnip = (this.s.inventory.seeds.turnip || 0) + 1;
+        this.emit('fx', {x,y,kind:'drop',itemId:'seed:turnip',quantity:1});
         this.emit('fx', { x, y, text: '+1 Turnip Seed', kind: 'harvest' });
       }
     }

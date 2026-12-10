@@ -348,18 +348,57 @@ assertion was intentionally updated from the old 20x22 fallback to the requested
 
 `node tools/village-art-preview.mjs` creates an integer-scale inspection preview.
 Browser screenshots, normal/missing-sheet results, and limitations are documented
-in [`screenshots/phase6`](screenshots/phase6/README.md). Phase 7 has not begun; its
-six-sample item-icon approval gate still applies before replacing inventory icons.
+in [`screenshots/phase6`](screenshots/phase6/README.md). Phase 7 subsequently completed the six-sample approval gate and item-icon work,
+documented below.
 
-### Phase 7 — awaiting sample approval
+### Phase 7 — approved item atlas and accessible inventory
 
-The first six original 32x32 transparent samples (axe, watering can, turnip seeds,
-turnip, wood, stone) are isolated in `assets/samples/items/`. They are **not**
-installed in the game. Review the native/4x preview and browser evidence in
-[`screenshots/phase7`](screenshots/phase7/README.md), or open
-[`samples.html`](screenshots/phase7/samples.html) through the running server.
-`node tools/item-samples.mjs` reproduces them using only the existing theme palette.
+The six sample styles were approved before replacement. The checked-in
+`assets/sprites/items.png` contains **53 original transparent 32x32 icons**, with
+an explicit pixel-rectangle mapping in `assets/sprites/items.json`: seven tools,
+eight tool upgrades, a compost-bin upgrade, fourteen crops and their individual
+seed packets, two fertilizers, six resources/forage goods and an energy drink.
+The original six sample pixels are preserved exactly. All colors resolve from
+`styles/theme.css`; each material uses the shared ramps, dark outlines and
+top-left highlights. No third-party artwork or runtime dependency was added.
 
-This is the requested approval checkpoint, not the completed Phase 7. The full
-atlas, inventory grid/accessibility work, world reuse and icon replacement wait
-for approval. Existing gameplay, controls and saves remain unchanged.
+`src/art/items.js` defines the catalog and original art; `item-samples.js` retains
+the approved six designs. `node tools/item-atlas.mjs` is an optional manual export
+command, not a required build step. `node tools/item-samples.mjs` reproduces the
+approved sample previews. PNG and procedural pixels are tested for equivalence.
+
+Inventory now has grouped square slots for tools, seeds, crops, resources,
+forage, fertilizer and drinks. Counts sit at the lower right. Hover previews an item; click, focus or tap pins its name, quantity, description
+and applicable equip/select,
+sell, compost or drink actions. The dialog is named; buttons carry item/quantity
+labels, pressed state and a details association. Tab/Shift+Tab stays in inventory;
+arrow keys and Home/End navigate slots. Actions retain focus/scroll, including
+when the last crop is sold. Hovering across other slots cannot redirect a pinned action. Inspected selection
+is UI-only, never saved. Mobile
+slots are 56px square, action buttons are at least 44px high, and selected details
+stay visible while scrolling. Icons remain native 32px at every responsive size.
+
+The same catalog/atlas is used in the HUD, hotbar, shops, compost, journal and
+inventory. World drops use native item pixels too, including crop identity and
+bonus seed packets. Held and action tools are nearest-neighbor raster poses of
+the shared icon, attached at the existing body-sheet hand grip and sorted behind
+the up-facing body. Selected crop/fertilizer and owned upgrade tiers determine
+the icon. Rendering never grants items, changes collision or advances actions.
+
+Atlas loading validates the mapping and image dimensions and is timeout-bounded.
+Missing, malformed or stale assets leave CSS fallback symbols visible; world
+items retain their identical procedural art with no images. Existing saves,
+rewards, controls, tool strike timing, panel pause and reduced motion remain
+compatible. The only new core event is cosmetic feedback for an already-awarded
+bonus seed. Native icons require more HUD space, so stat chips wrap rather than
+clip off-screen.
+
+`tests/items.test.mjs` covers catalog completeness, approved pixels, distinct
+crop/seed/upgrade art, rect validation, load failures/timeouts, inventory actions
+and safe empty selection, exact shared tool grips/cache limits, and image-free
+world rendering. Phase 3's rendered-grip test now uses the shared tool raster's
+32px pivot rather than the old 12px pivot, preserving the same hand attachment
+invariant. The separate original tool-art assertions remain intact.
+
+Browser evidence, full-atlas preview and verification limitations are in
+[`screenshots/phase7`](screenshots/phase7/README.md).

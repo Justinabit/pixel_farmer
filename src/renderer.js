@@ -17,11 +17,13 @@ import { createArtSprites } from './art/sprites.js';
 import { createBuildingArt } from './art/buildings.js';
 import { createSceneryLayer } from './art/scenery.js';
 import { createCharacterArt } from './art/characters.js';
+import {createItemArt,worldItemId,dropItemId} from './art/items.js';
+import {createItemToolArt,ITEM_TOOL_GRIP} from './art/item-tools.js';
 import { createNpcArt, npcFrame } from './art/npcs.js';
 import { createEffectArt } from './art/effects.js';
 import { drawLighting } from './art/lighting.js';
 import {
-  playerFrame, playerRect, canopyFadeAlpha, frameRect, toolOrigin, PLAYER_DRAW
+  playerFrame, playerRect, canopyFadeAlpha, frameRect, PLAYER_DRAW
 } from './art/sheets.js';
 import {
   defaultZoom, isValidZoom, deviceScale, artViewport,
@@ -32,7 +34,7 @@ import {
 import { createFallingTreeArt } from './art/falling-trees.js';
 import { TREE_FALL, treeFallFrame } from './systems/world-fx.js';
 import { createToolActionArt } from './art/tool-actions.js';
-import { toolBodyPose, toolBodyFrame, ACTION_TOOL_GRIP } from './art/farmer-tools.js';
+import { toolBodyPose, toolBodyFrame } from './art/farmer-tools.js';
 import { toolPose } from './systems/tool-action.js';
 import { idlePose, handMotion, walkFps } from './art/farmer-motion.js';
 import * as Growth from './systems/growth.js';
@@ -57,7 +59,10 @@ function getSceneArt(game, data, theme, C) {
   if (!art) {
     const buildings = createBuildingArt(data, theme, C);
     const sprites = createArtSprites(data, theme, C);
+    const items=createItemArt(data,C);
     art = {
+      items,
+      itemTools:createItemToolArt(items),
       terrain: createTerrainArt(data, theme, C),
       sprites,
       fallingTrees: createFallingTreeArt(sprites),
@@ -342,19 +347,9 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   // The procedural farmer is only built when the sheet is unavailable.
   const playerSprite = sheet
     ? null
-    : art.characters.sprite(playerProfile, p.dir, walkFrame, idleFrame, heldTool, reduced);
+    : art.characters.sprite(playerProfile, p.dir, walkFrame, idleFrame, null, reduced);
   const swingFrame = () => (reduced ? 1
     : clamp(Math.floor((1 - clamp((swing.life ?? 0) / (swing.maxLife || 0.3), 0, 1)) * 4), 0, 3));
-  const trailKindOf = (tool) => (tool === 'wateringCan' ? 'water'
-    : tool === 'seed' ? 'leaf' : tool === 'fertilizer' ? 'till' : 'harvest');
-  // The procedural arcs were authored for the old 22px-tall farmer, whose
-  // shoulders sat right under the hands. In the 32px sheet frame the hands are
-  // ~11px above the feet, so the same arcs are flattened a little and shifted
-  // down to sweep in front of the body instead of across the face.
-  const sheetSwingOffset = (off) => ({
-    x: Math.round(off.x * 0.9),
-    y: Math.round(off.y * 0.5) + 3
-  });
 
   entities.push({
     // Sorted by the feet so trees and buildings overlap by ground position.
@@ -382,10 +377,10 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
             ctx.drawImage(body, bx, by, body.width, body.height);
           }
         };
-        const spr = art.toolActions.tool(action.tool, dir, phase);
+        const spr = art.itemTools.pose(worldItemId(game,action.tool),action.tool,dir,phase);
         const drawActionTool = () => ctx.drawImage(spr,
-          bx + pose.hand.x - ACTION_TOOL_GRIP.x,
-          by + pose.hand.y - ACTION_TOOL_GRIP.y, spr.width, spr.height);
+          bx + pose.hand.x - ITEM_TOOL_GRIP.x,
+          by + pose.hand.y - ITEM_TOOL_GRIP.y, spr.width, spr.height);
         if (dir === 'up') drawActionTool();
         drawActionBody();
         if (dir !== 'up') drawActionTool();
@@ -397,43 +392,24 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
         // The old sprite is 22px tall and was anchored 12px lower than the
         // 32px frame, so keep its original coordinates exactly.
         const fy = by + 12;
+        const tool=swing?.tool||heldTool;
+        const held=tool&&art.itemTools.pose(worldItemId(game,tool),tool,p.dir,swing?swingFrame():0);
+        const bob=motion.moving?[0,-1,0,-1][walkFrame]:(idleFrame?-1:0);
+        const arm=motion.moving?[1,0,-1,-1][walkFrame]:0;
+        const hand={x:p.dir==='left'?1:14,y:27+bob+(p.dir==='left'?arm:-arm)};
+        const drawHeld=()=>{if(held)ctx.drawImage(held,bx+hand.x-32,by+hand.y-32,64,64)};
+        if(p.dir==='up')drawHeld();
         ctx.drawImage(playerSprite, bx - 2, fy + 1, playerSprite.width, playerSprite.height);
-        if (!swing) return;
-        const frame = swingFrame();
-        const tool = swing.tool || heldTool || 'hoe';
-        const off = art.characters.swingOffset(tool, frame, p.dir);
-        const toolSprite = art.characters.toolSprite(tool, frame);
-        ctx.drawImage(toolSprite, bx + 8 + off.x, fy + 8 + off.y,
-          toolSprite.width, toolSprite.height);
-        if (!reduced && ['wateringCan', 'seed', 'fertilizer', 'scythe'].includes(tool)) {
-          const trail = art.effects.particle(trailKindOf(tool), frame % 2);
-          ctx.drawImage(trail, bx + 8 + off.x + 5, fy + 8 + off.y + 5, trail.width, trail.height);
-        }
+        if(p.dir!=='up')drawHeld();
         return;
       }
 
       // ---- sheet-drawn farmer, 16x32 at native size ----------------------
       const drawTool = () => {
-        if (swing) {
-          const frame = swingFrame();
-          const tool = swing.tool || heldTool || 'hoe';
-          const off = sheetSwingOffset(art.characters.swingOffset(tool, frame, p.dir));
-          const spr = art.characters.toolSprite(tool, frame);
-          const at = toolOrigin(p.dir, { x: bx, y: by },
-            { x: off.x + handOffset.x, y: off.y + handOffset.y });
-          ctx.drawImage(spr, at.x, at.y, spr.width, spr.height);
-          if (!reduced && ['wateringCan', 'seed', 'fertilizer', 'scythe'].includes(tool)) {
-            const trail = art.effects.particle(trailKindOf(tool), frame % 2);
-            ctx.drawImage(trail, at.x + 5, at.y + 5, trail.width, trail.height);
-          }
-          return;
-        }
-        if (!heldTool) return;
-        const off = art.characters.holdOffset(heldTool, p.dir);
-        const spr = art.characters.toolSprite(heldTool, 0);
-        const at = toolOrigin(p.dir, { x: bx, y: by },
-          { x: off.x + handOffset.x, y: off.y + handOffset.y });
-        ctx.drawImage(spr, at.x, at.y, spr.width, spr.height);
+        const tool=swing?.tool||heldTool;if(!tool)return;
+        const spr=art.itemTools.pose(worldItemId(game,tool),tool,p.dir,swing?swingFrame():0);
+        const hand=toolBodyPose(tool,p.dir,0).hand;
+        ctx.drawImage(spr,bx+hand.x+handOffset.x-32,by+hand.y+handOffset.y-32,spr.width,spr.height);
       };
 
       const bodySheet = idleSheet || sheet;
@@ -465,7 +441,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   drawLighting(ctx, art, data, C, phase, t, reduced);
 
   // ---- particles + floating text -------------------------------------------
-  drawFx(ctx, px, fx, TILE, C, t, p, art.effects, reduced);
+  drawFx(ctx, px, fx, TILE, C, t, p, art.effects, reduced, art.items, opts.itemAtlas, data);
 
   ctx.restore();
 }
@@ -489,7 +465,7 @@ function drawCloudShadows(ctx, C, view, t, rain) {
 }
 
 // ---- particles & floating text ----------------------------------------------
-function drawFx(ctx, px, fx, TILE, C, t, p, effects, reduced) {
+function drawFx(ctx, px, fx, TILE, C, t, p, effects, reduced, items, atlas, data) {
   for (const f of fx) {
     const a = clamp(f.life / (f.maxLife || 1), 0, 1);
     if (f.kind === 'cursor') {
@@ -513,11 +489,13 @@ function drawFx(ctx, px, fx, TILE, C, t, p, effects, reduced) {
     const height = reduced ? 0 : (f.z || 0);
     const opacity = f.physics ? clamp(f.life / Math.min(f.maxLife, 0.35), 0, 1) : a;
     if (f.kind === 'drop') {
-      const icon = effects.drop(f.itemId);
+      const id=dropItemId(data,f.itemId),icon=items.icon(id)||effects.drop(f.itemId);
+      const rect=atlas?.ready&&atlas.image&&atlas.map?.items[id];
       px(ax - 3, ay + 2, 6, 1, alphaOf(C(OUTLINE_TOKEN), 0.16));
       ctx.save();
       ctx.globalAlpha = f.stage === 'static' ? clamp(f.life / 0.15, 0, 1) : 1;
-      ctx.drawImage(icon, Math.round(ax - 8), Math.round(ay - height - 8), icon.width, icon.height);
+      if(rect)ctx.drawImage(atlas.image,rect.x,rect.y,32,32,Math.round(ax-16),Math.round(ay-height-16),32,32);
+      else ctx.drawImage(icon, Math.round(ax-icon.width/2), Math.round(ay-height-icon.height/2),icon.width,icon.height);
       ctx.restore();
       continue;
     }
@@ -808,7 +786,7 @@ export function createRenderer(canvas, data, opts = {}) {
     drawWorldScene(ctx, game, data, theme, t, fx,
       { x: cam.x, y: cam.y, w: viewW, h: viewH },
       { reducedMotion: opts.reducedMotion, playerSheet: opts.playerSheet,
-        playerIdleSheet: opts.playerIdleSheet, playerToolSheet: opts.playerToolSheet, npcSheets: opts.npcSheets });
+        playerIdleSheet: opts.playerIdleSheet, playerToolSheet: opts.playerToolSheet, npcSheets: opts.npcSheets, itemAtlas:opts.itemAtlas });
     if (!opts.reducedMotion) drawAmbient(t);
 
     dctx.setTransform(1, 0, 0, 1, 0, 0);
