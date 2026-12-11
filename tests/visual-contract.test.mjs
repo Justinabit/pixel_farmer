@@ -114,6 +114,54 @@ ok(iconCss.includes('.icon-gold') && iconCss.includes('.icon-watering-can')
 ok(read('styles/main.css').includes('var(--color-parchment-edge)'), 'panels use wood and parchment framing');
 ok(read('styles/main.css').includes('@media (max-width: 720px)'), 'mobile HUD and panel layout has a breakpoint');
 ok(read('styles/main.css').includes('@media (max-width: 1000px)'), 'tablet HUD collapses into two compact rows');
+
+// ---- HUD stays one row under 90px at desktop widths -----------------------
+const mainCss = read('styles/main.css');
+const ruleOf = (css, selector) => {
+  const m = new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}').exec(css);
+  return m ? m[1] : '';
+};
+const mediaOf = (css, marker) => {
+  const start = css.indexOf(marker);
+  if (start < 0) return '';
+  const open = css.indexOf('{', start);
+  let depth = 0;
+  for (let i = open; i < css.length; i++) {
+    if (css[i] === '{') depth++;
+    else if (css[i] === '}') { depth--; if (depth === 0) return css.slice(open + 1, i); }
+  }
+  return '';
+};
+const px = (body, prop) => {
+  const m = new RegExp(prop + '\\s*:\\s*([\\d.]+)px').exec(body);
+  return m ? parseFloat(m[1]) : 0;
+};
+const hudRule = ruleOf(mainCss, '#hud');
+const chipRule = ruleOf(mainCss, '.hud-chip');
+const subRule = ruleOf(mainCss, '#hud-sub');
+ok(/grid-template-columns:[^;]*minmax\(max-content,\s*auto\)\s+minmax\(0,\s*1fr\)\s+auto/.test(hudRule),
+  'HUD keeps three columns with a flexible middle stats column');
+ok(/\.hud-time-group\s*,\s*\.hud-stats-group\s*\{[^}]*flex-wrap:\s*nowrap/.test(mainCss),
+  'the stats group does not wrap at desktop widths');
+ok(/flex-wrap:\s*nowrap/.test(subRule), 'the goal line is a single flex row');
+const wrapRules = mainCss.match(/\.hud-stats-group\s*\{[^}]*flex-wrap:\s*wrap[^}]*\}/g) || [];
+ok(wrapRules.length >= 1, 'the stats group can wrap on narrow screens');
+const narrowHud = mediaOf(mainCss, '@media (max-width: 1000px)')
+  + mediaOf(mainCss, '@media (max-width: 720px)');
+for (const rule of wrapRules) {
+  ok(narrowHud.includes(rule), 'every stats wrap rule lives in a narrow-screen media query');
+}
+const desktopHud = mediaOf(mainCss, '@media (min-width: 1001px) and (max-width: 1400px)');
+ok(desktopHud.includes('.hud-chip') && px(desktopHud, 'font-size') > 0,
+  'desktop HUD compacts chips so one row fits at 1280px');
+// Worst-case one-row height: chip line box + padding + border, HUD padding and
+// border, then the 22px goal line. Must stay within the 90px budget.
+const chipH = px(chipRule, 'font-size') * 1.5 + px(chipRule, 'padding-top') + px(chipRule, 'padding-bottom')
+  + px(chipRule, 'border-top-width') + px(chipRule, 'border-bottom-width');
+const hudH = chipH + px(hudRule, 'padding-top') + px(hudRule, 'padding-bottom')
+  + px(hudRule, 'border-bottom-width');
+const subH = px(subRule, 'max-height') || px(subRule, 'min-height');
+ok(hudH + subH <= 90, `HUD bar plus goal line stays under 90px (about ${Math.round(hudH + subH)}px)`);
 const phaseState = (minutes) => ({ time: { minutes } });
 const dawn = Time.dayPhase(phaseState(7 * 60));
 const dawnNearDay = Time.dayPhase(phaseState(7.9 * 60));
@@ -171,9 +219,44 @@ ok(artA.stats.dirtyStatic < dirtied, 'changed tiles are refreshed from the dirty
 const spriteArt = createArtSprites(artData, atTheme, C);
 const matureHashes = artData.crops.map((crop) => hashCanvas(spriteArt.cropSprite(crop, crop.stages - 1, false, 'Spring')));
 eq(new Set(matureHashes).size, artData.crops.length, 'every crop has a unique mature silhouette');
+// Unique from the first sprout too: no two crops share a seedling silhouette.
+const sproutHashes = artData.crops.map((crop) => hashCanvas(spriteArt.cropSprite(crop, 0, false, 'Spring')));
+eq(new Set(sproutHashes).size, artData.crops.length, 'every crop has a unique sprout silhouette');
 const stages = artData.cropsById.starfruit.stages;
 const stageHashes = Array.from({ length: stages }, (_, i) => hashCanvas(spriteArt.cropSprite(artData.cropsById.starfruit, i, false, 'Spring')));
 ok(new Set(stageHashes).size >= 4, 'crop growth stages are visually distinct');
+for (const crop of artData.crops) {
+  const hashes = Array.from({ length: crop.stages }, (_, i) =>
+    hashCanvas(spriteArt.cropSprite(crop, i, false, 'Spring')));
+  eq(new Set(hashes).size, crop.stages, `${crop.id} reads differently at every one of its ${crop.stages} stages`);
+  const witheredHash = hashCanvas(spriteArt.cropSprite(crop, crop.stages - 1, true, 'Spring'));
+  ok(witheredHash !== hashes[hashes.length - 1], `${crop.id} has a distinct withered sprite`);
+}
+
+// Produce is drawn only on the final (ripe) stage. Earlier stages may show
+// leaves, flowers and buds, but never the crop's fruit colour, and the ripe
+// sprite must contain it. This is the pixel-level form of isMature().
+const rgbOf = (token) => {
+  const m = /^#([0-9a-f]{6})$/i.exec(C(token));
+  return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : null;
+};
+const countColor = (canvas, rgb) => {
+  let n = 0;
+  for (let i = 0; i < canvas.data.length; i += 4) {
+    if (canvas.data[i + 3] === 0) continue;
+    if (canvas.data[i] === rgb[0] && canvas.data[i + 1] === rgb[1] && canvas.data[i + 2] === rgb[2]) n++;
+  }
+  return n;
+};
+for (const crop of artData.crops) {
+  const rgb = rgbOf(crop.palette.fruit);
+  ok(rgb, `${crop.id} fruit palette token resolves to a hex colour`);
+  const max = crop.stages - 1;
+  const before = countColor(spriteArt.cropSprite(crop, max - 1, false, 'Spring'), rgb);
+  const ripe = countColor(spriteArt.cropSprite(crop, max, false, 'Spring'), rgb);
+  eq(before, 0, `${crop.id} shows no produce before it is ripe`);
+  ok(ripe > 0, `${crop.id} shows its produce when ripe`);
+}
 const treeA = spriteArt.objectParts('tree', 0, false, 'Spring');
 const spriteArtB = createArtSprites(artData, atTheme, C);
 const treeB = spriteArtB.objectParts('tree', 0, false, 'Spring');

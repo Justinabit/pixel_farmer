@@ -6,11 +6,14 @@ import { seededRandom, clamp } from '../util.js';
 import { alphaOf } from '../theme.js';
 import { ramp, seasonPalette, OUTLINE_TOKEN } from './palette.js';
 import { createSpriteCache, softShadow, cornerArc } from './surface.js';
+import { createCropSampleArt } from './crop-samples.js';
 
 export function createArtSprites(data, theme, C) {
   const R = (material, index) => ramp(C, material, index);
   const ink = C(OUTLINE_TOKEN);
   const cache = createSpriteCache(640);
+  // Approved crop art, shared with the sample previews.
+  const cropArt = createCropSampleArt(C);
 
   const leafRamp = (seasonName, seasonal) => {
     if (seasonName === 'Autumn') {
@@ -271,220 +274,15 @@ export function createArtSprites(data, theme, C) {
   }
 
   // ---- crops ---------------------------------------------------------------
-  function cropColors(crop, withered) {
-    if (withered) {
-      return { leaf: R('stone', 2), fruit: R('stone', 3), stem: R('stone', 1), outline: R('stone', 0) };
-    }
-    return {
-      leaf: C(crop.palette.leaf),
-      fruit: C(crop.palette.fruit),
-      stem: R('grass', 1),
-      outline: C(OUTLINE_TOKEN)
-    };
-  }
-
-  function sprout(px, stage, col) {
-    if (stage <= 0) {
-      px(7, 16, 3, 1, col.stem);
-      px(8, 14, 1, 2, col.leaf);
-      px(6, 15, 2, 1, col.leaf);
-      px(9, 15, 2, 1, col.leaf);
-      return true;
-    }
-    return false;
-  }
-
-  function leafPair(px, cx, y, w, h, col) {
-    px(cx - w, y, w, h, col.outline);
-    px(cx + 1, y, w, h, col.outline);
-    px(cx - w + 1, y, w - 1, Math.max(1, h - 1), col.leaf);
-    px(cx + 1, y, w - 1, Math.max(1, h - 1), col.leaf);
-    px(cx - w + 1, y, Math.max(1, w - 2), 1, C('--color-sprout'));
-    px(cx + 1, y, Math.max(1, w - 2), 1, C('--color-sprout'));
-  }
-
-  function fruit(px, x, y, size, color, outline) {
-    px(x - 1, y - 1, size + 2, size + 2, outline);
-    px(x, y, size, size, color);
-    px(x, y, 1, 1, C('--color-white'));
-    px(x + size - 1, y + size - 1, 1, 1, outline);
-  }
-
-  function drawRootCrop(px, crop, stage, maxStage, col) {
-    if (sprout(px, stage, col)) return;
-    const h = 3 + Math.round((stage / maxStage) * 7);
-    const mature = stage >= maxStage;
-    const budding = stage >= maxStage - 1;
-    const cx = 8;
-    leafPair(px, cx, 14 - h, 3, 2, col);
-    leafPair(px, cx, 10 - h + 2, 4, 2, col);
-    if (crop.id === 'carrot') {
-      if (budding) {
-        px(cx - 2, 13, 5, 4, col.outline);
-        px(cx - 1, 13, 3, 3, col.fruit);
-        px(cx, 16, 1, 1, col.fruit);
-        px(cx - 1, 13, 1, 1, C('--color-white'));
-      }
-      px(cx - 3, 7 - h, 7, 1, col.leaf);
-      px(cx - 2, 5 - h, 5, 1, C('--color-sprout'));
-    } else if (crop.id === 'potato') {
-      px(cx - 4, 12, 9, 5, col.outline);
-      px(cx - 3, 13, 7, 3, col.fruit);
-      px(cx - 2, 13, 2, 1, C('--color-white'));
-      px(cx + 2, 15, 2, 1, col.outline);
-      px(cx - 5, 9, 11, 4, col.leaf);
-      px(cx - 3, 8, 7, 2, C('--color-sprout'));
-    } else if (crop.id === 'winterRoot') {
-      px(cx - 2, 12, 5, 5, col.outline);
-      px(cx - 1, 12, 3, 4, col.fruit);
-      px(cx, 16, 1, 1, col.fruit);
-      px(cx - 2, 12, 2, 1, C('--color-white'));
-      px(cx + 3, 9, 2, 2, R('water', 5));
-    } else {
-      px(cx - 3, 12, 7, 5, col.outline);
-      px(cx - 2, 12, 5, 4, col.fruit);
-      px(cx - 1, 12, 2, 1, C('--color-white'));
-      px(cx, 16, 2, 1, col.fruit);
-      px(cx - 4, 8, 9, 3, col.leaf);
-    }
-    if (mature) fruit(px, cx + 4, 10, 1, C('--color-gold'), col.outline);
-  }
-
-  function drawBushCrop(px, crop, stage, maxStage, col) {
-    if (sprout(px, stage, col)) return;
-    const h = 3 + Math.round((stage / maxStage) * 6);
-    const mature = stage >= maxStage;
-    const budding = stage >= maxStage - 1;
-    const cx = 8;
-    px(cx - 1, 16 - h, 2, h, col.stem);
-    leafPair(px, cx, 12 - h, 4, 3, col);
-    leafPair(px, cx, 9 - h + 2, 3, 2, col);
-    px(cx - 5, 13, 11, 3, col.outline);
-    px(cx - 4, 13, 9, 2, col.leaf);
-    if (crop.id === 'pumpkin' || crop.id === 'melon') {
-      if (budding) {
-        px(cx - 4, 11, 9, 5, col.outline);
-        px(cx - 3, 12, 7, 3, col.fruit);
-        px(cx - 1, 12, 1, 3, col.outline);
-        px(cx + 2, 12, 1, 3, col.outline);
-        px(cx - 3, 12, 2, 1, C('--color-white'));
-      }
-      px(cx - 6, 15, 13, 1, col.stem);
-      px(cx + 4, 13, 2, 2, col.leaf);
-    } else if (crop.id === 'strawberry') {
-      if (budding) {
-        fruit(px, cx - 4, 10, 2, col.fruit, col.outline);
-        if (mature) fruit(px, cx + 2, 9, 2, col.fruit, col.outline);
-      } else px(cx - 2, 10, 3, 2, C('--color-white'));
-    } else if (crop.id === 'blueberry') {
-      if (budding) {
-        fruit(px, cx - 4, 9, 2, col.fruit, col.outline);
-        fruit(px, cx + 2, 11, 2, col.fruit, col.outline);
-        if (mature) fruit(px, cx - 1, 7, 2, col.fruit, col.outline);
-      }
-    } else if (crop.id === 'emberPepper') {
-      if (budding) {
-        px(cx - 4, 8, 3, 5, col.outline); px(cx - 3, 9, 2, 3, col.fruit);
-        px(cx + 2, 9, 3, 4, col.outline); px(cx + 3, 10, 1, 2, col.fruit);
-        if (mature) px(cx - 1, 11, 2, 4, col.fruit);
-      }
-    } else { // moonbloom
-      if (budding) {
-        px(cx - 3, 7, 7, 5, col.outline);
-        px(cx - 2, 8, 5, 3, col.fruit);
-        px(cx, 6, 1, 2, C('--color-white'));
-        px(cx - 4, 9, 2, 1, C('--color-white'));
-        px(cx + 3, 9, 2, 1, C('--color-white'));
-      }
-    }
-  }
-
-  function drawVineCrop(px, crop, stage, maxStage, col) {
-    if (sprout(px, stage, col)) return;
-    const h = 5 + Math.round((stage / maxStage) * 10);
-    const mature = stage >= maxStage;
-    const budding = stage >= maxStage - 1;
-    const cx = 8;
-    px(cx - 1, 16 - h, 2, h, col.stem);
-    px(cx - 1, 16 - h, 1, h, C('--color-sprout'));
-    leafPair(px, cx, 12 - Math.floor(h / 2), 4, 2, col);
-    leafPair(px, cx, 8 - Math.floor(h / 3), 3, 2, col);
-    if (crop.id === 'corn') {
-      px(cx - 3, 16 - h, 7, 1, col.outline);
-      px(cx - 2, 15 - h, 5, 1, C('--color-hay'));
-      px(cx - 3, 8, 3, 6, col.outline); px(cx - 2, 9, 2, 4, col.fruit);
-      if (mature) { px(cx + 2, 7, 3, 6, col.outline); px(cx + 3, 8, 2, 4, col.fruit); }
-    } else if (crop.id === 'tomato') {
-      px(cx - 5, 6, 11, 1, R('wood', 1));
-      px(cx - 5, 14, 11, 1, R('wood', 1));
-      px(cx - 5, 6, 1, 9, R('wood', 2));
-      px(cx + 5, 6, 1, 9, R('wood', 2));
-      if (budding) {
-        fruit(px, cx - 4, 9, 2, col.fruit, col.outline);
-        if (mature) fruit(px, cx + 2, 11, 2, col.fruit, col.outline);
-      }
-    } else if (crop.id === 'frostPea') {
-      px(cx - 5, 10, 10, 1, col.leaf);
-      px(cx - 5, 7, 10, 1, col.leaf);
-      if (budding) {
-        px(cx - 4, 11, 4, 2, col.outline); px(cx - 3, 11, 3, 1, col.fruit);
-        px(cx + 1, 8, 4, 2, col.outline); px(cx + 2, 8, 3, 1, col.fruit);
-        px(cx - 2, 5, 1, 1, R('water', 5));
-      }
-    } else { // melon
-      px(cx - 6, 14, 13, 1, col.stem);
-      if (budding) {
-        px(cx - 4, 11, 9, 5, col.outline);
-        px(cx - 3, 12, 7, 3, col.fruit);
-        px(cx - 1, 12, 1, 3, R('grass', 1));
-        px(cx + 2, 12, 1, 3, R('grass', 1));
-        px(cx - 3, 12, 2, 1, C('--color-white'));
-      }
-    }
-  }
-
-  function drawTreeCrop(px, crop, stage, maxStage, col) {
-    if (sprout(px, stage, col)) return;
-    const h = 4 + Math.round((stage / maxStage) * 8);
-    const mature = stage >= maxStage;
-    const budding = stage >= maxStage - 1;
-    const cx = 8;
-    px(cx - 1, 16 - h, 3, h, R('wood', 0));
-    px(cx, 16 - h, 1, h, R('wood', 3));
-    px(cx - 5, 11 - Math.floor(h / 2), 11, 4, col.outline);
-    px(cx - 4, 11 - Math.floor(h / 2), 9, 3, col.leaf);
-    px(cx - 3, 8 - Math.floor(h / 2), 7, 3, col.leaf);
-    if (budding) {
-      const star = (x, y) => {
-        px(x + 1, y - 1, 1, 5, col.fruit);
-        px(x - 1, y + 1, 5, 1, col.fruit);
-        px(x, y, 3, 3, col.fruit);
-        px(x + 1, y, 1, 1, C('--color-white'));
-      };
-      star(cx - 4, 10 - Math.floor(h / 2));
-      if (mature) star(cx + 2, 7 - Math.floor(h / 2));
-    }
-  }
+  const cropSpriteHeight = cropArt.spriteHeight;
 
   function cropSprite(crop, stage, withered = false, seasonName = 'Spring') {
     const maxStage = Math.max(1, crop.stages - 1);
     const s = clamp(Math.round(stage), 0, maxStage);
     const key = `crop|${crop.id}|${s}|${withered ? 1 : 0}|${seasonName}`;
-    return cache.get(key, 16, 20, (px) => {
-      const col = cropColors(crop, withered);
-      if (crop.id === 'turnip' || crop.id === 'potato' || crop.id === 'winterRoot' || crop.id === 'carrot') {
-        drawRootCrop(px, crop, s, maxStage, col);
-      } else if (crop.id === 'tomato' || crop.id === 'corn' || crop.id === 'frostPea' || crop.id === 'melon') {
-        drawVineCrop(px, crop, s, maxStage, col);
-      } else if (crop.id === 'starfruit') {
-        drawTreeCrop(px, crop, s, maxStage, col);
-      } else {
-        drawBushCrop(px, crop, s, maxStage, col);
-      }
-      if (withered) {
-        px(3, 6, 2, 1, R('stone', 1));
-        px(11, 9, 2, 1, R('stone', 1));
-      }
+    return cache.get(key, 16, cropSpriteHeight(crop), (px) => {
+      if (withered) cropArt.witheredSprite(px, crop);
+      else cropArt.cropSpriteDraw(px, crop, s, maxStage);
     });
   }
 

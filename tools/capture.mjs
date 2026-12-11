@@ -97,6 +97,12 @@ const VIEWS = [
     caption: 'VILLAGE / NIGHT / RAIN',
     view: { x: 45 * 16, y: 15 * 16, w: 320, h: 200 },
     game: makeGame({ hour: 22, weather: 'rain' })
+  },
+  {
+    name: 'snow',
+    caption: 'SNOW / WINTER FIELD',
+    view: { x: 5 * 16, y: 14 * 16, w: 320, h: 190 },
+    game: makeGame({ season: 3, field: true })
   }
 ];
 
