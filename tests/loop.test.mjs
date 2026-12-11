@@ -86,6 +86,22 @@ eq(game.getHotbar().length, 9, 'hotbar fills 9 slots (7 tools + 2 quick seeds)')
 ok(!game.blocked(game.s.player.x, game.s.player.y), 'player spawn is walkable');
 ok(['sun', 'rain', 'snow'].includes(game.s.weather), 'weather initialised');
 
+console.log('--- 1b. 1.1.0 crop balance -------------------------------------');
+// Base prices are the 1.1.0 balance targets; seed costs and growth days are
+// unchanged from 1.0.0 and stay in data/crops.json.
+const expectedBalance = {
+  turnip: [12, 2, 30], potato: [18, 3, 30], winterRoot: [14, 2, 34],
+  carrot: [26, 3, 40], strawberry: [40, 4, 27], tomato: [55, 4, 50],
+  corn: [70, 5, 120], pumpkin: [95, 5, 295], blueberry: [60, 4, 140],
+  emberPepper: [90, 5, 190], melon: [120, 6, 280], starfruit: [180, 6, 420],
+  moonbloom: [240, 7, 560], frostPea: [300, 6, 640]
+};
+for (const [id, [seedCost, days, price]] of Object.entries(expectedBalance)) {
+  const crop = data.cropsById[id];
+  eq([crop.seedCost, crop.daysToMature, crop.baseSellPrice], [seedCost, days, price],
+    `${id}: seed cost ${seedCost}g, ${days} days, base ${price}g`);
+}
+
 console.log('--- 2. wide seeded world ---------------------------------------');
 ok(game.s.cols === 72 && game.s.rows === 44, 'world is wide (72x44)');
 eq(game.s.terrain.length, game.s.cols * game.s.rows, 'terrain grid covers the world');
