@@ -49,6 +49,27 @@ export function inSeason(state, data, crop) {
   return crop.seasons.includes(seasonName(state, data));
 }
 
+/** Day-of-season a crop planted and watered today would be harvestable. */
+export function finishDay(state, data, crop, tier) {
+  return state.time.day + neededDays(data, crop, tier);
+}
+
+/**
+ * Readiness of a crop planted right now: whether it is in season, which
+ * day-of-season it would ripen, and whether that lands before the season ends.
+ */
+export function seasonStatus(state, data, crop, tier) {
+  const season = seasonName(state, data);
+  const inSeasonNow = crop.seasons.includes(season);
+  const ready = inSeasonNow ? finishDay(state, data, crop, tier) : null;
+  return {
+    season,
+    inSeason: inSeasonNow,
+    ready,
+    fits: inSeasonNow && ready <= data.config.time.daysPerSeason
+  };
+}
+
 /** Called once at the end of every day (before nextDay). */
 export function processDay(state, data) {
   const cfg = data.config.growth;

@@ -514,8 +514,12 @@ export class Game {
     this.addXp(Leveling.xpFor(this.data, 'plant') + (first ? Leveling.xpFor(this.data, 'discover') : 0), 'plant', x, y);
     this.emit('fx', { x, y, text: first ? `Discovered ${crop.name}!` : `Planted ${crop.name}`, kind: 'text' });
     if (first) this.emit('toast', `Crop Journal updated: ${crop.name}.`);
-    if (this.config.growth.outOfSeasonPauses && !Growth.inSeason(this.s, this.data, crop)) {
+    const season = Growth.seasonStatus(this.s, this.data, crop, this.s.selectedFertilizer);
+    if (this.config.growth.outOfSeasonPauses && !season.inSeason) {
       this.emit('toast', `${crop.name} is out of season (${crop.seasons.join('/')}); growth is paused.`);
+    } else if (season.inSeason && !season.fits) {
+      const need = Growth.neededDays(this.data, crop, this.s.selectedFertilizer);
+      this.emit('toast', `${crop.name} needs ${need} watered days and will not ripen before the ${season.season} ends.`);
     }
     this.emit('fx', { x, y, kind: 'leaf' });
     this.emit('sound', 'plant');
@@ -567,9 +571,15 @@ export class Game {
       if (crop.regrow) {
         // A regrowing plant can always be cleared with the scythe; the UI
         // confirms first so an unripe plant is never removed by accident.
+        const season = Growth.seasonStatus(this.s, this.data, crop, t.fert);
+        const ripeNote = !season.inSeason
+          ? ` It is out of season (${season.season}) and will not grow until the season changes.`
+          : season.fits
+            ? ` It would ripen on day ${season.ready} of ${this.data.config.time.daysPerSeason}.`
+            : ` It cannot ripen before the ${season.season} ends.`;
         this.emit('confirm', {
           kind: 'remove-crop', x, y, name: crop.name,
-          message: `Remove the ${crop.name} plant? It is not ripe yet, so removing it loses the plant and its unharvested fruit.`
+          message: `Remove the ${crop.name} plant? It is not ripe yet, so removing it loses the plant and its unharvested fruit.${ripeNote}`
         });
         return 0;
       }

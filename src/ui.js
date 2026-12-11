@@ -8,6 +8,7 @@ import { THEME_TOKENS } from './theme.js';
 import * as Time from './systems/time.js';
 import * as Leveling from './systems/leveling.js';
 import * as Economy from './systems/economy.js';
+import * as Growth from './systems/growth.js';
 import * as Journal from './systems/journal.js';
 import * as Requests from './systems/requests.js';
 import {itemSpriteHTML,inventoryGridHTML,inventoryGroups,inventoryDetailsHTML} from './item-ui.js';
@@ -285,7 +286,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         }).join('');
       }
     } else if (tab === 'seeds') {
-      body = `<p class="hint-line">Locked entries appear as silhouettes with their unlock requirement. New crops come from leveling up and from rebirth tiers.</p>`;
+      body = `<p class="hint-line">Seeds are bought here and planted from the inventory (right pane) or the seed hotbar slot. Water daily. Season, regrow and ripening info is shown for every seed below.</p>`;
       body += `<div class="card-grid">${data.crops.map((c) => {
         const unlocked = Economy.isCropUnlocked(data, s, c);
         if (!unlocked) {
@@ -296,9 +297,17 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
             <small class="req">Locked: ${esc(Economy.unlockRequirement(data, c))}</small>
             <button class="btn small" data-action="locked-seed" data-id="${c.id}">Locked</button></div>`;
         }
+        const status = Growth.seasonStatus(s, data, c, s.selectedFertilizer);
+        const regrow = c.regrow ? ` · regrows every ${c.regrow} days` : '';
+        const readyLine = !status.inSeason
+          ? `Out of season (${esc(c.seasons.join(' / '))})`
+          : status.fits
+            ? `Ready day ${status.ready} of ${data.config.time.daysPerSeason}`
+            : `Won't ripen before the ${esc(status.season)} ends (ready day ${status.ready})`;
         return `<div class="shop-card">${itemSpriteHTML(data,`seed:${c.id}`)}
-          <b>${esc(c.name)}</b><small>${esc(c.seasons.join(' / '))} · ${c.daysToMature} days</small>
+          <b>${esc(c.name)}</b><small>${esc(c.seasons.join(' / '))} · ${c.daysToMature} days${regrow}</small>
           <small>base ${c.baseSellPrice}g · compost ${c.compostYield}</small>
+          <small class="${status.fits ? 'muted' : 'req'}">${readyLine}</small>
           <small class="price">${c.seedCost}g per seed · have ${s.inventory.seeds[c.id] || 0}</small>
           <div class="card-actions">
             <button class="btn small" data-action="buy-seed" data-id="${c.id}" data-qty="1">Buy 1</button>
@@ -430,7 +439,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <small>${esc(Economy.unlockRequirement(data, c))}</small><small>Not discovered</small></div>`;
       }
       return `<div class="journal-card">${swatchForCrop(c)}<b>${esc(c.name)}</b>
-        <small>${esc(c.seasons.join(' / '))} · ${c.daysToMature} days</small>
+        <small>${esc(c.seasons.join(' / '))} · ${c.daysToMature} days${c.regrow ? ` · regrows every ${c.regrow} days` : ''}</small>
         <small>base ${c.baseSellPrice}g · compost ${c.compostYield}</small>
         <small class="${harvested ? 'done' : 'req'}">${harvested ? 'Harvested' : 'Not harvested yet'}</small>
         <small class="muted">${esc(c.blurb)}</small></div>`;

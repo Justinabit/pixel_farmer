@@ -182,6 +182,34 @@ eq(Growth.neededDays(data, data.cropsById.corn, null), 5, 'corn: 5 days plain');
 eq(Growth.neededDays(data, data.cropsById.corn, 'basic'), 4, 'corn: 4 days with basic');
 eq(Growth.neededDays(data, data.cropsById.corn, 'quality'), 3, 'corn: 3 days with quality');
 
+console.log('--- 4b. planting-time season + ripeness info (1.1.0) -------------');
+// Planting info is derived, not hardcoded per crop.
+{
+  // Spring planting: turnip fits, tomato is out of season, frost pea is out.
+  const season = Growth.seasonStatus(game.s, data, data.cropsById.turnip, null);
+  eq(season.season, 'Spring', 'season status names the current season');
+  ok(season.inSeason, 'turnip is in season in Spring');
+  eq(season.ready, game.s.time.day + 2, 'ready day = today + plain days');
+  ok(season.fits, 'a turnip planted on day 1 ripens in time');
+  const off = Growth.seasonStatus(game.s, data, data.cropsById.frostPea, null);
+  ok(!off.inSeason, 'frost pea is out of season in Spring');
+  eq(off.ready, null, 'out-of-season crop has no ready day');
+  // Planting a crop late in its season must warn.
+  game.s.time.day = data.config.time.daysPerSeason;   // last day of Spring
+  const late = Growth.seasonStatus(game.s, data, data.cropsById.turnip, null);
+  ok(late.inSeason && !late.fits, 'late-season planting cannot finish');
+  eq(late.ready, game.s.time.day + 2, 'ready day still reported past the season end');
+  game.s.time.day = 1;
+}
+// The market/seed copy is driven by seasonStatus + crop.regrow.
+{
+  const uiSrc = readFileSync(join(root, 'src', 'ui.js'), 'utf8');
+  const invSrc = readFileSync(join(root, 'src', 'item-ui.js'), 'utf8');
+  ok(uiSrc.includes('Growth.seasonStatus'), 'seed cards read the season status');
+  ok(uiSrc.includes('regrows every'), 'seed cards advertise regrowing crops');
+  ok(invSrc.includes('regrows every'), 'inventory seed details advertise regrowing crops');
+}
+
 console.log('--- 5. growth only when watered ---------------------------------');
 game.s.stamina = data.config.stamina.max;
 game.sleep();                                   // day 1 -> 2, tile was watered
