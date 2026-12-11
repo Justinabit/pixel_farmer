@@ -8,10 +8,12 @@ import { THEME_TOKENS } from './theme.js';
 import * as Time from './systems/time.js';
 import * as Leveling from './systems/leveling.js';
 import * as Economy from './systems/economy.js';
+import * as Growth from './systems/growth.js';
 import * as Journal from './systems/journal.js';
 import * as Requests from './systems/requests.js';
 import {itemSpriteHTML,inventoryGridHTML,inventoryGroups,inventoryDetailsHTML} from './item-ui.js';
 import {worldItemId} from './art/items.js';
+import { APP_VERSION } from './version.js';
 import { ZOOM_STEPS, isValidZoom } from './art/view.js';
 
 const TOKEN_SET = new Set(THEME_TOKENS);
@@ -46,6 +48,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   let inventoryOpener = null;
   let rebirthStep = 0;
   let dialogueLine = 0;
+  let confirmState = null;
   let bannerTimer = null;
   let lastHotbarActive = null;
 
@@ -228,6 +231,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       case 'rebirth': return rebirthHTML(g);
       case 'sleep': return sleepHTML(g);
       case 'logout': return logoutHTML();
+      case 'confirm': return confirmHTML(p);
       default: return head('Panel') + '<p>Unknown panel.</p>';
     }
   }
@@ -283,7 +287,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         }).join('');
       }
     } else if (tab === 'seeds') {
-      body = `<p class="hint-line">Locked entries appear as silhouettes with their unlock requirement. New crops come from leveling up and from rebirth tiers.</p>`;
+      body = `<p class="hint-line">Seeds are bought here and planted from the inventory (right pane) or the seed hotbar slot. Water daily. Season, regrow and ripening info is shown for every seed below.</p>`;
       body += `<div class="card-grid">${data.crops.map((c) => {
         const unlocked = Economy.isCropUnlocked(data, s, c);
         if (!unlocked) {
@@ -294,9 +298,17 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
             <small class="req">Locked: ${esc(Economy.unlockRequirement(data, c))}</small>
             <button class="btn small" data-action="locked-seed" data-id="${c.id}">Locked</button></div>`;
         }
+        const status = Growth.seasonStatus(s, data, c, s.selectedFertilizer);
+        const regrow = c.regrow ? ` · regrows every ${c.regrow} days` : '';
+        const readyLine = !status.inSeason
+          ? `Out of season (${esc(c.seasons.join(' / '))})`
+          : status.fits
+            ? `Ready day ${status.ready} of ${data.config.time.daysPerSeason}`
+            : `Won't ripen before the ${esc(status.season)} ends (ready day ${status.ready})`;
         return `<div class="shop-card">${itemSpriteHTML(data,`seed:${c.id}`)}
-          <b>${esc(c.name)}</b><small>${esc(c.seasons.join(' / '))} · ${c.daysToMature} days</small>
+          <b>${esc(c.name)}</b><small>${esc(c.seasons.join(' / '))} · ${c.daysToMature} days${regrow}</small>
           <small>base ${c.baseSellPrice}g · compost ${c.compostYield}</small>
+          <small class="${status.fits ? 'muted' : 'req'}">${readyLine}</small>
           <small class="price">${c.seedCost}g per seed · have ${s.inventory.seeds[c.id] || 0}</small>
           <div class="card-actions">
             <button class="btn small" data-action="buy-seed" data-id="${c.id}" data-qty="1">Buy 1</button>
@@ -318,6 +330,13 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <span class="row-num">${f.cost}g</span>
           <button class="btn small" data-action="buy-fert" data-tier="${tier}" data-qty="1">Buy 1</button>
           <button class="btn small" data-action="buy-fert" data-tier="${tier}" data-qty="5">Buy 5</button></div>`).join('');
+      const sp = data.items.sprinkler;
+      const sprinklerCount = s.inventory.sprinklers || 0;
+      body += `<h3>Sprinklers</h3>
+        <div class="row">${itemSpriteHTML(data,'sprinkler')}<div class="row-main"><b>${esc(sp.name)}</b><small>${esc(sp.note)}</small></div>
+        <span class="row-num">${sp.cost}g + ${sp.stoneCost} stone</span>
+        <button class="btn small ${s.level < sp.requiredLevel ? 'disabled' : ''}" data-action="buy-sprinkler">${s.level < sp.requiredLevel ? `Needs LV ${sp.requiredLevel}` : 'Buy'}</button></div>
+        <p class="hint-line">You have ${sprinklerCount} Sprinkler${sprinklerCount === 1 ? '' : 's'}. Select one in your inventory, then press E on an owned empty tile to place it. Walk up to a placed Sprinkler and press E to pick it up.</p>`;
       body += `<h3>Tool upgrades <span class="muted">bigger areas, faster clearing</span></h3>`;
       for (const tool of Object.keys(data.items.toolUpgrades)) {
         const info = g.upgradeInfo(tool);
@@ -421,7 +440,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <small>${esc(Economy.unlockRequirement(data, c))}</small><small>Not discovered</small></div>`;
       }
       return `<div class="journal-card">${swatchForCrop(c)}<b>${esc(c.name)}</b>
-        <small>${esc(c.seasons.join(' / '))} · ${c.daysToMature} days</small>
+        <small>${esc(c.seasons.join(' / '))} · ${c.daysToMature} days${c.regrow ? ` · regrows every ${c.regrow} days` : ''}</small>
         <small>base ${c.baseSellPrice}g · compost ${c.compostYield}</small>
         <small class="${harvested ? 'done' : 'req'}">${harvested ? 'Harvested' : 'Not harvested yet'}</small>
         <small class="muted">${esc(c.blurb)}</small></div>`;
@@ -437,7 +456,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const rows = s.requests.length ? s.requests.map((r) => {
       const have = s.inventory.crops[r.cropId] || 0;
       const npc = data.npcs.find((n) => n.id === r.npcId);
-      const line = Requests.requestLine(s, data, r).replace(/^TODO placeholder:\s*/i, '');
+      const line = Requests.requestLine(s, data, r);
       return `<div class="request-card ${r.completed ? 'done' : ''}">
         <div class="request-head">${swatch(npc?.palette.shirt || '--color-wood')}<b>${esc(r.npcName)}</b><span class="muted">${esc(npc?.role || '')}</span></div>
         <p class="request-line">"${esc(line)}"</p>
@@ -455,7 +474,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const s = g.s;
     const data = g.data;
     const lines = npc.dialogue || ['The valley feels peaceful today.'];
-    const line = lines[dialogueLine % lines.length].replace(/^TODO placeholder:\s*/i, '');
+    const line = lines[dialogueLine % lines.length];
     const req = s.requests.find((r) => r.npcId === npc.id && !r.completed);
     const have = req ? (s.inventory.crops[req.cropId] || 0) : 0;
     return head(`${npc.name}  ·  ${npc.role}`, 'Villager') + `
@@ -463,7 +482,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         <div class="portrait">${swatch(npc.palette.hat)}<div class="portrait-face">${swatch(npc.palette.hair)}<div class="portrait-shirt">${swatch(npc.palette.shirt)}</div></div></div>
         <blockquote>"${esc(line)}"</blockquote>
         ${req ? `<div class="row">${swatchForCrop(data.cropsById[req.cropId])}
-          <div class="row-main"><b>${esc(Requests.requestLine(s, data, req).replace(/^TODO placeholder:\s*/i, ''))}</b>
+          <div class="row-main"><b>${esc(Requests.requestLine(s, data, req))}</b>
           <small>${req.qty} ${esc(req.cropName)} (have ${have}) · ${formatMoney(req.rewardCash)} + ${req.rewardXp} XP</small></div>
           <button class="btn small ${have < req.qty ? 'disabled' : ''}" data-action="deliver-request" data-id="${esc(req.id)}">Deliver</button></div>` : ''}
       </div>` + foot(`
@@ -487,7 +506,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         </div>
         <h3>Controls</h3>
         <p class="hint-line">WASD / arrows move · E or Space interact (clear, plant, talk, forage) · Q drink Energy Drink · 1-9 hotbar (1 Axe, 2 Pickaxe, 3 Hoe, 4 Watering Can, 5 Scythe, 6 Seeds, 7 Fertilizer) · I inventory · G goals · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click a nearby tile to face and interact with it.</p>
-      </div>` + foot('<span class="muted">Progress autosaves on sleep and every few minutes.</span>');
+      </div>` + foot(`<span class="muted">Pixel Farmer v${APP_VERSION} · progress autosaves on sleep and every few minutes.</span>`);
   }
 
   function settingsHTML() {
@@ -581,6 +600,14 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         <button class="btn danger" data-action="confirm-logout">Logout</button>`);
   }
 
+  function confirmHTML(p) {
+    return head(p.title || 'Please confirm', 'This action needs a yes or no') + `
+      <div class="panel-body"><p class="warning">${esc(p.message || 'Are you sure?')}</p>
+      ${p.name ? `<p class="hint-line">${esc(p.name)}</p>` : ''}</div>` +
+      foot(`<button class="btn" data-action="confirm-no">Keep it</button>
+        <button class="btn danger" data-action="confirm-yes">Yes, continue</button>`);
+  }
+
   // ---- panel stack --------------------------------------------------------
   function renderPanels() {
     const oldBody=panelLayer.querySelector('.inventory-body'),oldScroll=oldBody?.scrollTop||0;
@@ -649,6 +676,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
 
   function showLevelUp(info) { pushPanel('levelup', { info }); }
   function showDialogue(npc) { openPanel('dialogue', { npc }); }
+  function showConfirm(payload) { confirmState = payload || null; openPanel('confirm', payload); }
   function showDay(info) { showBanner(`DAY ${info.day}  ·  ${info.season.toUpperCase()}${info.weather ? `  ·  ${info.weather.toUpperCase()}` : ''}`); }
 
   // ---- actions ------------------------------------------------------------
@@ -664,12 +692,18 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       case 'set-tool': g.setTool(Number(d.index)); refresh(); return;
       case 'select-seed': g.setSelectedSeed(d.id); break;
       case 'select-fert': g.setSelectedFertilizer(d.tier); break;
+      case 'select-sprinkler':
+        g.setPlacingSprinkler(true);
+        closePanel();
+        toast('Sprinkler selected. Walk to an owned empty tile and press E to place it. Press 1-7 to cancel.');
+        return;
       case 'sell': g.sellCrop(d.id, Number(d.qty)); break;
       case 'sell-all': g.sellAll(); break;
       case 'sell-resource': g.sellResource(d.id, Number(d.qty)); break;
       case 'buy-seed': g.buySeed(d.id, Number(d.qty)); break;
       case 'buy-fert': g.buyFertilizer(d.tier, Number(d.qty)); break;
       case 'buy-energy-drink': g.buyEnergyDrink(Number(d.qty)); break;
+      case 'buy-sprinkler': g.buySprinkler(); break;
       case 'drink-energy': g.drinkEnergy(); break;
       case 'buy-upgrade': g.buyUpgrade(d.tool); break;
       case 'buy-compost-upgrade': g.buyCompostUpgrade(); break;
@@ -717,6 +751,14 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         renderPanels();
         onLogout?.();
         return;
+      case 'confirm-no': confirmState = null; closePanel(); return;
+      case 'confirm-yes': {
+        const payload = confirmState;
+        confirmState = null;
+        closePanel();
+        if (payload?.kind === 'remove-crop') g.removeCrop(payload.x, payload.y);
+        return;
+      }
       default: break;
     }
     refresh();
@@ -787,7 +829,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
 
   return {
     refresh, refreshClock, toast, showBanner, openPanel, closePanel, togglePanel,
-    pushPanel, handleEscape, isPanelOpen, showLevelUp, showDialogue, showDay,
+    pushPanel, handleEscape, isPanelOpen, showLevelUp, showDialogue, showConfirm, showDay,
     renderPanels, refreshTheme: () => { if (stack.length) renderPanels(); }
   };
 }

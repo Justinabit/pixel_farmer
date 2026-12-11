@@ -185,6 +185,9 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   if (phase.alpha < 0.42) drawCloudShadows(ctx, C, view, t, s.weather === 'rain');
 
   // ---- plot borders / locked fields ---------------------------------------
+  // The dark wilds tint and the border sit under objects and trees; the price
+  // sign is deferred until after the entity pass so it always stays readable.
+  const lockedSigns = [];
   for (const plot of data.plots) {
     const bx = plot.x * TILE, by = plot.y * TILE;
     const bw = plot.w * TILE, bh = plot.h * TILE;
@@ -200,34 +203,17 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
       }
       outline(bx, by, bw, bh, alphaOf(R('wood', 1), 0.9), 1);
       const cost = Economy.expansionCost(data, s, plot);
-      label(`${plot.name.toUpperCase()}  LV ${plot.requiredLevel}  ${cost}g`,
-        bx + bw / 2, by + bh / 2, 8, C('--color-cream'), R('wood', 1));
+      lockedSigns.push({
+        text: `${plot.name.toUpperCase()}  LV ${plot.requiredLevel}  ${cost}g`,
+        cx: bx + bw / 2, cy: by + bh / 2
+      });
     }
   }
 
-  // ---- cached tilled soil + crop sprites ----------------------------------
+  // ---- cached tilled soil --------------------------------------------------
   art.terrain.drawSoil(ctx, view);
-  for (let y = y0; y < y1; y++) {
-    for (let x = x0; x < x1; x++) {
-      const tile = s.tiles[y * COLS + x];
-      if (!tile.crop) continue;
-      const crop = data.cropsById[tile.crop.id];
-      if (!crop) continue;
-      const bx = x * TILE, by = y * TILE;
-      const stage = Growth.stageOf(data, tile);
-      const sprite = art.sprites.cropSprite(crop, stage, tile.crop.withered, season.name);
-      const sway = reduced || stage === 0 ? 0 : Math.round(Math.sin(t * 1.9 + x * 7 + y * 13));
-      ctx.drawImage(sprite, bx + sway, by - 4, sprite.width, sprite.height);
-      if (Growth.isMature(data, tile) && !tile.crop.withered) {
-        const bob = reduced ? 0 : (Math.sin(t * 3 + x) > 0 ? 0 : 1);
-        const frame = reduced ? 0 : (Math.sin(t * 4 + x) > 0 ? 1 : 0);
-        const star = art.sprites.sparkle(frame);
-        ctx.drawImage(star, bx + 9, by - 3 + bob, star.width, star.height);
-      }
-    }
-  }
 
-  // ---- y-sorted entities (structures, objects, characters) ------------------
+  // ---- y-sorted entities (crops, structures, objects, characters) ----------
   const entities = [];
   const shakeMap = new Map();
   for (const f of fx) {
@@ -424,8 +410,47 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
     }
   });
 
+  // ---- crops join the same y-sorted pass ----------------------------------
+  // Tall crops rise above their tile, so they are sorted by their feet (the
+  // tile bottom) and can overlap the farmer and objects correctly in both
+  // directions. The sprite is bottom-aligned to the tile, exactly as in the
+  // approved sample sheet.
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const tile = s.tiles[y * COLS + x];
+      if (!tile.crop) continue;
+      const crop = data.cropsById[tile.crop.id];
+      if (!crop) continue;
+      const bx = x * TILE, by = y * TILE;
+      const stage = Growth.stageOf(data, tile);
+      // A harvested regrowing plant keeps its own leafy regrowth look until it
+      // ripens again; a ripe plant shows its produce as usual.
+      const regrowing = Growth.isRegrowing(data, tile)
+        && !Growth.isMature(data, tile) && !tile.crop.withered;
+      const sprite = art.sprites.cropSprite(crop, stage, tile.crop.withered, season.name, regrowing);
+      const sway = reduced || stage === 0 ? 0 : Math.round(Math.sin(t * 1.9 + x * 7 + y * 13));
+      const ripe = Growth.isMature(data, tile) && !tile.crop.withered;
+      const bob = ripe && !reduced ? (Math.sin(t * 3 + x) > 0 ? 0 : 1) : 0;
+      const frame = ripe && !reduced ? (Math.sin(t * 4 + x) > 0 ? 1 : 0) : 0;
+      const star = ripe ? art.sprites.sparkle(frame) : null;
+      const dy = by + TILE - sprite.height;
+      entities.push({
+        y: by + TILE,
+        draw: () => {
+          ctx.drawImage(sprite, bx + sway, dy, sprite.width, sprite.height);
+          if (star) ctx.drawImage(star, bx + 9, dy + 2 + bob, star.width, star.height);
+        }
+      });
+    }
+  }
+
   entities.sort((a, b) => a.y - b.y);
   for (const e of entities) e.draw();
+
+  // Locked-field signs are drawn last so they read above objects and trees.
+  for (const sign of lockedSigns) {
+    label(sign.text, sign.cx, sign.cy, 8, C('--color-cream'), R('wood', 1));
+  }
 
   // ---- facing tile highlight ----------------------------------------------
   const f = targetTile;

@@ -374,6 +374,13 @@
       "w": 32,
       "h": 32,
       "name": "Energy Drink"
+    },
+    "sprinkler": {
+      "x": 160,
+      "y": 192,
+      "w": 32,
+      "h": 32,
+      "name": "Sprinkler"
     }
   }
 }

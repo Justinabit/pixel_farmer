@@ -10,6 +10,7 @@ import { seededRandom, clamp } from '../util.js';
 import { alphaOf } from '../theme.js';
 import { ramp, seasonPalette, OUTLINE_TOKEN } from './palette.js';
 import { createCanvas, painter, createSpriteCache, cornerArc, dither } from './surface.js';
+import { createCropSampleArt } from './crop-samples.js';
 
 const PRIORITY = { grass: 0, dirt: 0, sand: 1, path: 2, tilled: 3, water: 4 };
 const KIND_CODE = { grass: 1, dirt: 2, sand: 3, path: 4, water: 5 };
@@ -42,6 +43,8 @@ export function createTerrainArt(data, theme, C) {
   const COUNT = COLS * ROWS;
   const R = (material, index) => ramp(C, material, index);
   const ink = C(OUTLINE_TOKEN);
+  // Approved tilled-soil art, shared with the sample previews.
+  const cropArt = createCropSampleArt(C);
 
   const terrainCanvas = createCanvas(WORLD_W, WORLD_H);
   const soilCanvas = createCanvas(WORLD_W, WORLD_H);
@@ -359,65 +362,12 @@ export function createTerrainArt(data, theme, C) {
   function drawTilledTile(px, game, x, y, tile, bx, by) {
     const n = isTilled(game, x, y - 1), e = isTilled(game, x + 1, y);
     const s = isTilled(game, x, y + 1), w = isTilled(game, x - 1, y);
-    const body = soilRamp(tile, 2);
-    const dark = soilRamp(tile, 0);
-    const trough = soilRamp(tile, 1);
-    const ridge = soilRamp(tile, 3);
-    const lit = soilRamp(tile, 4);
-    px(bx, by, TILE, TILE, body);
-
-    // Rounded corners show the underlying terrain where the plot ends.
-    if (!n && !w) sctx.clearRect(bx, by, 2, 2);
-    if (!n && !e) sctx.clearRect(bx + 14, by, 2, 2);
-    if (!s && !e) sctx.clearRect(bx + 14, by + 14, 2, 2);
-    if (!s && !w) sctx.clearRect(bx, by + 14, 2, 2);
-
-    // Connected outline: only exposed edges get a dark colored rim.
-    if (!n) px(bx + 2, by, 12, 1, dark);
-    if (!s) px(bx + 2, by + 15, 12, 1, dark);
-    if (!w) px(bx, by + 2, 1, 12, dark);
-    if (!e) px(bx + 15, by + 2, 1, 12, dark);
-    if (!n && !w) cornerArc(px, bx, by, dark, 'nw');
-    if (!n && !e) cornerArc(px, bx, by, dark, 'ne');
-    if (!s && !e) cornerArc(px, bx, by, dark, 'se');
-    if (!s && !w) cornerArc(px, bx, by, dark, 'sw');
-
-    // Furrows continue seamlessly into tilled neighbours.
-    const horizontal = w || e || (!n && !s);
-    for (let i = 0; i < 3; i++) {
-      if (horizontal) {
-        const fy = by + 4 + i * 4;
-        const x0 = w ? bx : bx + 2;
-        const x1 = e ? bx + TILE : bx + TILE - 2;
-        px(x0, fy, x1 - x0, 2, trough);
-        px(x0, fy - 1, x1 - x0, 1, ridge);
-        px(x0 + 1, fy + 2, Math.max(1, x1 - x0 - 2), 1, alphaOf(lit, 0.55));
-      } else {
-        const fx = bx + 4 + i * 4;
-        const y0 = n ? by : by + 2;
-        const y1 = s ? by + TILE : by + TILE - 2;
-        px(fx, y0, 2, y1 - y0, trough);
-        px(fx - 1, y0, 1, y1 - y0, ridge);
-        px(fx + 2, y0 + 1, 1, Math.max(1, y1 - y0 - 2), alphaOf(lit, 0.55));
-      }
-    }
-
-    if (tile.watered) {
-      const wetKey = `${worldSeed}|wet|${x}|${y}`;
-      const r = seededRandom(wetKey);
-      px(bx + 2 + Math.floor(r * 8), by + 12, 4, 1, alphaOf(R('water', 3), 0.6));
-      px(bx + 9, by + 2 + Math.floor(r * 7), 3, 1, R('water', 4));
-      px(bx + 5, by + 7, 2, 1, alphaOf(R('water', 5), 0.75));
-      px(bx + 1, by + 1, 14, 1, alphaOf(R('water', 4), 0.18));
-    } else {
-      px(bx + 2, by + 2, 12, 1, alphaOf(lit, 0.4));
-    }
-    if (tile.fert) {
-      const f = tile.fert === 'quality' ? C('--color-gold') : C('--color-hay');
-      px(bx + 3, by + 3, 1, 1, f);
-      px(bx + 12, by + 12, 2, 1, f);
-      px(bx + 5, by + 13, 1, 1, f);
-    }
+    // Approved soil tile: rounded transparent corners, connected rims, soft
+    // furrows that continue into tilled neighbours, pebbles, wet highlights
+    // and fertilizer marks. `corner` stays null so the plot edge lets the
+    // underlying terrain show through.
+    cropArt.drawSoilTile(px, !!tile.watered, tile.fert || null,
+      { n, e, s, w }, `${worldSeed}|${x}|${y}`, null, bx, by);
 
     // Water outranks tilled soil; blend a shore strip into the plot edge.
     for (const side of SIDES) {

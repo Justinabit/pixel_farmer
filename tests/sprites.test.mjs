@@ -21,6 +21,7 @@ import { buildData } from '../src/config.js';
 import { createNewState } from '../src/state.js';
 import { Game } from '../src/game.js';
 import { drawWorldScene } from '../src/renderer.js';
+import * as Growth from '../src/systems/growth.js';
 import { idlePose, walkFps, WALK_POSES, FOOT_TRAVEL } from '../src/art/farmer-motion.js';
 import { FakeCanvas, decodePNG, installFakeDOM } from '../tools/pixel-canvas.mjs';
 
@@ -600,6 +601,43 @@ for (const zoom of ZOOM_STEPS) {
 {
   const { renderer } = makeRenderer({ cssW: 420, cssH: 640, dpr: 2, zoom: undefined, sheet: false });
   eq(renderer.zoom, 2, 'a narrow viewport with no saved zoom renders at 2x');
+}
+
+// ---- tall crops join the y-sorted pass ------------------------------------
+// Corn rises above its tile. Sorted by the feet, it must be drawn behind a
+// farmer standing south of it and in front of a farmer standing north.
+{
+  const cropX = 47, cropY = 33;
+  const view = { x: 44 * 16, y: 30 * 16, w: 8 * 16, h: 8 * 16 };
+  const playerSheet = { ...FARMER_SHEET, ready: true, status: 'ready', image: solid };
+  const renderSorted = (playerY) => {
+    const g = quietGame(47.5, playerY, 'down');
+    const tile = g.s.tiles[cropY * g.s.cols + cropX];
+    tile.object = null; tile.tilled = true;
+    tile.crop = Growth.createCrop('corn');
+    tile.crop.progress = data.cropsById.corn.daysToMature;
+    const canvas = new FakeCanvas();
+    canvas.width = view.w; canvas.height = view.h;
+    const ctx = canvas.getContext('2d');
+    const calls = [];
+    ctx.drawImage = (image, ...args) => { calls.push({ image, args }); };
+    drawWorldScene(ctx, g, data, theme, 9.5, [], view,
+      { playerSheet, reducedMotion: true });
+    const crop = calls.find((c) => c.image !== solid && c.image.width === 16 && c.image.height === 28);
+    const player = calls.find((c) => c.image === solid);
+    return { crop, player, calls };
+  };
+  const dy = cropY * 16 + 16 - 28;
+  const south = renderSorted(34.5);
+  ok(south.crop && south.player, 'a ripe corn sprite and the farmer both draw');
+  eq(south.crop.args, [cropX * 16, dy, 16, 28], 'a tall crop is bottom-aligned to its tile');
+  ok(south.crop.args[1] < cropY * 16, 'a tall crop rises above its tile');
+  ok(south.calls.indexOf(south.crop) < south.calls.indexOf(south.player),
+    'a crop behind the farmer (far side) draws first');
+  const north = renderSorted(32.5);
+  ok(north.crop && north.player, 'the scene still draws with the farmer north of the crop');
+  ok(north.calls.indexOf(north.player) < north.calls.indexOf(north.crop),
+    'a crop in front of the farmer (near side) draws last');
 }
 
 console.log(`SPRITES + ZOOM: ${checks} ASSERTIONS PASSED\n`);

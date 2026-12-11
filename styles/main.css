@@ -179,6 +179,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--color-gold)
   background: var(--color-wood-dark);
   border: 2px solid var(--color-ink);
   overflow: hidden; vertical-align: middle;
+  /* Flex item: give way before the HUD ever wraps to a second row. */
+  flex: 0 1 auto; min-width: 28px;
 }
 .bar > span { display: block; height: 100%; background: var(--color-leaf); }
 .bar.small { width: 74px; height: 9px; }
@@ -213,17 +215,24 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--color-gold)
 @media (max-width: 760px) {
   #minimap { width: 112px; height: 70px; top: 6px; right: 6px; }
 }
-@media (min-width: 1001px) and (max-width: 1100px) {
+/* Desktop compaction: at widths like 1280x800 the full-size chips, the long
+   date, a 999,999g balance and the XP bar otherwise exceed one row and the
+   stats group wraps. Tighten the chips and let the bar shrink so the HUD and
+   the goal line together stay under 90px. */
+@media (min-width: 1001px) and (max-width: 1400px) {
   #hud { gap: 3px; padding: 3px 5px; }
   .hud-block { gap: 2px; }
   .hud-chip { gap: 3px; padding: 2px 3px; font-size: 10px; }
   .hud-actions .btn.small { padding: 3px 5px; font-size: 10px; }
-  .level-chip .bar { width: 48px; }
+  .hud-chip .bar { width: 64px; }
   .level-chip small { font-size: 9px; }
 }
 @media (max-width: 1000px) {
   #hud { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .hud-block:nth-child(2) { justify-content: flex-end; }
+  /* Only the narrow two-column layout may stack the stats chips; above this
+     width the HUD must stay a single row. */
+  .hud-stats-group { flex-wrap: wrap; }
   .hud-actions { grid-column: 1 / -1; justify-content: center; }
 }
 
@@ -490,9 +499,6 @@ body.reduced-motion *, body.reduced-motion *::before, body.reduced-motion *::aft
 .inventory-quantity { position:absolute;right:3px;bottom:1px;font-size:13px;font-weight:bold;background:var(--color-cream);padding:0 2px;line-height:16px;max-width:60px;overflow:hidden; }
 .inventory-equipped { position:absolute;top:0;left:4px;color:var(--color-grass-dark);font-weight:bold; }
 @media (max-width:480px) { .inventory-grid { grid-template-columns:repeat(auto-fill,56px);gap:6px; } .inventory-slot { width:56px;height:56px; } .inventory-details { position:static; } }
-/* Native item icons take more space than the old CSS marks; wrap stats instead
-   of centering overflowing chips off-screen at intermediate viewport widths. */
-.hud-stats-group { flex-wrap:wrap; }
 @media (max-width:480px) {
   /* Keep tap-selected details/actions visible even for the last inventory row. */
   .inventory-details { position:sticky;top:0;padding:8px;min-height:0; }

@@ -48,7 +48,8 @@ export function createNewState(data, meta = {}) {
       crops: {},
       fertilizer: deepClone(c.startingFertilizer),
       forage: {},
-      energyDrinks: 0
+      energyDrinks: 0,
+      sprinklers: 0
     },
     resources: { wood: 0, stone: 0, fiber: 0 },
     compost: [],
@@ -88,7 +89,8 @@ export function sanitizeState(data, raw) {
     crops: { ...(raw.inventory?.crops || {}) },
     fertilizer: { ...base.inventory.fertilizer, ...(raw.inventory?.fertilizer || {}) },
     forage: { ...(raw.inventory?.forage || {}) },
-    energyDrinks: Math.max(0, Number(raw.inventory?.energyDrinks) || 0)
+    energyDrinks: Math.max(0, Number(raw.inventory?.energyDrinks) || 0),
+    sprinklers: Math.max(0, Number(raw.inventory?.sprinklers) || 0)
   };
   out.resources = { ...base.resources, ...(raw.resources || {}) };
   out.journal = {
@@ -133,7 +135,18 @@ export function sanitizeState(data, raw) {
     // must stay cleared and never be respawned from the fresh map.
     out.tiles = out.tiles.map((t) => ({
       tilled: !!t?.tilled, watered: !!t?.watered,
-      fert: t?.fert || null, crop: t?.crop || null,
+      fert: t?.fert || null,
+      // Crops are normalized (including the 1.1.0 regrowth counter) so an old
+      // save's plant always has the fields the growth system now reads.
+      crop: t?.crop && typeof t.crop === 'object' && data.cropsById[t.crop.id]
+        ? {
+          id: t.crop.id,
+          progress: Math.max(0, Number(t.crop.progress) || 0),
+          unwatered: Math.max(0, Number(t.crop.unwatered) || 0),
+          withered: !!t.crop.withered,
+          regrowth: Math.max(0, Number(t.crop.regrowth) || 0)
+        }
+        : null,
       object: t?.object && typeof t.object === 'object'
         ? { kind: t.object.kind, hp: Number(t.object.hp) || 1, v: Number(t.object.v) || 0 }
         : null

@@ -18,9 +18,13 @@ import * as Growth from '../src/systems/growth.js';
 import * as Economy from '../src/systems/economy.js';
 import * as Leveling from '../src/systems/leveling.js';
 import * as Weather from '../src/systems/weather.js';
+import * as Sprinklers from '../src/systems/sprinklers.js';
+import * as Requests from '../src/systems/requests.js';
+import { APP_VERSION } from '../src/version.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => JSON.parse(readFileSync(join(root, 'data', f), 'utf8'));
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const data = buildData({
   config: read('config.json'), crops: read('crops.json'), items: read('items.json'),
   levels: read('levels.json'), rebirth: read('rebirth.json'), npcs: read('npcs.json')
@@ -29,6 +33,7 @@ const data = buildData({
 let checks = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
 const eq = (a, b, msg) => { assert.deepEqual(a, b, msg); checks++; };
+eq(APP_VERSION, pkg.version, 'app version matches package.json');
 
 // ---- helpers ---------------------------------------------------------------
 const idx = (game, x, y) => game.s.tiles[y * game.s.cols + x];
@@ -85,6 +90,22 @@ eq(data.config.hotbar, ['axe', 'pickaxe', 'hoe', 'wateringCan', 'scythe', 'seed'
 eq(game.getHotbar().length, 9, 'hotbar fills 9 slots (7 tools + 2 quick seeds)');
 ok(!game.blocked(game.s.player.x, game.s.player.y), 'player spawn is walkable');
 ok(['sun', 'rain', 'snow'].includes(game.s.weather), 'weather initialised');
+
+console.log('--- 1b. 1.1.0 crop balance -------------------------------------');
+// Base prices are the 1.1.0 balance targets; seed costs and growth days are
+// unchanged from 1.0.0 and stay in data/crops.json.
+const expectedBalance = {
+  turnip: [12, 2, 30], potato: [18, 3, 30], winterRoot: [14, 2, 34],
+  carrot: [26, 3, 40], strawberry: [40, 4, 27], tomato: [55, 4, 50],
+  corn: [70, 5, 120], pumpkin: [95, 5, 295], blueberry: [60, 4, 140],
+  emberPepper: [90, 5, 190], melon: [120, 6, 280], starfruit: [180, 6, 420],
+  moonbloom: [240, 7, 560], frostPea: [300, 6, 640]
+};
+for (const [id, [seedCost, days, price]] of Object.entries(expectedBalance)) {
+  const crop = data.cropsById[id];
+  eq([crop.seedCost, crop.daysToMature, crop.baseSellPrice], [seedCost, days, price],
+    `${id}: seed cost ${seedCost}g, ${days} days, base ${price}g`);
+}
 
 console.log('--- 2. wide seeded world ---------------------------------------');
 ok(game.s.cols === 72 && game.s.rows === 44, 'world is wide (72x44)');
@@ -164,6 +185,34 @@ ok(game.tile(X, Y).watered, 'tile marked watered');
 eq(Growth.neededDays(data, data.cropsById.corn, null), 5, 'corn: 5 days plain');
 eq(Growth.neededDays(data, data.cropsById.corn, 'basic'), 4, 'corn: 4 days with basic');
 eq(Growth.neededDays(data, data.cropsById.corn, 'quality'), 3, 'corn: 3 days with quality');
+
+console.log('--- 4b. planting-time season + ripeness info (1.1.0) -------------');
+// Planting info is derived, not hardcoded per crop.
+{
+  // Spring planting: turnip fits, tomato is out of season, frost pea is out.
+  const season = Growth.seasonStatus(game.s, data, data.cropsById.turnip, null);
+  eq(season.season, 'Spring', 'season status names the current season');
+  ok(season.inSeason, 'turnip is in season in Spring');
+  eq(season.ready, game.s.time.day + 2, 'ready day = today + plain days');
+  ok(season.fits, 'a turnip planted on day 1 ripens in time');
+  const off = Growth.seasonStatus(game.s, data, data.cropsById.frostPea, null);
+  ok(!off.inSeason, 'frost pea is out of season in Spring');
+  eq(off.ready, null, 'out-of-season crop has no ready day');
+  // Planting a crop late in its season must warn.
+  game.s.time.day = data.config.time.daysPerSeason;   // last day of Spring
+  const late = Growth.seasonStatus(game.s, data, data.cropsById.turnip, null);
+  ok(late.inSeason && !late.fits, 'late-season planting cannot finish');
+  eq(late.ready, game.s.time.day + 2, 'ready day still reported past the season end');
+  game.s.time.day = 1;
+}
+// The market/seed copy is driven by seasonStatus + crop.regrow.
+{
+  const uiSrc = readFileSync(join(root, 'src', 'ui.js'), 'utf8');
+  const invSrc = readFileSync(join(root, 'src', 'item-ui.js'), 'utf8');
+  ok(uiSrc.includes('Growth.seasonStatus'), 'seed cards read the season status');
+  ok(uiSrc.includes('regrows every'), 'seed cards advertise regrowing crops');
+  ok(invSrc.includes('regrows every'), 'inventory seed details advertise regrowing crops');
+}
 
 console.log('--- 5. growth only when watered ---------------------------------');
 game.s.stamina = data.config.stamina.max;
@@ -320,6 +369,17 @@ eq(game.aoeTiles(8, 8, 'hoe').length, 3, 'upgrade increases area of effect');
 ok(game.buyCompostUpgrade(), 'compost bin upgrade purchased');
 
 console.log('--- 13. daily request --------------------------------------------');
+// Villager copy is written, not placeholder text.
+{
+  const raw = JSON.parse(readFileSync(join(root, 'data', 'npcs.json'), 'utf8'));
+  for (const n of raw.npcs) {
+    ok(n.dialogue.length >= 3, `${n.id} has written dialogue`);
+    ok(!n.dialogue.some((l) => /TODO|placeholder/i.test(l)), `${n.id} dialogue has no placeholder text`);
+    ok(!/TODO|placeholder/i.test(n.requestLine), `${n.id} request line has no placeholder text`);
+  }
+  const line = Requests.requestLine(game.s, data, { npcId: 'mara', qty: 2, cropName: 'Turnip' });
+  eq(line, 'Could you bring me 2 Turnip before sundown? The oven is already hot.', 'request line substitutes qty and crop');
+}
 const req = game.s.requests.find((r) => !r.completed);
 ok(req, 'a daily request exists');
 game.s.inventory.crops[req.cropId] = req.qty;
@@ -327,6 +387,133 @@ const cashPre = game.s.cash;
 ok(game.completeRequest(req.id), 'deliver crop request');
 ok(game.s.cash > cashPre, 'request pays cash');
 ok(game.s.requests.find((r) => r.id === req.id).completed, 'request flagged complete');
+
+console.log('--- 13b. regrowing crops (strawberry / tomato) -----------------');
+{
+  const rg = new Game(data, createNewState(data, { username: 'regrow', slot: 2 }));
+  rg.s.level = 10;
+  rg.s.cash = 1000;
+  rg.s.stamina = data.config.stamina.max;
+  const spots = findEmptyIn(rg, 0, 2);
+  const [s1, s2] = spots;
+  for (const p of spots) { clearTile(rg, p.x, p.y); rg.till(p.x, p.y); }
+  rg.s.inventory.seeds.strawberry = 1;
+  rg.s.inventory.seeds.tomato = 1;
+  rg.s.inventory.fertilizer.basic = 1;
+  ok(rg.plant(s1.x, s1.y, 'strawberry'), 'strawberry planted');
+  ok(rg.plant(s2.x, s2.y, 'tomato'), 'tomato planted');
+  ok(rg.fertilize(s2.x, s2.y), 'tomato fertilized for its first growth');
+  eq(Growth.neededDays(data, data.cropsById.tomato, 'basic', false), 4,
+    'tomato first growth uses the fertilizer reduction');
+  eq(Growth.neededDays(data, data.cropsById.tomato, 'basic', true), 3,
+    'tomato regrowth ignores fertilizer and uses its regrow days');
+  const firstDays = growToMature(rg, s1.x, s1.y);
+  eq(firstDays, data.cropsById.strawberry.daysToMature, 'strawberry first growth takes its configured days');
+  const basketBefore = rg.s.inventory.crops.strawberry || 0;
+  eq(rg.harvest(s1.x, s1.y), data.cropsById.strawberry.harvestYield, 'strawberry harvest yields its crop');
+  ok(rg.tile(s1.x, s1.y).crop, 'the strawberry plant stays in the ground after harvest');
+  eq(rg.tile(s1.x, s1.y).crop.regrowth, 1, 'the plant is on its first regrowth');
+  eq(rg.tile(s1.x, s1.y).fert, null, 'fertilizer is consumed by the first growth');
+  eq(rg.s.inventory.crops.strawberry, basketBefore + data.cropsById.strawberry.harvestYield,
+    'the strawberry harvest is added to the basket');
+  ok(!Growth.isMature(data, rg.tile(s1.x, s1.y)), 'a harvested plant is not immediately ripe');
+  const regrowDays = growToMature(rg, s1.x, s1.y);
+  eq(regrowDays, data.cropsById.strawberry.regrow,
+    `strawberry regrows in ${data.cropsById.strawberry.regrow} watered days`);
+  ok(Growth.isMature(data, rg.tile(s1.x, s1.y)), 'strawberry is ripe again after regrowth');
+  rg.harvest(s1.x, s1.y);
+  eq(rg.tile(s1.x, s1.y).crop.regrowth, 2, 'the regrowth counter advances');
+  const confirms = [];
+  rg.on('confirm', (payload) => confirms.push(payload));
+  const beforeRemove = rg.tile(s1.x, s1.y).crop;
+  rg.harvest(s1.x, s1.y);
+  eq(confirms.length, 1, 'the scythe asks before removing an unripe regrowing plant');
+  eq(confirms[0].kind, 'remove-crop', 'the confirmation is a crop-removal request');
+  eq(rg.tile(s1.x, s1.y).crop, beforeRemove, 'asking for confirmation does not remove the plant');
+  ok(rg.removeCrop(s1.x, s1.y), 'the confirmed removal clears the plant');
+  eq(rg.tile(s1.x, s1.y).crop, null, 'the removed plant is gone');
+  eq(rg.removeCrop(s1.x, s1.y), false, 'removing an empty tile is rejected');
+
+  // Seasons still apply: an out-of-season regrowing crop pauses.
+  const summer = createNewState(data, { username: 'season', slot: 4 });
+  summer.time.season = 1; // Summer; strawberry is a Spring crop.
+  const sg = new Game(data, summer);
+  sg.s.level = 10;
+  sg.s.stamina = data.config.stamina.max;
+  const [st] = findEmptyIn(sg, 0, 1);
+  clearTile(sg, st.x, st.y);
+  sg.till(st.x, st.y);
+  sg.s.inventory.seeds.strawberry = 1;
+  ok(sg.plant(st.x, st.y, 'strawberry'), 'strawberry planted out of season');
+  sg.water(st.x, st.y);
+  sg.sleep();
+  eq(sg.tile(st.x, st.y).crop.progress, 0, 'out-of-season strawberry still pauses growth');
+}
+
+console.log('--- 13c. sprinklers ---------------------------------------------');
+{
+  const item = data.items.sprinkler;
+  eq([item.cost, item.stoneCost, item.requiredLevel], [150, 10, 3],
+    'sprinkler price, stone cost and level gate come from data');
+  const sg = new Game(data, createNewState(data, { username: 'sprinkler', slot: 5 }));
+  sg.s.cash = item.cost;
+  sg.s.resources.stone = item.stoneCost;
+  ok(!sg.buySprinkler(), 'the market gates sprinklers at level 3');
+  sg.s.level = 3;
+  ok(sg.buySprinkler(), 'sprinkler bought at level 3');
+  eq([sg.s.cash, sg.s.resources.stone, sg.s.inventory.sprinklers], [0, 0, 1],
+    'cash and stone are deducted and the sprinkler is stored');
+  ok(!sg.buySprinkler(), 'a second buy without resources is rejected');
+
+  let place = null;
+  outer: for (let y = 15; y < 26 && !place; y++) {
+    for (let x = 6; x < 20; x++) {
+      const t = idx(sg, x, y);
+      if (t.object || t.tilled || t.crop) continue;
+      const neighbours = [{ x, y: y - 1 }, { x: x + 1, y }, { x, y: y + 1 }, { x: x - 1, y }];
+      if (neighbours.every((p) => {
+        const nt = idx(sg, p.x, p.y);
+        return nt && !nt.object && !nt.tilled && !nt.crop;
+      })) { place = { x, y, neighbours }; break outer; }
+    }
+  }
+  ok(place, 'found an empty tile with four empty neighbours');
+  for (const p of place.neighbours) {
+    clearTile(sg, p.x, p.y);
+    eq(sg.till(p.x, p.y), 1, 'adjacent tile tilled');
+    idx(sg, p.x, p.y).watered = false;
+  }
+  ok(!sg.placeSprinklerAt(place.neighbours[0].x, place.neighbours[0].y),
+    'a sprinkler cannot be placed on tilled soil');
+  ok(!sg.placeSprinklerAt(25, 16), 'a sprinkler cannot be placed outside an owned field');
+  eq(sg.s.inventory.sprinklers, 1, 'a rejected placement does not consume the sprinkler');
+
+  sg.s.player = { x: place.x + 0.5, y: place.y + 1.5, dir: 'up' };
+  ok(sg.setPlacingSprinkler(true), 'placement mode entered');
+  eq(sg.hint(), 'E  Place Sprinkler (owned empty tile)', 'placement hint is shown');
+  ok(sg.requestInteract(), 'E places the sprinkler');
+  eq(idx(sg, place.x, place.y).object?.kind, 'sprinkler', 'sprinkler object is on the tile');
+  eq(sg.s.inventory.sprinklers, 0, 'the placed sprinkler is consumed');
+  ok(!sg.blocked(place.x + 0.5, place.y + 0.5), 'a sprinkler tile stays walkable');
+  ok(!sg.isTillable(place.x, place.y), 'a sprinkler tile cannot be tilled');
+
+  eq(Sprinklers.water(sg.s, data), 4, 'a sprinkler waters exactly its four adjacent tilled tiles');
+  ok(place.neighbours.every((p) => idx(sg, p.x, p.y).watered), 'all four neighbours are watered');
+  eq(Sprinklers.water(sg.s, data), 0, 'already-watered tiles are not counted twice');
+  const toasts = [];
+  sg.on('toast', (message) => toasts.push(message));
+  for (const p of place.neighbours) idx(sg, p.x, p.y).watered = false;
+  sg.sleep();
+  ok(place.neighbours.every((p) => idx(sg, p.x, p.y).watered), 'sprinklers water the four tiles overnight');
+  ok(toasts.some((message) => /sprinklers watered 4 tiles/.test(message)),
+    'the morning report mentions the sprinklers');
+
+  sg.s.player = { x: place.x + 0.5, y: place.y + 1.5, dir: 'up' };
+  eq(sg.hint(), 'E  Pick up Sprinkler', 'a placed sprinkler offers pickup');
+  sg.interact();
+  eq(idx(sg, place.x, place.y).object, null, 'the sprinkler is removed from the tile');
+  eq(sg.s.inventory.sprinklers, 1, 'the sprinkler returns to the inventory');
+}
 
 console.log('--- 14. save / load round trip ------------------------------------');
 const json = JSON.stringify(game.toJSON());
