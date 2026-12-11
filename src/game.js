@@ -15,6 +15,7 @@ import * as Economy from './systems/economy.js';
 import * as Leveling from './systems/leveling.js';
 import * as Rebirth from './systems/rebirth.js';
 import * as Compost from './systems/compost.js';
+import * as Sprinklers from './systems/sprinklers.js';
 import * as Requests from './systems/requests.js';
 import * as Journal from './systems/journal.js';
 import * as Weather from './systems/weather.js';
@@ -39,6 +40,7 @@ export class Game {
     this._listeners = new Map();
     this.autosaveTimer = 0;
     this.toolAction = null; // transient: never included in s / toJSON()
+    this.placingSprinkler = false; // transient UI placement mode, never saved
     this._applyingToolAction = false;
     this.villagers = createVillagers(this);
     if (!state.requests.length) state.requests = Requests.generateDaily(state, data);
@@ -177,6 +179,7 @@ export class Game {
 
   setTool(i) {
     if (this.toolAction) return false;
+    this.placingSprinkler = false; // picking a tool cancels sprinkler placement
     const idx = clamp(Math.floor(i), 0, 8);
     const base = this.config.hotbar;
     const quick = this.quickSeeds();
@@ -207,6 +210,14 @@ export class Game {
     this.s.activeTool = Math.max(0, this.config.hotbar.indexOf('fertilizer'));
     this.emit('sound', 'click');
     this.emit('dirty');
+  }
+
+  /** Enter/exit sprinkler placement mode (UI-only, never saved). */
+  setPlacingSprinkler(value) {
+    if (this.toolAction) return false;
+    this.placingSprinkler = !!value;
+    this.emit('dirty');
+    return true;
   }
 
   aoeTiles(cx, cy, tool) {
@@ -253,6 +264,7 @@ export class Game {
   /** Browser-facing request. Core interact/useTool/till/etc. remain synchronous. */
   requestInteract() {
     if (this.toolAction) return false;
+    if (this.placingSprinkler) { this.interact(); return true; }
     const target = this.interactionAtFacing();
     if (target.station || target.npc || target.forage) return this.interact();
     const { tool } = this.resolveTool();
@@ -285,6 +297,10 @@ export class Game {
   interact() {
     if (this.toolAction && !this._applyingToolAction) return false;
     const f = this.interactionAtFacing();
+    if (this.placingSprinkler) {
+      if (!f.station && !f.npc) this.placeSprinklerAt(f.x, f.y);
+      return;
+    }
     const station = f.station;
     if (station) {
       this.emit('sound', 'click');
@@ -300,6 +316,7 @@ export class Game {
     }
     const t = this.tile(f.x, f.y);
     const obj = t?.object;
+    if (obj?.kind === 'sprinkler') { this.pickupSprinkler(f.x, f.y); return; }
     if (obj) {
       const drop = this.data.items.objectDrops[obj.kind];
       const needed = this.data.items.objectTools[obj.kind];
@@ -606,6 +623,56 @@ export class Game {
     return true;
   }
 
+  // ---- sprinklers ----------------------------------------------------------
+  /**
+   * Place a sprinkler from inventory on an owned, empty tile. The tile must
+   * be inside a field the player owns, with no object, crop or tilled soil.
+   */
+  placeSprinklerAt(x, y) {
+    if (this.toolAction && !this._applyingToolAction) return false;
+    const item = this.data.items.sprinkler;
+    const t = this.tile(x, y);
+    if (!item) return false;
+    if ((this.s.inventory.sprinklers || 0) < 1) {
+      this.emit('toast', 'No Sprinkler in your inventory. Buy one at the market stall.');
+      this.emit('sound', 'error');
+      return false;
+    }
+    const plot = this.data.plotAt(x, y);
+    if (!plot || !this.s.expansions.includes(plot.id)) {
+      this.emit('toast', 'Sprinklers go on an empty tile inside a field you own.');
+      this.emit('sound', 'error');
+      return false;
+    }
+    if (!t || t.object || t.crop || t.tilled) {
+      this.emit('toast', 'That tile is not empty. Choose clear, untilled soil in your field.');
+      this.emit('sound', 'error');
+      return false;
+    }
+    t.object = { kind: 'sprinkler', hp: 1, v: 0 };
+    this.s.inventory.sprinklers -= 1;
+    this.placingSprinkler = false;
+    this.emit('fx', { x, y, kind: 'water' });
+    this.emit('toast', 'Sprinkler placed. It waters the four adjacent tilled tiles each morning.');
+    this.emit('sound', 'water');
+    this.emit('dirty');
+    return true;
+  }
+
+  /** Pick a placed sprinkler back up into the inventory. */
+  pickupSprinkler(x, y) {
+    if (this.toolAction && !this._applyingToolAction) return false;
+    const t = this.tile(x, y);
+    if (!t || !t.object || t.object.kind !== 'sprinkler') return false;
+    t.object = null;
+    this.s.inventory.sprinklers = (this.s.inventory.sprinklers || 0) + 1;
+    this.emit('fx', { x, y, kind: 'drop', itemId: 'sprinkler', quantity: 1 });
+    this.emit('toast', 'Sprinkler picked up.');
+    this.emit('sound', 'click');
+    this.emit('dirty');
+    return true;
+  }
+
   // ---- clearing & foraging ------------------------------------------------
   /**
    * Strike the object on (x, y) with `tool`. Trees/stumps/branches/bushes need
@@ -723,6 +790,8 @@ export class Game {
         if (t.tilled && !t.watered) { t.watered = true; weatherWatered++; }
       }
     }
+    // Sprinklers water their four adjacent tilled tiles every morning, free.
+    const sprinklerWatered = Sprinklers.water(this.s, this.data);
     const spawned = spawnDailyForage(this.s, this.data, info.absoluteDay, this.config.forage?.perDay ?? 7);
 
     const parts = [];
@@ -731,6 +800,7 @@ export class Game {
     if (growth.paused) parts.push(`${growth.paused} paused (dry or out of season)`);
     if (growth.withered) parts.push(`${growth.withered} withered`);
     if (weatherWatered) parts.push(`${Weather.label(w).toLowerCase()} watered ${weatherWatered} tiles`);
+    if (sprinklerWatered) parts.push(`sprinklers watered ${sprinklerWatered} tiles`);
     if (spawned) parts.push(`${spawned} wild plants appeared`);
     this.emit('day', { info, growth, auto, weather: w });
     this.emit('toast', auto
@@ -859,6 +929,33 @@ export class Game {
     this.s.inventory.energyDrinks = (this.s.inventory.energyDrinks || 0) + n;
     this.s.energyDrinkPurchases = boughtToday + n;
     this.emit('toast', `Bought ${n} ${item.name}${n === 1 ? '' : 's'}.`);
+    this.emit('sound', 'sell');
+    this.emit('dirty');
+    return true;
+  }
+
+  buySprinkler() {
+    const item = this.data.items.sprinkler;
+    if (!item) return false;
+    if (this.s.level < item.requiredLevel) {
+      this.emit('toast', `The market sells Sprinklers from Level ${item.requiredLevel}.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    if (this.s.cash < item.cost) {
+      this.emit('toast', `Need ${formatMoney(item.cost)} for a Sprinkler.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    if ((this.s.resources.stone || 0) < item.stoneCost) {
+      this.emit('toast', `Need ${item.stoneCost} stone for a Sprinkler.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    this.s.cash -= item.cost;
+    this.s.resources.stone -= item.stoneCost;
+    this.s.inventory.sprinklers = (this.s.inventory.sprinklers || 0) + 1;
+    this.emit('toast', 'Bought a Sprinkler. Select it in your inventory, then press E on an owned empty tile.');
     this.emit('sound', 'sell');
     this.emit('dirty');
     return true;
@@ -1032,6 +1129,7 @@ export class Game {
   // ---- HUD helpers --------------------------------------------------------
   hint() {
     const f = this.facingTile();
+    if (this.placingSprinkler) return 'E  Place Sprinkler (owned empty tile)';
     const station = this.data.stationAt(f.x, f.y);
     if (station) return `E  ${station.label}`;
     const npc = this.npcAt(f.x, f.y) ||
@@ -1039,6 +1137,7 @@ export class Game {
     if (npc) return `E  Talk to ${npc.name}`;
     const t = this.tile(f.x, f.y);
     const obj = t?.object;
+    if (obj?.kind === 'sprinkler') return 'E  Pick up Sprinkler';
     if (obj) {
       const names = this.data.items.objectNames;
       const name = names[obj.kind] || obj.kind;

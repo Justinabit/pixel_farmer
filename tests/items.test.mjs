@@ -16,7 +16,7 @@ const art=createItemArt(data,t=>theme[t]),map=JSON.parse(read('assets/sprites/it
 let checks=0;const ok=(a,m)=>{assert.ok(a,m);checks++},eq=(a,b,m)=>{assert.deepEqual(a,b,m);checks++};
 const hash=c=>{let h=2166136261;for(const b of c.data)h=Math.imul(h^b,16777619)>>>0;return h};
 console.log('--- full item atlas, shared world art and inventory model ----------');
-eq(art.entries.length,53,'catalog covers all 53 items/tools/upgrades/seeds/crops');ok(validateItemMapping(data,map),'exact catalog matches mapping');
+eq(art.entries.length,54,'catalog covers all 54 items/tools/upgrades/seeds/crops/sprinklers');ok(validateItemMapping(data,map),'exact catalog matches mapping');
 for(const e of itemCatalog(data)){
  const icon=art.icon(e.id);eq([icon.width,icon.height],[32,32],`${e.id}: native dimensions`);
  ok(icon.data.some((v,i)=>i%4===3&&v===255),`${e.id}: nonempty`);ok(icon.data.some((v,i)=>i%4===3&&v===0),`${e.id}: transparent`);
@@ -48,6 +48,13 @@ for(const mode of ['ready','wrong','error','bad-json','http','timeout','body-tim
  ok(inventoryDetailsHTML(g,all.find(i=>i.key==='crop:turnip')).includes('data-action="compost"'),'crop compost action retained');
  ok(inventoryDetailsHTML(g,all.find(i=>i.key==='energyDrink')).includes('data-action="drink-energy"'),'drink action retained');
  eq(g.s,before,'building inventory never mutates gameplay or saves');
+ g.s.inventory.sprinklers = 1;
+ const sprinklerGroup = inventoryGroups(g).find((group) => group.name === 'Sprinklers');
+ ok(sprinklerGroup, 'an owned sprinkler appears in the inventory');
+ const sprinkler = sprinklerGroup?.items.find((item) => item.key === 'sprinkler');
+ ok(sprinkler && sprinkler.actions.some((a) => a.action === 'select-sprinkler'),
+   'the sprinkler can be selected for placement');
+ ok(itemSpriteHTML(data,'sprinkler').includes('--item-x:'), 'the sprinkler has atlas art');
  g.sellCrop('turnip',1);ok(!inventoryGroups(g).flatMap(g=>g.items).some(i=>i.key==='crop:turnip'),'selling last item removes only depleted slot');
  ok(inventoryGridHTML(g,'crop:turnip').selectedKey!=='crop:turnip','depleted inspection key has a safe next selection');
  g.setSelectedSeed('carrot');eq(worldItemId(g,'seed'),'seed:carrot','world packet follows selected crop');

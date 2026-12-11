@@ -65,3 +65,5 @@
 .item-sprite > .pixel-icon { transform:none;width:18px;height:18px;flex-basis:18px; }
 .icon-crop::before { left:3px;top:6px;width:13px;height:11px;border:2px solid var(--color-ink);background:var(--color-cream);border-radius:5px; }
 .icon-crop::after { left:8px;top:1px;width:3px;height:7px;background:var(--color-leaf);box-shadow:3px 1px 0 var(--color-grass-dark); }
+.icon-sprinkler::before { left:7px; top: 5px; width: 4px; height: 11px; background: var(--color-stone-3); border: 2px solid var(--color-ink); }
+.icon-sprinkler::after { left: 4px; top: 2px; width: 10px; height: 4px; background: var(--color-water-3); border: 2px solid var(--color-ink); box-shadow: -4px 5px 0 -1px var(--color-water-4), 7px 5px 0 -1px var(--color-water-4); }

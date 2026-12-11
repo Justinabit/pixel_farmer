@@ -320,6 +320,13 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <span class="row-num">${f.cost}g</span>
           <button class="btn small" data-action="buy-fert" data-tier="${tier}" data-qty="1">Buy 1</button>
           <button class="btn small" data-action="buy-fert" data-tier="${tier}" data-qty="5">Buy 5</button></div>`).join('');
+      const sp = data.items.sprinkler;
+      const sprinklerCount = s.inventory.sprinklers || 0;
+      body += `<h3>Sprinklers</h3>
+        <div class="row">${itemSpriteHTML(data,'sprinkler')}<div class="row-main"><b>${esc(sp.name)}</b><small>${esc(sp.note)}</small></div>
+        <span class="row-num">${sp.cost}g + ${sp.stoneCost} stone</span>
+        <button class="btn small ${s.level < sp.requiredLevel ? 'disabled' : ''}" data-action="buy-sprinkler">${s.level < sp.requiredLevel ? `Needs LV ${sp.requiredLevel}` : 'Buy'}</button></div>
+        <p class="hint-line">You have ${sprinklerCount} Sprinkler${sprinklerCount === 1 ? '' : 's'}. Select one in your inventory, then press E on an owned empty tile to place it. Walk up to a placed Sprinkler and press E to pick it up.</p>`;
       body += `<h3>Tool upgrades <span class="muted">bigger areas, faster clearing</span></h3>`;
       for (const tool of Object.keys(data.items.toolUpgrades)) {
         const info = g.upgradeInfo(tool);
@@ -675,12 +682,18 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       case 'set-tool': g.setTool(Number(d.index)); refresh(); return;
       case 'select-seed': g.setSelectedSeed(d.id); break;
       case 'select-fert': g.setSelectedFertilizer(d.tier); break;
+      case 'select-sprinkler':
+        g.setPlacingSprinkler(true);
+        closePanel();
+        toast('Sprinkler selected. Walk to an owned empty tile and press E to place it. Press 1-7 to cancel.');
+        return;
       case 'sell': g.sellCrop(d.id, Number(d.qty)); break;
       case 'sell-all': g.sellAll(); break;
       case 'sell-resource': g.sellResource(d.id, Number(d.qty)); break;
       case 'buy-seed': g.buySeed(d.id, Number(d.qty)); break;
       case 'buy-fert': g.buyFertilizer(d.tier, Number(d.qty)); break;
       case 'buy-energy-drink': g.buyEnergyDrink(Number(d.qty)); break;
+      case 'buy-sprinkler': g.buySprinkler(); break;
       case 'drink-energy': g.drinkEnergy(); break;
       case 'buy-upgrade': g.buyUpgrade(d.tool); break;
       case 'buy-compost-upgrade': g.buyCompostUpgrade(); break;

@@ -250,6 +250,27 @@ export function createArtSprites(data, theme, C) {
     }
   }
 
+  function drawSprinkler(px, variant) {
+    softShadow(px, 2, 13, 12, alphaOf(ink, 0.16));
+    // Base plate and upright pipe.
+    px(4, 12, 9, 3, R('stone', 0));
+    px(5, 12, 7, 2, R('stone', 2));
+    px(6, 12, 2, 1, R('stone', 4));
+    px(8, 5, 2, 8, R('stone', 0));
+    px(8, 5, 1, 7, R('water', 4));
+    px(9, 5, 1, 7, R('stone', 3));
+    // Sprinkler head and nozzle.
+    px(6, 3, 6, 3, R('stone', 0));
+    px(7, 3, 4, 2, R('water', 5));
+    px(8, 1, 2, 2, R('water', 4));
+    // Droplets, mirrored by variant so the three placements differ slightly.
+    const side = variant % 2 ? 1 : -1;
+    px(8 + side * 5, 6, 1, 1, R('water', 4));
+    px(8 - side * 5, 6, 1, 1, R('water', 5));
+    px(8 + side * 6, 9, 1, 1, R('water', 5));
+    px(8 - side * 6, 9, 1, 1, R('water', 4));
+  }
+
   function objectParts(kind, rawVariant = 0, damaged = false, seasonName = 'Spring') {
     const variant = ((Math.floor(rawVariant) % 3) + 3) % 3;
     const seasonal = seasonPalette(seasonName, C);
@@ -268,6 +289,7 @@ export function createArtSprites(data, theme, C) {
       else if (kind === 'stump') drawStump(px, variant, damaged, seasonName);
       else if (kind === 'branch') drawBranch(px, variant);
       else if (kind === 'flower' || kind === 'herb') drawForage(px, kind, variant, seasonal);
+      else if (kind === 'sprinkler') drawSprinkler(px, variant);
       else { px(3, 8, 10, 6, R('stone', 0)); px(4, 9, 8, 4, R('stone', 2)); }
     });
     return { base, canopy: null, ox: 0, oy: 0 };

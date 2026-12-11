@@ -18,6 +18,7 @@ import * as Growth from '../src/systems/growth.js';
 import * as Economy from '../src/systems/economy.js';
 import * as Leveling from '../src/systems/leveling.js';
 import * as Weather from '../src/systems/weather.js';
+import * as Sprinklers from '../src/systems/sprinklers.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => JSON.parse(readFileSync(join(root, 'data', f), 'utf8'));
@@ -404,6 +405,71 @@ console.log('--- 13b. regrowing crops (strawberry / tomato) -----------------');
   sg.water(st.x, st.y);
   sg.sleep();
   eq(sg.tile(st.x, st.y).crop.progress, 0, 'out-of-season strawberry still pauses growth');
+}
+
+console.log('--- 13c. sprinklers ---------------------------------------------');
+{
+  const item = data.items.sprinkler;
+  eq([item.cost, item.stoneCost, item.requiredLevel], [150, 10, 3],
+    'sprinkler price, stone cost and level gate come from data');
+  const sg = new Game(data, createNewState(data, { username: 'sprinkler', slot: 5 }));
+  sg.s.cash = item.cost;
+  sg.s.resources.stone = item.stoneCost;
+  ok(!sg.buySprinkler(), 'the market gates sprinklers at level 3');
+  sg.s.level = 3;
+  ok(sg.buySprinkler(), 'sprinkler bought at level 3');
+  eq([sg.s.cash, sg.s.resources.stone, sg.s.inventory.sprinklers], [0, 0, 1],
+    'cash and stone are deducted and the sprinkler is stored');
+  ok(!sg.buySprinkler(), 'a second buy without resources is rejected');
+
+  let place = null;
+  outer: for (let y = 15; y < 26 && !place; y++) {
+    for (let x = 6; x < 20; x++) {
+      const t = idx(sg, x, y);
+      if (t.object || t.tilled || t.crop) continue;
+      const neighbours = [{ x, y: y - 1 }, { x: x + 1, y }, { x, y: y + 1 }, { x: x - 1, y }];
+      if (neighbours.every((p) => {
+        const nt = idx(sg, p.x, p.y);
+        return nt && !nt.object && !nt.tilled && !nt.crop;
+      })) { place = { x, y, neighbours }; break outer; }
+    }
+  }
+  ok(place, 'found an empty tile with four empty neighbours');
+  for (const p of place.neighbours) {
+    clearTile(sg, p.x, p.y);
+    eq(sg.till(p.x, p.y), 1, 'adjacent tile tilled');
+    idx(sg, p.x, p.y).watered = false;
+  }
+  ok(!sg.placeSprinklerAt(place.neighbours[0].x, place.neighbours[0].y),
+    'a sprinkler cannot be placed on tilled soil');
+  ok(!sg.placeSprinklerAt(25, 16), 'a sprinkler cannot be placed outside an owned field');
+  eq(sg.s.inventory.sprinklers, 1, 'a rejected placement does not consume the sprinkler');
+
+  sg.s.player = { x: place.x + 0.5, y: place.y + 1.5, dir: 'up' };
+  ok(sg.setPlacingSprinkler(true), 'placement mode entered');
+  eq(sg.hint(), 'E  Place Sprinkler (owned empty tile)', 'placement hint is shown');
+  ok(sg.requestInteract(), 'E places the sprinkler');
+  eq(idx(sg, place.x, place.y).object?.kind, 'sprinkler', 'sprinkler object is on the tile');
+  eq(sg.s.inventory.sprinklers, 0, 'the placed sprinkler is consumed');
+  ok(!sg.blocked(place.x + 0.5, place.y + 0.5), 'a sprinkler tile stays walkable');
+  ok(!sg.isTillable(place.x, place.y), 'a sprinkler tile cannot be tilled');
+
+  eq(Sprinklers.water(sg.s, data), 4, 'a sprinkler waters exactly its four adjacent tilled tiles');
+  ok(place.neighbours.every((p) => idx(sg, p.x, p.y).watered), 'all four neighbours are watered');
+  eq(Sprinklers.water(sg.s, data), 0, 'already-watered tiles are not counted twice');
+  const toasts = [];
+  sg.on('toast', (message) => toasts.push(message));
+  for (const p of place.neighbours) idx(sg, p.x, p.y).watered = false;
+  sg.sleep();
+  ok(place.neighbours.every((p) => idx(sg, p.x, p.y).watered), 'sprinklers water the four tiles overnight');
+  ok(toasts.some((message) => /sprinklers watered 4 tiles/.test(message)),
+    'the morning report mentions the sprinklers');
+
+  sg.s.player = { x: place.x + 0.5, y: place.y + 1.5, dir: 'up' };
+  eq(sg.hint(), 'E  Pick up Sprinkler', 'a placed sprinkler offers pickup');
+  sg.interact();
+  eq(idx(sg, place.x, place.y).object, null, 'the sprinkler is removed from the tile');
+  eq(sg.s.inventory.sprinklers, 1, 'the sprinkler returns to the inventory');
 }
 
 console.log('--- 14. save / load round trip ------------------------------------');

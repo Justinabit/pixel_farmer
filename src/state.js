@@ -48,7 +48,8 @@ export function createNewState(data, meta = {}) {
       crops: {},
       fertilizer: deepClone(c.startingFertilizer),
       forage: {},
-      energyDrinks: 0
+      energyDrinks: 0,
+      sprinklers: 0
     },
     resources: { wood: 0, stone: 0, fiber: 0 },
     compost: [],
@@ -88,7 +89,8 @@ export function sanitizeState(data, raw) {
     crops: { ...(raw.inventory?.crops || {}) },
     fertilizer: { ...base.inventory.fertilizer, ...(raw.inventory?.fertilizer || {}) },
     forage: { ...(raw.inventory?.forage || {}) },
-    energyDrinks: Math.max(0, Number(raw.inventory?.energyDrinks) || 0)
+    energyDrinks: Math.max(0, Number(raw.inventory?.energyDrinks) || 0),
+    sprinklers: Math.max(0, Number(raw.inventory?.sprinklers) || 0)
   };
   out.resources = { ...base.resources, ...(raw.resources || {}) };
   out.journal = {

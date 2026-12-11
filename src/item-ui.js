@@ -17,6 +17,7 @@ export function inventoryGroups(g){
    description:up?.note||'Reusable farm tool. Equip, close inventory, then use E on the facing tile.',actions:[action('Equip','inventory-equip',`data-index="${index}"`)]};
  }));
  if(s.compostUpgraded)groups[0].items.push({key:'compostUpgrade',icon:'compostUpgrade',name:data.items.compostUpgrade.name,quantity:1,description:data.items.compostUpgrade.note,actions:[]});
+ if((s.inventory.sprinklers||0)>0)add('Sprinklers',[{key:'sprinkler',icon:'sprinkler',name:data.items.sprinkler.name,quantity:s.inventory.sprinklers,description:`${data.items.sprinkler.note} Buy it for ${data.items.sprinkler.cost}g + ${data.items.sprinkler.stoneCost} stone.`,actions:[action('Select to place','select-sprinkler')]}]);
  add('Seed packets',Object.entries(s.inventory.seeds).filter(([id,n])=>n>0&&data.cropsById[id]).map(([id,n])=>{
   const c=data.cropsById[id];return {key:`seed:${id}`,icon:`seed:${id}`,name:`${c.name} seeds`,quantity:n,equipped:s.selectedSeed===id,
    description:`${c.seasons.join(' / ')} · ${c.daysToMature} days · Seed cost ${c.seedCost}g · ${c.blurb}`,

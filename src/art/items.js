@@ -13,6 +13,7 @@ export function itemCatalog(data){
  for(const [tier,f]of Object.entries(data.items.fertilizers))add(`fertilizer:${tier}`,f.name,'fertilizer',{tier});
  for(const [id,r]of Object.entries(data.items.resources))add(id,r.name,'resource');
  add('energyDrink',data.items.energyDrink.name,'drink');
+ add('sprinkler',data.items.sprinkler.name,'placeable');
  return entries.map((e,i)=>({...e,x:i%ITEM_COLS*32,y:Math.floor(i/ITEM_COLS)*32,w:32,h:32}));
 }
 export function itemAlias(id){return ({'watering-can':'wateringCan','energy-drink':'energyDrink'})[id]||id;}
@@ -146,6 +147,14 @@ export function createItemArt(data,C){
    }else if(id==='compostUpgrade'){
     px(4,10,24,18,ink);px(5,11,22,15,R('wood',2));for(let y=12;y<27;y+=5){px(5,y,22,1,R('wood',0));px(6,y+1,20,1,R('wood',4));}
     px(3,7,26,5,ink);px(4,8,24,2,R('wood',4));leaf(16,7,-5,-3);leaf(17,7,5,-4);px(21,19,5,6,C('--color-gold'));px(20,21,7,2,C('--color-gold'));
+   }else if(id==='sprinkler'){
+    // Ground plate, upright pipe, sprinkler head and four water jets.
+    px(8,27,16,3,ink);px(9,27,14,1,R('stone',3));px(10,27,4,1,R('stone',4));
+    px(15,12,2,16,ink);px(15,12,1,15,R('water',4));px(16,12,1,15,R('stone',3));
+    px(11,9,10,3,ink);px(12,9,8,1,R('water',5));px(15,5,2,4,ink);px(15,5,1,2,R('water',4));
+    px(7,13,2,1,R('water',4));px(23,13,2,1,R('water',4));
+    px(5,17,1,2,R('water',5));px(26,17,1,2,R('water',5));
+    px(9,21,1,1,R('water',4));px(22,21,1,1,R('water',4));
    }
   });
  }

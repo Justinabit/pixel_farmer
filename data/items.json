@@ -12,6 +12,14 @@
     "swatch": "--color-gold",
     "note": "Restores energy, up to your maximum."
   },
+  "sprinkler": {
+    "name": "Sprinkler",
+    "cost": 150,
+    "stoneCost": 10,
+    "requiredLevel": 3,
+    "swatch": "--color-water-4",
+    "note": "Waters the four adjacent tilled tiles every morning. Place it on an owned, empty tile; pick it up again anytime."
+  },
   "fertilizers": {
     "basic": {
       "name": "Basic Fertilizer", "cost": 18, "growthReduction": 0.2,
@@ -73,17 +81,18 @@
     "herb": { "resource": null, "min": 0, "max": 0, "bonusSeed": 0, "forage": "herb" }
   },
   "objectHp": {
-    "tree": 3, "stump": 2, "branch": 1, "bush": 1, "weed": 1, "rock": 3, "berryBush": 1, "flower": 1, "herb": 1
+    "tree": 3, "stump": 2, "branch": 1, "bush": 1, "weed": 1, "rock": 3, "berryBush": 1, "flower": 1, "herb": 1,
+    "sprinkler": 1
   },
   "objectTools": {
     "tree": "axe", "stump": "axe", "branch": "axe", "bush": "axe",
     "weed": "scythe", "rock": "pickaxe",
-    "berryBush": null, "flower": null, "herb": null
+    "berryBush": null, "flower": null, "herb": null, "sprinkler": null
   },
   "blockingObjects": ["tree", "stump", "branch", "bush", "weed", "rock", "berryBush"],
   "objectNames": {
     "tree": "Tree", "stump": "Tree Stump", "branch": "Branch", "bush": "Bush",
     "weed": "Weeds", "rock": "Rock", "berryBush": "Berry Bush",
-    "flower": "Wild Flower", "herb": "Wild Herb"
+    "flower": "Wild Flower", "herb": "Wild Herb", "sprinkler": "Sprinkler"
   }
 }
