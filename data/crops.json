@@ -35,14 +35,14 @@
     },
     {
       "id": "strawberry", "name": "Strawberry", "seedCost": 40, "stages": 5,
-      "daysToMature": 4, "baseSellPrice": 27, "seasons": ["Spring"],
+      "daysToMature": 4, "regrow": 2, "baseSellPrice": 27, "seasons": ["Spring"],
       "requiredLevel": 3, "requiredRebirth": 0, "compostYield": 2, "harvestYield": 2,
       "form": "bush", "palette": { "leaf": "--color-grass-dark", "fruit": "--color-berry" },
       "blurb": "A spring favourite of the village baker."
     },
     {
       "id": "tomato", "name": "Tomato", "seedCost": 55, "stages": 5,
-      "daysToMature": 4, "baseSellPrice": 50, "seasons": ["Summer"],
+      "daysToMature": 4, "regrow": 3, "baseSellPrice": 50, "seasons": ["Summer"],
       "requiredLevel": 4, "requiredRebirth": 0, "compostYield": 2, "harvestYield": 2,
       "form": "vine", "palette": { "leaf": "--color-leaf", "fruit": "--color-red" },
       "blurb": "Needs a trellis and a hot summer."

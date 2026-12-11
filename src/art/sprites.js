@@ -276,13 +276,13 @@ export function createArtSprites(data, theme, C) {
   // ---- crops ---------------------------------------------------------------
   const cropSpriteHeight = cropArt.spriteHeight;
 
-  function cropSprite(crop, stage, withered = false, seasonName = 'Spring') {
+  function cropSprite(crop, stage, withered = false, seasonName = 'Spring', regrowing = false) {
     const maxStage = Math.max(1, crop.stages - 1);
     const s = clamp(Math.round(stage), 0, maxStage);
-    const key = `crop|${crop.id}|${s}|${withered ? 1 : 0}|${seasonName}`;
+    const key = `crop|${crop.id}|${s}|${withered ? 1 : 0}|${seasonName}|${regrowing ? 1 : 0}`;
     return cache.get(key, 16, cropSpriteHeight(crop), (px) => {
       if (withered) cropArt.witheredSprite(px, crop);
-      else cropArt.cropSpriteDraw(px, crop, s, maxStage);
+      else cropArt.cropSpriteDraw(px, crop, s, maxStage, undefined, regrowing);
     });
   }
 

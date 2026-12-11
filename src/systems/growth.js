@@ -8,14 +8,29 @@ export function fertilizerReduction(data, tier) {
   return data.items.fertilizers[tier]?.growthReduction || 0;
 }
 
-export function neededDays(data, crop, tier) {
+/**
+ * Watered days needed to ripen. `regrowing` is the post-harvest cycle of a
+ * regrowing crop: it uses `crop.regrow` and ignores fertilizer, which only
+ * shortens the first growth.
+ */
+export function neededDays(data, crop, tier, regrowing = false) {
+  if (regrowing) {
+    const base = Number(crop?.regrow) || crop?.daysToMature || 1;
+    return Math.max(1, Math.ceil(base));
+  }
   return Math.max(1, Math.ceil(crop.daysToMature * (1 - fertilizerReduction(data, tier))));
+}
+
+/** True when the tile's plant is past its first harvest and growing again. */
+export function isRegrowing(data, tile) {
+  const crop = data.cropsById[tile.crop?.id];
+  return !!crop?.regrow && (tile.crop?.regrowth || 0) > 0;
 }
 
 export function progressOf(data, tile) {
   const crop = data.cropsById[tile.crop?.id];
   if (!crop) return 0;
-  return Math.min(1, tile.crop.progress / neededDays(data, crop, tile.fert));
+  return Math.min(1, tile.crop.progress / neededDays(data, crop, tile.fert, isRegrowing(data, tile)));
 }
 
 export function stageOf(data, tile) {
@@ -27,7 +42,7 @@ export function stageOf(data, tile) {
 export function isMature(data, tile) {
   const crop = data.cropsById[tile.crop?.id];
   if (!crop || !tile.crop) return false;
-  return tile.crop.progress >= neededDays(data, crop, tile.fert);
+  return tile.crop.progress >= neededDays(data, crop, tile.fert, isRegrowing(data, tile));
 }
 
 export function inSeason(state, data, crop) {

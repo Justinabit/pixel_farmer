@@ -257,6 +257,14 @@ for (const crop of artData.crops) {
   eq(before, 0, `${crop.id} shows no produce before it is ripe`);
   ok(ripe > 0, `${crop.id} shows its produce when ripe`);
 }
+// A harvested regrowing plant has its own leafy look: distinct from a fresh
+// sprout, and never showing fruit before it is actually ripe again.
+for (const crop of artData.crops) {
+  const regrow = spriteArt.cropSprite(crop, 1, false, 'Spring', true);
+  const sprout = spriteArt.cropSprite(crop, 0, false, 'Spring');
+  ok(hashCanvas(regrow) !== hashCanvas(sprout), `${crop.id} regrowth reads differently from a new sprout`);
+  eq(countColor(regrow, rgbOf(crop.palette.fruit)), 0, `${crop.id} regrowth shows no produce`);
+}
 const treeA = spriteArt.objectParts('tree', 0, false, 'Spring');
 const spriteArtB = createArtSprites(artData, atTheme, C);
 const treeB = spriteArtB.objectParts('tree', 0, false, 'Spring');

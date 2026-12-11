@@ -344,6 +344,68 @@ ok(game.completeRequest(req.id), 'deliver crop request');
 ok(game.s.cash > cashPre, 'request pays cash');
 ok(game.s.requests.find((r) => r.id === req.id).completed, 'request flagged complete');
 
+console.log('--- 13b. regrowing crops (strawberry / tomato) -----------------');
+{
+  const rg = new Game(data, createNewState(data, { username: 'regrow', slot: 2 }));
+  rg.s.level = 10;
+  rg.s.cash = 1000;
+  rg.s.stamina = data.config.stamina.max;
+  const spots = findEmptyIn(rg, 0, 2);
+  const [s1, s2] = spots;
+  for (const p of spots) { clearTile(rg, p.x, p.y); rg.till(p.x, p.y); }
+  rg.s.inventory.seeds.strawberry = 1;
+  rg.s.inventory.seeds.tomato = 1;
+  rg.s.inventory.fertilizer.basic = 1;
+  ok(rg.plant(s1.x, s1.y, 'strawberry'), 'strawberry planted');
+  ok(rg.plant(s2.x, s2.y, 'tomato'), 'tomato planted');
+  ok(rg.fertilize(s2.x, s2.y), 'tomato fertilized for its first growth');
+  eq(Growth.neededDays(data, data.cropsById.tomato, 'basic', false), 4,
+    'tomato first growth uses the fertilizer reduction');
+  eq(Growth.neededDays(data, data.cropsById.tomato, 'basic', true), 3,
+    'tomato regrowth ignores fertilizer and uses its regrow days');
+  const firstDays = growToMature(rg, s1.x, s1.y);
+  eq(firstDays, data.cropsById.strawberry.daysToMature, 'strawberry first growth takes its configured days');
+  const basketBefore = rg.s.inventory.crops.strawberry || 0;
+  eq(rg.harvest(s1.x, s1.y), data.cropsById.strawberry.harvestYield, 'strawberry harvest yields its crop');
+  ok(rg.tile(s1.x, s1.y).crop, 'the strawberry plant stays in the ground after harvest');
+  eq(rg.tile(s1.x, s1.y).crop.regrowth, 1, 'the plant is on its first regrowth');
+  eq(rg.tile(s1.x, s1.y).fert, null, 'fertilizer is consumed by the first growth');
+  eq(rg.s.inventory.crops.strawberry, basketBefore + data.cropsById.strawberry.harvestYield,
+    'the strawberry harvest is added to the basket');
+  ok(!Growth.isMature(data, rg.tile(s1.x, s1.y)), 'a harvested plant is not immediately ripe');
+  const regrowDays = growToMature(rg, s1.x, s1.y);
+  eq(regrowDays, data.cropsById.strawberry.regrow,
+    `strawberry regrows in ${data.cropsById.strawberry.regrow} watered days`);
+  ok(Growth.isMature(data, rg.tile(s1.x, s1.y)), 'strawberry is ripe again after regrowth');
+  rg.harvest(s1.x, s1.y);
+  eq(rg.tile(s1.x, s1.y).crop.regrowth, 2, 'the regrowth counter advances');
+  const confirms = [];
+  rg.on('confirm', (payload) => confirms.push(payload));
+  const beforeRemove = rg.tile(s1.x, s1.y).crop;
+  rg.harvest(s1.x, s1.y);
+  eq(confirms.length, 1, 'the scythe asks before removing an unripe regrowing plant');
+  eq(confirms[0].kind, 'remove-crop', 'the confirmation is a crop-removal request');
+  eq(rg.tile(s1.x, s1.y).crop, beforeRemove, 'asking for confirmation does not remove the plant');
+  ok(rg.removeCrop(s1.x, s1.y), 'the confirmed removal clears the plant');
+  eq(rg.tile(s1.x, s1.y).crop, null, 'the removed plant is gone');
+  eq(rg.removeCrop(s1.x, s1.y), false, 'removing an empty tile is rejected');
+
+  // Seasons still apply: an out-of-season regrowing crop pauses.
+  const summer = createNewState(data, { username: 'season', slot: 4 });
+  summer.time.season = 1; // Summer; strawberry is a Spring crop.
+  const sg = new Game(data, summer);
+  sg.s.level = 10;
+  sg.s.stamina = data.config.stamina.max;
+  const [st] = findEmptyIn(sg, 0, 1);
+  clearTile(sg, st.x, st.y);
+  sg.till(st.x, st.y);
+  sg.s.inventory.seeds.strawberry = 1;
+  ok(sg.plant(st.x, st.y, 'strawberry'), 'strawberry planted out of season');
+  sg.water(st.x, st.y);
+  sg.sleep();
+  eq(sg.tile(st.x, st.y).crop.progress, 0, 'out-of-season strawberry still pauses growth');
+}
+
 console.log('--- 14. save / load round trip ------------------------------------');
 const json = JSON.stringify(game.toJSON());
 const loaded = new Game(data, sanitizeState(data, JSON.parse(json)));

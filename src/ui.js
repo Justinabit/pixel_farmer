@@ -46,6 +46,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   let inventoryOpener = null;
   let rebirthStep = 0;
   let dialogueLine = 0;
+  let confirmState = null;
   let bannerTimer = null;
   let lastHotbarActive = null;
 
@@ -228,6 +229,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       case 'rebirth': return rebirthHTML(g);
       case 'sleep': return sleepHTML(g);
       case 'logout': return logoutHTML();
+      case 'confirm': return confirmHTML(p);
       default: return head('Panel') + '<p>Unknown panel.</p>';
     }
   }
@@ -581,6 +583,14 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         <button class="btn danger" data-action="confirm-logout">Logout</button>`);
   }
 
+  function confirmHTML(p) {
+    return head(p.title || 'Please confirm', 'This action needs a yes or no') + `
+      <div class="panel-body"><p class="warning">${esc(p.message || 'Are you sure?')}</p>
+      ${p.name ? `<p class="hint-line">${esc(p.name)}</p>` : ''}</div>` +
+      foot(`<button class="btn" data-action="confirm-no">Keep it</button>
+        <button class="btn danger" data-action="confirm-yes">Yes, continue</button>`);
+  }
+
   // ---- panel stack --------------------------------------------------------
   function renderPanels() {
     const oldBody=panelLayer.querySelector('.inventory-body'),oldScroll=oldBody?.scrollTop||0;
@@ -649,6 +659,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
 
   function showLevelUp(info) { pushPanel('levelup', { info }); }
   function showDialogue(npc) { openPanel('dialogue', { npc }); }
+  function showConfirm(payload) { confirmState = payload || null; openPanel('confirm', payload); }
   function showDay(info) { showBanner(`DAY ${info.day}  ·  ${info.season.toUpperCase()}${info.weather ? `  ·  ${info.weather.toUpperCase()}` : ''}`); }
 
   // ---- actions ------------------------------------------------------------
@@ -717,6 +728,14 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         renderPanels();
         onLogout?.();
         return;
+      case 'confirm-no': confirmState = null; closePanel(); return;
+      case 'confirm-yes': {
+        const payload = confirmState;
+        confirmState = null;
+        closePanel();
+        if (payload?.kind === 'remove-crop') g.removeCrop(payload.x, payload.y);
+        return;
+      }
       default: break;
     }
     refresh();
@@ -787,7 +806,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
 
   return {
     refresh, refreshClock, toast, showBanner, openPanel, closePanel, togglePanel,
-    pushPanel, handleEscape, isPanelOpen, showLevelUp, showDialogue, showDay,
+    pushPanel, handleEscape, isPanelOpen, showLevelUp, showDialogue, showConfirm, showDay,
     renderPanels, refreshTheme: () => { if (stack.length) renderPanels(); }
   };
 }

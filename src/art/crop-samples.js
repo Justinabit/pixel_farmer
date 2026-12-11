@@ -518,7 +518,41 @@ export function createCropSampleArt(C) {
     px(9, G - h + 2, 1, 1, R('stone', 4));
   }
 
-  function drawCrop(px, crop, s, max, G = spriteHeight(crop) - CROP_GROUND_MARGIN) {
+  // ---- regrowing: a harvested plant's leafy regrowth ----------------------
+  // Only fresh leaves and a short new shoot. No flowers and no produce, so the
+  // plant reads as "growing again" without ever looking ripe before it is.
+  function drawRegrowing(px, crop, s, max, G) {
+    const p = parts(crop);
+    const g = Math.max(0, Math.min(1, max > 0 ? s / max : 0));
+    const h = 2 + Math.round(g * 2);
+    if (crop.form === 'tree') {
+      px(6, G - 4, 5, 4, p.wood.line);
+      px(7, G - 4, 3, 3, p.wood.body);
+      px(7, G - 4, 1, 1, p.wood.light);
+      px(8, G - h - 3, 1, h + 3, p.stem.body);
+      leaf(px, 3, G - h - 3, 5, 3, p.leaf);
+      leaf(px, 9, G - h - 2, 5, 3, p.leaf);
+    } else if (crop.form === 'vine') {
+      px(2, G - 1, 12, 1, p.stem.body);
+      px(8, G - h, 1, h, p.stem.body);
+      px(7, G - h - 2, 2, 2, p.leaf.body);
+      leaf(px, 3, G - h, 5, 3, p.leaf);
+      leaf(px, 9, G - h + 1, 5, 3, p.leaf);
+    } else if (crop.form === 'bush') {
+      leaf(px, 2, G - h - 1, 6, 4, p.leaf);
+      leaf(px, 8, G - h - 2, 6, 4, p.leaf);
+      px(7, G - h - 3, 2, 3, p.stem.body);
+      px(7, G - h - 4, 1, 1, p.leaf.light);
+    } else {
+      leaf(px, 2, G - h, 6, 3, p.leaf);
+      leaf(px, 8, G - h, 6, 3, p.leaf);
+      px(7, G - h - 2, 2, 3, p.stem.body);
+      px(7, G - h - 3, 1, 1, p.leaf.light);
+    }
+  }
+
+  function drawCrop(px, crop, s, max, G = spriteHeight(crop) - CROP_GROUND_MARGIN, regrowing = false) {
+    if (regrowing) return drawRegrowing(px, crop, s, max, G);
     switch (crop.id) {
       case 'turnip': return drawTurnip(px, crop, s, max, G);
       case 'potato': return drawPotato(px, crop, s, max, G);

@@ -423,7 +423,11 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
       if (!crop) continue;
       const bx = x * TILE, by = y * TILE;
       const stage = Growth.stageOf(data, tile);
-      const sprite = art.sprites.cropSprite(crop, stage, tile.crop.withered, season.name);
+      // A harvested regrowing plant keeps its own leafy regrowth look until it
+      // ripens again; a ripe plant shows its produce as usual.
+      const regrowing = Growth.isRegrowing(data, tile)
+        && !Growth.isMature(data, tile) && !tile.crop.withered;
+      const sprite = art.sprites.cropSprite(crop, stage, tile.crop.withered, season.name, regrowing);
       const sway = reduced || stage === 0 ? 0 : Math.round(Math.sin(t * 1.9 + x * 7 + y * 13));
       const ripe = Growth.isMature(data, tile) && !tile.crop.withered;
       const bob = ripe && !reduced ? (Math.sin(t * 3 + x) > 0 ? 0 : 1) : 0;

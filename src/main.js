@@ -93,6 +93,7 @@ function wireGame(g) {
   g.on('autosave', () => saveNow(true, 'Autosaved.'));
   g.on('panel', (name) => ui.openPanel(name));
   g.on('dialogue', (d) => ui.showDialogue(d.npc));
+  g.on('confirm', (d) => ui.showConfirm(d));
   g.on('levelup', (info) => ui.showLevelUp(info));
   g.on('day', (d) => { feedback?.clear(); ui.showDay({ ...d.info, weather: d.weather }); });
   g.on('rebirth', () => { feedback?.clear(); ui.refresh(); });

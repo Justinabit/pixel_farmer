@@ -545,7 +545,17 @@ export class Game {
       return 0;
     }
     if (!Growth.isMature(this.data, t)) {
-      const need = Growth.neededDays(this.data, crop, t.fert);
+      const regrowing = Growth.isRegrowing(this.data, t);
+      const need = Growth.neededDays(this.data, crop, t.fert, regrowing);
+      if (crop.regrow) {
+        // A regrowing plant can always be cleared with the scythe; the UI
+        // confirms first so an unripe plant is never removed by accident.
+        this.emit('confirm', {
+          kind: 'remove-crop', x, y, name: crop.name,
+          message: `Remove the ${crop.name} plant? It is not ripe yet, so removing it loses the plant and its unharvested fruit.`
+        });
+        return 0;
+      }
       this.emit('toast', `${crop.name}: ${t.crop.progress}/${need} watered days. Keep watering!`);
       return 0;
     }
@@ -555,8 +565,18 @@ export class Game {
     this.emit('fx', { x, y, kind: 'drop', itemId: crop.id, quantity: qty });
     this.s.stats.totalHarvested += qty;
     Journal.harvestFirst(this.s, crop.id);
-    t.crop = null;
-    t.fert = null;
+    if (crop.regrow) {
+      // The plant stays in the ground and starts its shorter regrowth cycle.
+      // Fertilizer only ever shortens the first growth, so it is consumed.
+      t.crop.progress = 0;
+      t.crop.unwatered = 0;
+      t.crop.regrowth = (t.crop.regrowth || 0) + 1;
+      t.fert = null;
+      this.emit('toast', `${crop.name} harvested. It will regrow in ${crop.regrow} watered days.`);
+    } else {
+      t.crop = null;
+      t.fert = null;
+    }
     this.addXp(Leveling.xpFor(this.data, 'harvest'), 'harvest', x, y);
     this.emit('fx', { x, y, text: `+${qty} ${crop.name}`, kind: 'harvest' });
     this.emit('fx', { x, y, kind: 'harvest' });
@@ -564,6 +584,26 @@ export class Game {
     this.checkGoals();
     this.emit('dirty');
     return qty;
+  }
+
+  /** Remove a regrowing plant with the scythe, after the UI confirmation. */
+  removeCrop(x, y) {
+    if (this.toolAction && !this._applyingToolAction) return false;
+    const t = this.tile(x, y);
+    if (!t || !t.crop) return false;
+    const crop = this.data.cropsById[t.crop.id];
+    if (!crop || !crop.regrow) {
+      this.emit('toast', 'Only a regrowing plant needs removing.');
+      this.emit('sound', 'error');
+      return false;
+    }
+    t.crop = null;
+    t.fert = null;
+    this.emit('fx', { x, y, kind: 'leaf' });
+    this.emit('toast', `Removed the ${crop.name} plant.`);
+    this.emit('sound', 'scythe');
+    this.emit('dirty');
+    return true;
   }
 
   // ---- clearing & foraging ------------------------------------------------
@@ -1008,6 +1048,10 @@ export class Game {
       if (needed) return `E  ${this.data.items.toolLabels[needed]}: clear ${name}`;
     }
     const { tool } = this.resolveTool();
+    if (t && t.crop && !Growth.isMature(this.data, t)) {
+      const crop = this.data.cropsById[t.crop.id];
+      if (crop?.regrow) return `E  Scythe: remove ${crop.name}`;
+    }
     if (t && this.isTillable(f.x, f.y) && t.crop && Growth.isMature(this.data, t)) {
       return `E  Harvest ${this.data.cropsById[t.crop.id].name}`;
     }
