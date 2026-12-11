@@ -19,9 +19,12 @@ import * as Economy from '../src/systems/economy.js';
 import * as Leveling from '../src/systems/leveling.js';
 import * as Weather from '../src/systems/weather.js';
 import * as Sprinklers from '../src/systems/sprinklers.js';
+import * as Requests from '../src/systems/requests.js';
+import { APP_VERSION } from '../src/version.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => JSON.parse(readFileSync(join(root, 'data', f), 'utf8'));
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const data = buildData({
   config: read('config.json'), crops: read('crops.json'), items: read('items.json'),
   levels: read('levels.json'), rebirth: read('rebirth.json'), npcs: read('npcs.json')
@@ -30,6 +33,7 @@ const data = buildData({
 let checks = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
 const eq = (a, b, msg) => { assert.deepEqual(a, b, msg); checks++; };
+eq(APP_VERSION, pkg.version, 'app version matches package.json');
 
 // ---- helpers ---------------------------------------------------------------
 const idx = (game, x, y) => game.s.tiles[y * game.s.cols + x];
@@ -365,6 +369,17 @@ eq(game.aoeTiles(8, 8, 'hoe').length, 3, 'upgrade increases area of effect');
 ok(game.buyCompostUpgrade(), 'compost bin upgrade purchased');
 
 console.log('--- 13. daily request --------------------------------------------');
+// Villager copy is written, not placeholder text.
+{
+  const raw = JSON.parse(readFileSync(join(root, 'data', 'npcs.json'), 'utf8'));
+  for (const n of raw.npcs) {
+    ok(n.dialogue.length >= 3, `${n.id} has written dialogue`);
+    ok(!n.dialogue.some((l) => /TODO|placeholder/i.test(l)), `${n.id} dialogue has no placeholder text`);
+    ok(!/TODO|placeholder/i.test(n.requestLine), `${n.id} request line has no placeholder text`);
+  }
+  const line = Requests.requestLine(game.s, data, { npcId: 'mara', qty: 2, cropName: 'Turnip' });
+  eq(line, 'Could you bring me 2 Turnip before sundown? The oven is already hot.', 'request line substitutes qty and crop');
+}
 const req = game.s.requests.find((r) => !r.completed);
 ok(req, 'a daily request exists');
 game.s.inventory.crops[req.cropId] = req.qty;

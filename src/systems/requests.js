@@ -41,7 +41,7 @@ export function generateDaily(state, data) {
 
 export function requestLine(state, data, request) {
   const npc = data.npcs.find((n) => n.id === request?.npcId);
-  const tpl = npc?.requestLine || 'TODO placeholder: Bring me {qty} {crop}.';
+  const tpl = npc?.requestLine || 'Bring me {qty} {crop}.';
   return tpl.replace('{qty}', request?.qty ?? 0).replace('{crop}', request?.cropName ?? 'crops');
 }
 

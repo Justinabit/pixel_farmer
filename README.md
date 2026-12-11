@@ -228,14 +228,31 @@ the building still works. The clock pauses while any panel is open.
 
 ---
 
-## 7. TODO placeholders
+## 7. Version 1.1.0
+
+The version lives in `package.json` and is mirrored in `src/version.js` (the
+pause menu shows it); `tests/loop.test.mjs` asserts the two stay in sync.
+
+- **Crop balance.** Base sell prices re-tuned across the 14 crops (potato, carrot,
+  strawberry, tomato, corn, pumpkin) so early crops are viable and late crops
+  reward the investment.
+- **Regrowing crops.** Strawberry (2 days) and tomato (3 days) keep their plant
+  after harvest and regrow; the plant shows a distinct leafy look until ripe.
+  Clearing one early needs a scythe + confirmation.
+- **Sprinklers.** A 150g + 10 stone sprinkler (level 3) waters the four adjacent
+  tilled tiles every morning. Place it from the inventory, pick it back up, and
+  the farmhouse sleep report counts how many tiles your sprinklers watered.
+- **Planting clarity.** Seed cards show season, regrow interval and a ready day,
+  and warn when a crop cannot ripen before its season ends.
+
+## 8. TODO placeholders
 
 A consolidated list is kept here; each item is also marked in the relevant source file.
 
 - [ ] `data/config.json`: tune `startingCash`, `levelCap`, `time.minutesPerSecond`, `economy.priceFluctuation`, `expansion.costScale`, stamina costs, `weather.chanceRain/chanceSnow`, `forage.perDay` and the goal rewards.
 - [ ] `data/levels.json`: tune the XP curve and per-action rewards.
 - [ ] `data/rebirth.json`: tune `cashMultiplierPerTier`; add a tier-4 crop.
-- [ ] `data/npcs.json`: replace all placeholder dialogue with written character dialogue.
+- [ ] `data/npcs.json`: add seasonal dialogue variants and more story beats per character.
 - [ ] `data/crops.json`: add more crops / a tier-4 crop and better procedural palettes.
 - [ ] `data/items.json`: tune clearing drops, resource prices and upgrade costs.
 - [ ] JSON cannot contain `//` comments, so tuning notes live in `_TODO` arrays/fields inside each data file (and as `// TODO` comments in the JS that consumes them).

@@ -1,38 +1,38 @@
 {
   "_TODO": [
-    "TODO: every dialogue line below is placeholder text. Replace with written character dialogue, story beats and seasonal variants.",
-    "TODO: tune requests.perDay, quantity range, cashPerCrop and xp reward."
+    "TODO: tune requests.perDay, quantity range, cashPerCrop and xp reward.",
+    "TODO: add seasonal dialogue variants and more story beats per character."
   ],
   "npcs": [
     {
       "id": "mara", "name": "Mara", "role": "Baker", "x": 51, "y": 25,
       "palette": { "hair": "--color-wood-dark", "shirt": "--color-red", "hat": "--color-cream" },
       "dialogue": [
-        "TODO placeholder: The oven is warm. Something sweet would sell fast today.",
-        "TODO placeholder: I pay well for a basket picked the same morning.",
-        "TODO placeholder: Do not let the field go dry. I have learned that the hard way."
+        "The oven has been warm since dawn. Bring me a basket of whatever is ripe and I will pay for the sweetness.",
+        "A morning harvest keeps its crunch. A noon one keeps its regrets.",
+        "Water before the sun climbs, not after. I learned that the hard way, with a very dry loaf."
       ],
-      "requestLine": "TODO placeholder: Could you bring me {qty} {crop} before sundown?"
+      "requestLine": "Could you bring me {qty} {crop} before sundown? The oven is already hot."
     },
     {
       "id": "fen", "name": "Old Fen", "role": "Gardener", "x": 47, "y": 19,
       "palette": { "hair": "--color-white", "shirt": "--color-teal", "hat": "--color-wood" },
       "dialogue": [
-        "TODO placeholder: Compost is patience you can hold in your hands.",
-        "TODO placeholder: A watered row today is a full basket next week.",
-        "TODO placeholder: The seasons turn whether we are ready or not."
+        "Compost is patience you can hold in your hands.",
+        "A watered row today is a full basket next week.",
+        "The seasons turn whether we are ready or not. Best to plant anyway."
       ],
-      "requestLine": "TODO placeholder: Bring me {qty} {crop} and I will share my coin purse."
+      "requestLine": "Bring me {qty} {crop} and I will share my coin purse. Fair's fair."
     },
     {
       "id": "pip", "name": "Pip", "role": "Village Kid", "x": 57, "y": 21,
       "palette": { "hair": "--color-gold", "shirt": "--color-leaf", "hat": "--color-teal" },
       "dialogue": [
-        "TODO placeholder: One day I will run the biggest farm in the valley.",
-        "TODO placeholder: I counted the clouds. There were seven. Maybe eight.",
-        "TODO placeholder: Mister, your hat is very tall."
+        "One day I will run the biggest farm in the valley. Bigger than the valley, even.",
+        "I counted the clouds this morning. There were seven. Maybe eight.",
+        "Mister, your hat is very tall. Does it scare the crows off?"
       ],
-      "requestLine": "TODO placeholder: I really want {qty} {crop}. Please?"
+      "requestLine": "I really want {qty} {crop}. Please? I'll trade you a shiny stone."
     }
   ],
   "requests": {

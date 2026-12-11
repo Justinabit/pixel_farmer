@@ -13,6 +13,7 @@ import * as Journal from './systems/journal.js';
 import * as Requests from './systems/requests.js';
 import {itemSpriteHTML,inventoryGridHTML,inventoryGroups,inventoryDetailsHTML} from './item-ui.js';
 import {worldItemId} from './art/items.js';
+import { APP_VERSION } from './version.js';
 import { ZOOM_STEPS, isValidZoom } from './art/view.js';
 
 const TOKEN_SET = new Set(THEME_TOKENS);
@@ -455,7 +456,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const rows = s.requests.length ? s.requests.map((r) => {
       const have = s.inventory.crops[r.cropId] || 0;
       const npc = data.npcs.find((n) => n.id === r.npcId);
-      const line = Requests.requestLine(s, data, r).replace(/^TODO placeholder:\s*/i, '');
+      const line = Requests.requestLine(s, data, r);
       return `<div class="request-card ${r.completed ? 'done' : ''}">
         <div class="request-head">${swatch(npc?.palette.shirt || '--color-wood')}<b>${esc(r.npcName)}</b><span class="muted">${esc(npc?.role || '')}</span></div>
         <p class="request-line">"${esc(line)}"</p>
@@ -473,7 +474,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const s = g.s;
     const data = g.data;
     const lines = npc.dialogue || ['The valley feels peaceful today.'];
-    const line = lines[dialogueLine % lines.length].replace(/^TODO placeholder:\s*/i, '');
+    const line = lines[dialogueLine % lines.length];
     const req = s.requests.find((r) => r.npcId === npc.id && !r.completed);
     const have = req ? (s.inventory.crops[req.cropId] || 0) : 0;
     return head(`${npc.name}  ·  ${npc.role}`, 'Villager') + `
@@ -481,7 +482,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         <div class="portrait">${swatch(npc.palette.hat)}<div class="portrait-face">${swatch(npc.palette.hair)}<div class="portrait-shirt">${swatch(npc.palette.shirt)}</div></div></div>
         <blockquote>"${esc(line)}"</blockquote>
         ${req ? `<div class="row">${swatchForCrop(data.cropsById[req.cropId])}
-          <div class="row-main"><b>${esc(Requests.requestLine(s, data, req).replace(/^TODO placeholder:\s*/i, ''))}</b>
+          <div class="row-main"><b>${esc(Requests.requestLine(s, data, req))}</b>
           <small>${req.qty} ${esc(req.cropName)} (have ${have}) · ${formatMoney(req.rewardCash)} + ${req.rewardXp} XP</small></div>
           <button class="btn small ${have < req.qty ? 'disabled' : ''}" data-action="deliver-request" data-id="${esc(req.id)}">Deliver</button></div>` : ''}
       </div>` + foot(`
@@ -505,7 +506,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         </div>
         <h3>Controls</h3>
         <p class="hint-line">WASD / arrows move · E or Space interact (clear, plant, talk, forage) · Q drink Energy Drink · 1-9 hotbar (1 Axe, 2 Pickaxe, 3 Hoe, 4 Watering Can, 5 Scythe, 6 Seeds, 7 Fertilizer) · I inventory · G goals · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click a nearby tile to face and interact with it.</p>
-      </div>` + foot('<span class="muted">Progress autosaves on sleep and every few minutes.</span>');
+      </div>` + foot(`<span class="muted">Pixel Farmer v${APP_VERSION} · progress autosaves on sleep and every few minutes.</span>`);
   }
 
   function settingsHTML() {
