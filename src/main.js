@@ -46,8 +46,34 @@ let lastTs = 0;
 let acc = 0;
 let hudTimer = 0;
 let running = false;
+let crashed = false;
 let lastStorageWarnAt = 0;
 let persistRequested = false;
+const reducedMotionMq = typeof window !== 'undefined' && window.matchMedia
+  ? window.matchMedia('(prefers-reduced-motion: reduce)')
+  : null;
+
+function isReducedMotion() {
+  return !!settings?.reducedMotion || !!reducedMotionMq?.matches;
+}
+
+function showCrashScreen(err) {
+  if (crashed) return;
+  crashed = true;
+  stopLoop();
+  try { homepage?.setRunning?.(false); } catch {}
+  try { audio?.suspend?.(); } catch {}
+  try { input?.reset?.(); input?.setEnabled?.(false); } catch {}
+  const msg = err instanceof Error ? err.message : String(err?.message || err || 'Unknown error');
+  console.error('[PixelFarmer] fatal error (last save preserved):', err);
+  const screen = document.getElementById('crash-screen');
+  const detail = document.getElementById('crash-detail');
+  if (detail) detail.textContent = msg.slice(0, 320);
+  if (screen) {
+    screen.classList.remove('hidden');
+    document.getElementById('btn-crash-reload')?.focus?.({ preventScroll: true });
+  }
+}
 
 // ---- visual feedback -------------------------------------------------------
 function addFx(e) { feedback?.add(e); }
@@ -71,7 +97,7 @@ function ensurePersistentStorage() {
 
 // ---- persistence -----------------------------------------------------------
 function saveNow(silent = true, message = '') {
-  if (!game || !currentUser) return false;
+  if (crashed || !game || !currentUser) return false;
   const res = Save.writeSlotResult(currentUser, currentSlot, game.toJSON());
   if (!res.ok) {
     warnStorage(res.message, !silent);
@@ -104,12 +130,15 @@ function handleViewportChange(force = false) {
 
 function onSettingsChange() {
   Save.saveSettings(settings);
-  document.body.classList.toggle('reduced-motion', !!settings.reducedMotion);
+  const reduced = isReducedMotion();
+  document.body.classList.toggle('reduced-motion', reduced);
   applyTextSize(settings.textSize);
   applyMobileSettings();
-  renderer?.setReducedMotion?.(settings.reducedMotion);
-  feedback?.setReducedMotion(settings.reducedMotion);
-  game?.setReducedMotion(settings.reducedMotion);
+  renderer?.setReducedMotion?.(reduced);
+  renderer?.setQuality?.(settings.renderQuality);
+  feedback?.setReducedMotion(reduced);
+  feedback?.setQuality?.(settings.renderQuality);
+  game?.setReducedMotion(reduced);
   // Zoom applies immediately: the renderer re-measures and re-scales in place.
   renderer?.setZoom?.(settings.zoom);
   renderer?.resize?.(true);
@@ -194,10 +223,11 @@ async function startGame(username, slot, rawState, opts = {}) {
   }
   ensurePersistentStorage();
 
+  const reduced = isReducedMotion();
   game = new Game(data, state);
-  game.setReducedMotion(settings.reducedMotion);
+  game.setReducedMotion(reduced);
   feedback = createWorldFx({ data, getGame: () => game,
-    onSound: (name) => audio.play(name), reducedMotion: settings.reducedMotion });
+    onSound: (name) => audio.play(name), reducedMotion: reduced, quality: settings.renderQuality });
   fx = feedback.items;
   wireGame(game);
 
@@ -205,7 +235,8 @@ async function startGame(username, slot, rawState, opts = {}) {
     const minimap = document.getElementById('minimap');
     renderer = createRenderer(document.getElementById('game-canvas'), data, {
       minimap,
-      reducedMotion: !!settings.reducedMotion,
+      reducedMotion: reduced,
+      quality: settings.renderQuality,
       playerSheet: loadedSheet,
       playerIdleSheet: loadedIdle,
       playerToolSheet: loadedTools,
@@ -233,29 +264,33 @@ async function startGame(username, slot, rawState, opts = {}) {
 
 // ---- fixed-timestep loop ---------------------------------------------------
 function frame(ts) {
-  if (!running || !game) return;
-  const dt = Math.min(0.25, (ts - lastTs) / 1000 || 0);
-  lastTs = ts;
-  acc += dt;
-  let steps = 0;
-  while (acc >= STEP && steps < 8) {
-    // Re-read each step: the impact itself may open a level-up panel.
-    if (!ui.isPanelOpen()) {
-      game.tick(STEP); // includes the tool timeline; no wall-clock timers
-      if (!ui.isPanelOpen()) input.tick(STEP);
-      if (!ui.isPanelOpen()) updateFx(STEP);
+  if (!running || !game || crashed) return;
+  try {
+    const dt = Math.min(0.25, (ts - lastTs) / 1000 || 0);
+    lastTs = ts;
+    acc += dt;
+    let steps = 0;
+    while (acc >= STEP && steps < 8) {
+      // Re-read each step: the impact itself may open a level-up panel.
+      if (!ui.isPanelOpen()) {
+        game.tick(STEP); // includes the tool timeline; no wall-clock timers
+        if (!ui.isPanelOpen()) input.tick(STEP);
+        if (!ui.isPanelOpen()) updateFx(STEP);
+      }
+      acc -= STEP;
+      steps++;
     }
-    acc -= STEP;
-    steps++;
+    hudTimer += dt;
+    if (hudTimer >= 0.2) { hudTimer = 0; ui.refreshClock(); }
+    renderer.render(game, ts / 1000, fx);
+    raf = requestAnimationFrame(frame);
+  } catch (err) {
+    showCrashScreen(err);
   }
-  hudTimer += dt;
-  if (hudTimer >= 0.2) { hudTimer = 0; ui.refreshClock(); }
-  renderer.render(game, ts / 1000, fx);
-  raf = requestAnimationFrame(frame);
 }
 
 function startLoop() {
-  if (running) return;
+  if (running || crashed) return;
   running = true;
   lastTs = performance.now();
   acc = 0;
@@ -277,7 +312,15 @@ async function boot() {
   toolSheet = loadFarmerSheet({ layout: FARMER_TOOLS_SHEET });
   npcSheets = loadNpcSheets();
   itemAtlas = loadItemAtlas(data).then(atlas=>{document.body.classList.toggle('item-atlas-ready',!!atlas.ready);return atlas;});
-  document.body.classList.toggle('reduced-motion', !!settings.reducedMotion);
+  document.body.classList.toggle('reduced-motion', isReducedMotion());
+  reducedMotionMq?.addEventListener?.('change', () => {
+    const reduced = isReducedMotion();
+    document.body.classList.toggle('reduced-motion', reduced);
+    renderer?.setReducedMotion?.(reduced);
+    feedback?.setReducedMotion?.(reduced);
+    game?.setReducedMotion?.(reduced);
+    homepage?.refresh?.();
+  });
   applyTextSize(settings.textSize);
   applyMobileSettings();
 
@@ -363,7 +406,7 @@ async function boot() {
     homepage?.setRunning(false);
   }
   function resumeFromBackground() {
-    if (document.hidden) return;
+    if (document.hidden || crashed) return;
     if (game) {
       audio?.resume?.();
       startLoop();
@@ -381,13 +424,24 @@ async function boot() {
   window.addEventListener('blur', () => input?.reset?.());
 }
 
-boot().catch((err) => {
-  console.error('[PixelFarmer] startup failed', err);
-  const card = document.querySelector('.auth-card');
-  if (card) {
-    const p = document.createElement('p');
-    p.className = 'field-error visible';
-    p.textContent = `Could not start: ${err.message}`;
-    card.appendChild(p);
-  }
-});
+function installGlobalErrorHandlers() {
+  document.getElementById('btn-crash-reload')?.addEventListener('click', () => window.location.reload());
+  document.getElementById('btn-crash-copy')?.addEventListener('click', () => {
+    const detail = document.getElementById('crash-detail')?.textContent || 'Unknown error';
+    Save.copyTextToClipboard(`Pixel Farmer error: ${detail}`).then((ok) => {
+      const btn = document.getElementById('btn-crash-copy');
+      if (btn) btn.textContent = ok ? 'Copied details' : 'Copy unavailable';
+    });
+  });
+  window.addEventListener('error', (event) => {
+    const msg = String(event?.message || '');
+    if (msg.includes('ResizeObserver loop')) return;
+    if (event?.error || msg) showCrashScreen(event.error || msg);
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    if (event?.reason) showCrashScreen(event.reason);
+  });
+}
+
+installGlobalErrorHandlers();
+boot().catch(showCrashScreen);

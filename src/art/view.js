@@ -34,6 +34,35 @@ export function defaultZoom(width = 0) {
   return w > 0 && w < WIDE_VIEWPORT ? 2 : 3;
 }
 
+/** True for phone-sized screens or coarse touch pointers below tablet dimensions. */
+export function isPhoneViewport(cssW = 0, cssH = 0, coarse = false) {
+  const w = Math.max(0, Number(cssW) || 0);
+  const h = Math.max(0, Number(cssH) || 0);
+  const short = Math.min(w, h);
+  const long = Math.max(w, h);
+  if (short <= 0 || long <= 0) return !!coarse;
+  return (coarse && long <= 960) || (short <= 520 && long <= 960);
+}
+
+/**
+ * Caps devicePixelRatio and total backing-store canvas pixels so 3x/4x phones
+ * do not allocate multi-megapixel canvases for integer-scaled pixel art.
+ */
+export function effectiveDpr(rawDpr = 1, cssW = 960, cssH = 560, { phone = false, quality = 'normal' } = {}) {
+  const raw = Math.max(1, Number(rawDpr) || 1);
+  const w = Math.max(1, Number(cssW) || 1);
+  const h = Math.max(1, Number(cssH) || 1);
+  const low = quality === 'low';
+  const cap = low ? (phone ? 1 : 1.5) : 2;
+  const maxDim = low ? 1280 : (phone ? 1600 : 2880);
+  const maxPixels = low ? 1_000_000 : (phone ? 1_500_000 : 4_200_000);
+  let d = Math.min(raw, cap);
+  if (w * d > maxDim) d = Math.min(d, maxDim / w);
+  if (h * d > maxDim) d = Math.min(d, maxDim / h);
+  if (w * h * d * d > maxPixels) d = Math.min(d, Math.sqrt(maxPixels / (w * h)));
+  return Math.max(1, Math.floor(d * 100) / 100);
+}
+
 /** Whole device pixels per art pixel. */
 export function deviceScale(zoom, dpr = 1) {
   const z = Number(zoom) > 0 ? Number(zoom) : MIN_ZOOM;

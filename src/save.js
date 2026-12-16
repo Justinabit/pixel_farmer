@@ -359,6 +359,9 @@ export function isValidTouchMode(v) { return TOUCH_MODES.includes(v); }
 export const MINIMAP_MODES = Object.freeze(['auto', 'on', 'off']);
 export function isValidMinimapMode(v) { return MINIMAP_MODES.includes(v); }
 
+export const RENDER_QUALITIES = Object.freeze(['normal', 'low']);
+export function isValidRenderQuality(v) { return RENDER_QUALITIES.includes(v); }
+
 /** Minimap is hidden by default on small phone-sized screens (< 768px wide or < 520px tall). */
 export function resolveMinimapVisible(mode, width = viewportWidth(), height = viewportHeight()) {
   if (mode === 'on') return true;
@@ -374,7 +377,8 @@ const DEFAULT_SETTINGS = {
   textSize: 'normal',
   touchMode: 'dpad',
   leftHanded: false,
-  minimap: 'auto'
+  minimap: 'auto',
+  renderQuality: 'normal'
 };
 
 function viewportWidth() {
@@ -392,6 +396,7 @@ export function normalizeSettings(raw, width = viewportWidth()) {
   out.touchMode = isValidTouchMode(out.touchMode) ? out.touchMode : 'dpad';
   out.leftHanded = Boolean(out.leftHanded);
   out.minimap = isValidMinimapMode(out.minimap) ? out.minimap : 'auto';
+  out.renderQuality = isValidRenderQuality(out.renderQuality) ? out.renderQuality : 'normal';
   return out;
 }
 

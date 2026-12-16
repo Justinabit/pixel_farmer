@@ -52,17 +52,23 @@ export function readTheme() {
   return out;
 }
 
-/** Parse #rgb / #rrggbb / #rrggbbaa. */
+const RGB_CACHE = new Map();
+const ALPHA_CACHE = new Map();
+
+/** Parse #rgb / #rrggbb / #rrggbbaa (memoized). */
 export function hexToRgb(hex) {
-  let h = String(hex || '').trim().replace('#', '');
+  const key = String(hex || '').trim();
+  const hit = RGB_CACHE.get(key);
+  if (hit) return hit;
+  let h = key.replace('#', '');
   if (h.length === 3) h = h.split('').map((c) => c + c).join('');
   if (h.length === 8) h = h.slice(0, 6);
-  if (!/^[0-9a-fA-F]{6}$/.test(h)) return { r: 0, g: 0, b: 0 };
-  return {
-    r: parseInt(h.slice(0, 2), 16),
-    g: parseInt(h.slice(2, 4), 16),
-    b: parseInt(h.slice(4, 6), 16)
-  };
+  const rgb = /^[0-9a-fA-F]{6}$/.test(h)
+    ? { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16) }
+    : { r: 0, g: 0, b: 0 };
+  if (RGB_CACHE.size >= 256) RGB_CACHE.clear();
+  RGB_CACHE.set(key, rgb);
+  return rgb;
 }
 
 /**
@@ -71,8 +77,15 @@ export function hexToRgb(hex) {
  * with an alpha channel, never a new hue.
  */
 export function alphaOf(themeColor, a) {
+  const q = Math.round(clamp01(a) * 1000) / 1000;
+  const key = `${themeColor}|${q}`;
+  const hit = ALPHA_CACHE.get(key);
+  if (hit) return hit;
   const { r, g, b } = hexToRgb(themeColor);
-  return `rgba(${r},${g},${b},${clamp01(a)})`;
+  const out = `rgba(${r},${g},${b},${q})`;
+  if (ALPHA_CACHE.size >= 1024) ALPHA_CACHE.clear();
+  ALPHA_CACHE.set(key, out);
+  return out;
 }
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));

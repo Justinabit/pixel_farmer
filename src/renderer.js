@@ -27,6 +27,7 @@ import {
 } from './art/sheets.js';
 import {
   defaultZoom, isValidZoom, deviceScale, artViewport,
+  effectiveDpr, isPhoneViewport,
   screenToTile as projectScreenToTile,
   tileToScreen as projectTileToScreen,
   cameraTarget
@@ -51,10 +52,21 @@ const R = (material, index) => (_rampC ? ramp(_rampC, material, index) : '');
 // Art caches are keyed by the state object, never stored on it, so the save
 // format stays byte-for-byte unchanged. A theme change creates a fresh cache.
 const SCENE_ART = new WeakMap();
+const THEME_KEYS = new WeakMap();
+function themeKeyOf(theme) {
+  if (theme && typeof theme === 'object') {
+    const hit = THEME_KEYS.get(theme);
+    if (hit !== undefined) return hit;
+    const key = Object.values(theme).join('|');
+    THEME_KEYS.set(theme, key);
+    return key;
+  }
+  return '';
+}
 function getSceneArt(game, data, theme, C) {
   let byTheme = SCENE_ART.get(game.s);
   if (!byTheme) { byTheme = new Map(); SCENE_ART.set(game.s, byTheme); }
-  const themeKey = Object.values(theme).join('|');
+  const themeKey = themeKeyOf(theme);
   let art = byTheme.get(themeKey);
   if (!art) {
     const buildings = createBuildingArt(data, theme, C);
@@ -98,6 +110,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   const WORLD_H = ROWS * TILE;
   const s = game.s;
   const reduced = !!opts.reducedMotion;
+  const lowQuality = opts.quality === 'low';
 
   const C = (token) => theme[token] || theme['--color-ink'];
   _rampC = C;
@@ -192,24 +205,24 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   art.terrain.drawStatic(ctx, view);
   art.terrain.drawAnimated(ctx, view, t, reduced);
   art.scenery.draw(ctx, view);
-  if (phase.alpha < 0.42) drawCloudShadows(ctx, C, view, t, s.weather === 'rain');
+  if (phase.alpha < 0.42 && !lowQuality) drawCloudShadows(ctx, C, view, reduced ? 0 : t, s.weather === 'rain');
 
   // ---- plot borders / locked fields ---------------------------------------
   // The dark wilds tint and the border sit under objects and trees; the price
   // sign is deferred until after the entity pass so it always stays readable.
   const lockedSigns = [];
+  const lockedTint = alphaOf(C(OUTLINE_TOKEN), 0.22);
   for (const plot of data.plots) {
     const bx = plot.x * TILE, by = plot.y * TILE;
     const bw = plot.w * TILE, bh = plot.h * TILE;
     if (s.expansions.includes(plot.id)) {
       outline(bx, by, bw, bh, alphaOf(C('--color-cream'), 0.28), 1);
     } else {
-      // Locked field: dark wilds + a sign with the price.
-      for (let y = plot.y; y < plot.y + plot.h; y++) {
-        for (let x = plot.x; x < plot.x + plot.w; x++) {
-          if (x < x0 || x >= x1 || y < y0 || y >= y1) continue;
-          px(x * TILE, y * TILE, TILE, TILE, alphaOf(C(OUTLINE_TOKEN), 0.22));
-        }
+      // Single clipped rect instead of hundreds of per-tile fills.
+      const lx0 = Math.max(plot.x, x0), ly0 = Math.max(plot.y, y0);
+      const lx1 = Math.min(plot.x + plot.w, x1), ly1 = Math.min(plot.y + plot.h, y1);
+      if (lx1 > lx0 && ly1 > ly0) {
+        px(lx0 * TILE, ly0 * TILE, (lx1 - lx0) * TILE, (ly1 - ly0) * TILE, lockedTint);
       }
       outline(bx, by, bw, bh, alphaOf(R('wood', 1), 0.9), 1);
       const cost = Economy.expansionCost(data, s, plot);
@@ -515,7 +528,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
     px(view.x - TILE, view.y - TILE, view.w + TILE * 2, view.h + TILE * 2,
       alphaOf(C(overlay.tint), overlay.alpha));
   }
-  drawLighting(ctx, art, data, C, phase, t, reduced);
+  drawLighting(ctx, art, data, C, phase, t, reduced, view, lowQuality);
 
   // ---- particles + floating text -------------------------------------------
   drawFx(ctx, px, fx, TILE, C, t, p, art.effects, reduced, art.items, opts.itemAtlas, data, textQueue);
@@ -646,6 +659,10 @@ export function createRenderer(canvas, data, opts = {}) {
   let minimapTimer = 0;
   let hoverTile = null;
   let textScale = Number(opts.textScale) > 0 ? Number(opts.textScale) : 1;
+  let quality = opts.quality === 'low' ? 'low' : 'normal';
+  let minimapCache = null;
+  let minimapCacheKey = '';
+  let minimapCacheAt = 0;
 
   const C = (token) => theme[token] || theme['--color-ink'];
   _rampC = C;
@@ -656,9 +673,10 @@ export function createRenderer(canvas, data, opts = {}) {
     if (cssW > 0 && cssH > 0 && (rect.width < 1 || rect.height < 1)) return;
     const nw = Math.max(160, Math.round(rect.width || 960));
     const nh = Math.max(120, Math.round(rect.height || 560));
-    // Real device pixels, capped at 3 (4x+ phone DPRs would balloon the
-    // backing store). The integer scale is derived from this value.
-    const ndpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 3));
+    // Cap DPR and total backing-store pixels sensibly on phones and in Low quality.
+    const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    const phone = isPhoneViewport(nw, nh, coarse);
+    const ndpr = effectiveDpr(window.devicePixelRatio || 1, nw, nh, { phone, quality });
     theme = readTheme();
     if (!force && nw === cssW && nh === cssH && ndpr === dpr) return;
     cssW = nw;
@@ -744,7 +762,11 @@ export function createRenderer(canvas, data, opts = {}) {
     else if (season === 'Spring') kind = 'petal';
     else if (season === 'Autumn') kind = 'leaf';
 
-    const want = kind === 'rain' ? 96 : kind === 'snow' ? 64 : kind === 'firefly' ? 26 : 16;
+    const low = quality === 'low';
+    const want = kind === 'rain' ? (low ? 32 : 96)
+      : kind === 'snow' ? (low ? 24 : 64)
+        : kind === 'firefly' ? (low ? 10 : 26)
+          : (low ? 6 : 16);
     if (kind !== ambientKind || ambientSeed !== s.worldSeed || ambient.length !== want) {
       ambientKind = kind;
       ambientSeed = s.worldSeed;
@@ -876,14 +898,16 @@ export function createRenderer(canvas, data, opts = {}) {
     const textQueue = [];
     drawWorldScene(ctx, game, data, theme, t, fx,
       { x: cam.x, y: cam.y, w: viewW, h: viewH },
-      { reducedMotion: opts.reducedMotion, playerSheet: opts.playerSheet,
+      { reducedMotion: opts.reducedMotion, quality, playerSheet: opts.playerSheet,
         playerIdleSheet: opts.playerIdleSheet, playerToolSheet: opts.playerToolSheet, npcSheets: opts.npcSheets, itemAtlas:opts.itemAtlas, hoverTile, textQueue });
     if (!opts.reducedMotion) drawAmbient(t);
 
     dctx.setTransform(1, 0, 0, 1, 0, 0);
     dctx.imageSmoothingEnabled = false;
-    dctx.fillStyle = R('wood', 1);
-    dctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (viewW * scale < canvas.width || viewH * scale < canvas.height) {
+      dctx.fillStyle = R('wood', 1);
+      dctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
     dctx.drawImage(offscreen, 0, 0, viewW, viewH, 0, 0, viewW * scale, viewH * scale);
 
     // Draw world signs, sprinkler preview labels, and floating text in native
@@ -939,45 +963,72 @@ export function createRenderer(canvas, data, opts = {}) {
       dctx.restore();
     }
 
-    // minimap at ~4 Hz (skipped while hidden to save CPU/battery on phones)
+    // minimap at ~4 Hz (or ~1.5 Hz on low quality; skipped while hidden)
     minimapTimer += dt;
-    if (opts.minimap && minimapTimer > 0.22 && !opts.minimap.classList?.contains('hidden')) {
+    const minimapInterval = quality === 'low' ? 0.6 : 0.22;
+    if (opts.minimap && minimapTimer > minimapInterval && !opts.minimap.classList?.contains('hidden')) {
       minimapTimer = 0;
-      drawMinimap(game, opts.minimap);
+      drawMinimap(game, opts.minimap, t);
     }
   }
 
-  function drawMinimap(game, mc) {
+  function paintMinimapBase(game, bctx, w, h, sx, sy) {
+    const s = game.s;
+    const water = R('water', 2), sand = C('--color-sand'), soil = R('soil', 2);
+    const grass = R('grass', 2), tree = R('grass', 1), rock = R('stone', 2);
+    bctx.imageSmoothingEnabled = false;
+    bctx.fillStyle = C(OUTLINE_TOKEN);
+    bctx.fillRect(0, 0, w, h);
+    for (let y = 0; y < ROWS; y++) {
+      const py = Math.floor(y * sy);
+      const ph = Math.ceil(sy);
+      for (let x = 0; x < COLS; x++) {
+        const ch = s.terrain[y * COLS + x];
+        bctx.fillStyle = ch === 'W' ? water : ch === 'S' ? sand : (ch === 'P' || ch === 'D') ? soil : grass;
+        const px0 = Math.floor(x * sx);
+        const pw = Math.ceil(sx);
+        bctx.fillRect(px0, py, pw, ph);
+        const obj = s.tiles[y * COLS + x]?.object;
+        if (obj && obj.kind === 'tree') {
+          bctx.fillStyle = tree;
+          bctx.fillRect(px0, py, pw, ph);
+        } else if (obj && obj.kind === 'rock') {
+          bctx.fillStyle = rock;
+          bctx.fillRect(px0, py, pw, ph);
+        }
+      }
+    }
+    for (const st of data.structures) {
+      bctx.fillStyle = st.id === 'house' ? R('roof', 2) : R('wood', 2);
+      bctx.fillRect(Math.floor(st.x * sx), Math.floor(st.y * sy), Math.ceil(st.w * sx), Math.ceil(st.h * sy));
+    }
+  }
+
+  function drawMinimap(game, mc, now = 0) {
     const mctx = mc.getContext && mc.getContext('2d');
     if (!mctx) return;
     const w = mc.width, h = mc.height;
     const s = game.s;
     const sx = w / COLS, sy = h / ROWS;
-    mctx.imageSmoothingEnabled = false;
-    mctx.fillStyle = C(OUTLINE_TOKEN);
-    mctx.fillRect(0, 0, w, h);
-    for (let y = 0; y < ROWS; y++) {
-      for (let x = 0; x < COLS; x++) {
-        const ch = s.terrain[y * COLS + x];
-        mctx.fillStyle = ch === 'W' ? R('water', 2)
-          : ch === 'S' ? C('--color-sand')
-            : ch === 'P' ? R('soil', 2)
-              : ch === 'D' ? R('soil', 2)
-                : R('grass', 2);
-        mctx.fillRect(Math.floor(x * sx), Math.floor(y * sy), Math.ceil(sx), Math.ceil(sy));
-        const obj = s.tiles[y * COLS + x]?.object;
-        if (obj && obj.kind === 'tree') {
-          mctx.fillStyle = R('grass', 1);
-          mctx.fillRect(Math.floor(x * sx), Math.floor(y * sy), Math.ceil(sx), Math.ceil(sy));
-        } else if (obj && obj.kind === 'rock') {
-          mctx.fillStyle = R('stone', 2);
-          mctx.fillRect(Math.floor(x * sx), Math.floor(y * sy), Math.ceil(sx), Math.ceil(sy));
+    const canCache = typeof document !== 'undefined' && typeof mctx.drawImage === 'function';
+    if (canCache) {
+      const key = `${w}x${h}|${s.worldSeed}|${s.time.day}|${s.expansions.length}|${themeKeyOf(theme)}`;
+      const stale = !minimapCache || minimapCacheKey !== key || (now > 0 && now - minimapCacheAt > 1.5);
+      if (stale) {
+        if (!minimapCache) minimapCache = document.createElement('canvas');
+        if (minimapCache.width !== w || minimapCache.height !== h) {
+          minimapCache.width = w;
+          minimapCache.height = h;
         }
+        const bctx = minimapCache.getContext('2d');
+        if (bctx) paintMinimapBase(game, bctx, w, h, sx, sy);
+        minimapCacheKey = key;
+        minimapCacheAt = now;
       }
-    }
-    for (const st of data.structures) {
-      mctx.fillStyle = st.id === 'house' ? R('roof', 2) : R('wood', 2);
-      mctx.fillRect(Math.floor(st.x * sx), Math.floor(st.y * sy), Math.ceil(st.w * sx), Math.ceil(st.h * sy));
+      mctx.imageSmoothingEnabled = false;
+      mctx.drawImage(minimapCache, 0, 0);
+    } else {
+      paintMinimapBase(game, mctx, w, h, sx, sy);
     }
     // player + view box
     mctx.fillStyle = C('--color-white');
@@ -991,15 +1042,25 @@ export function createRenderer(canvas, data, opts = {}) {
     mctx.fillRect(Math.floor(s.player.x * sx) - 1, Math.floor(s.player.y * sy) - 1, 3, 3);
   }
 
+  function setQuality(value) {
+    const next = value === 'low' ? 'low' : 'normal';
+    if (next === quality) return;
+    quality = next;
+    ambient = [];
+    minimapCacheKey = '';
+    resize(true);
+  }
+
   resize();
   return {
-    resize, render, screenToTile, tileToScreen, drawMinimap, setZoom,
+    resize, render, screenToTile, tileToScreen, drawMinimap, setZoom, setQuality,
     setHoverTile: (tile) => { hoverTile = tile && Number.isInteger(tile.x) && Number.isInteger(tile.y) ? tile : null; },
     setTextScale: (s) => { const n = Number(s); if (Number.isFinite(n) && n > 0) textScale = n; },
-    refreshTheme: () => { theme = readTheme(); },
+    refreshTheme: () => { theme = readTheme(); minimapCacheKey = ''; },
     setReducedMotion: (v) => { opts.reducedMotion = !!v; },
     get zoom() { return zoom; },
     get scale() { return scale; },
+    get quality() { return quality; },
     get viewport() { return { w: viewW, h: viewH, cssW, cssH, dpr, scale }; },
     get camera() { return { ...cam }; }
   };

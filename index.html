@@ -236,12 +236,23 @@
   </div>
 
   <div id="panel-layer" class="hidden"></div>
-  <div id="toast-layer" aria-live="polite"></div>
+  <div id="toast-layer" role="region" aria-label="Notifications" aria-live="polite"></div>
   <div id="update-banner" class="hidden" role="status" aria-live="polite">
     <span class="update-banner-text">Update ready - reload</span>
     <div class="update-banner-actions">
       <button class="btn small primary" id="btn-update-reload" type="button" data-action="reload-update">Reload</button>
       <button class="btn small" id="btn-update-dismiss" type="button" data-action="dismiss-update" aria-label="Dismiss update notice">Later</button>
+    </div>
+  </div>
+  <div id="crash-screen" class="crash-screen hidden" role="alertdialog" aria-modal="true" aria-labelledby="crash-title">
+    <div class="crash-card">
+      <h2 id="crash-title">Something went wrong - your save is safe</h2>
+      <p>The game ran into an unexpected error and paused so your last saved progress is not overwritten. Reload to keep farming.</p>
+      <p id="crash-detail" class="crash-detail" aria-live="off"></p>
+      <div class="backup-btn-row">
+        <button class="btn primary" id="btn-crash-reload" type="button">Reload game</button>
+        <button class="btn" id="btn-crash-copy" type="button">Copy error details</button>
+      </div>
     </div>
   </div>
 </div>

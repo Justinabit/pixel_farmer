@@ -17,7 +17,7 @@ import {worldItemId} from './art/items.js';
 import { APP_VERSION } from './version.js';
 import { ZOOM_STEPS, isValidZoom } from './art/view.js';
 import {
-  isValidTextSize, isValidTouchMode, isValidMinimapMode, resolveMinimapVisible,
+  isValidTextSize, isValidTouchMode, isValidMinimapMode, isValidRenderQuality, resolveMinimapVisible,
   getLastStorageError, hasSeenLocalSaveReminder, markLocalSaveReminderSeen,
   serializeSave, validateSaveText, saveExportFilename, downloadTextFile, copyTextToClipboard
 } from './save.js';
@@ -40,6 +40,10 @@ const MINIMAP_OPTIONS = [
   ['auto', 'Auto'],
   ['on', 'Show'],
   ['off', 'Hide']
+];
+const QUALITY_OPTIONS = [
+  ['normal', 'Normal'],
+  ['low', 'Low']
 ];
 
 export function isFullscreenSupported() {
@@ -64,6 +68,15 @@ export function minimapControlsHTML(settings = {}) {
   return `<div class="zoom-group" role="group" aria-label="Minimap">${MINIMAP_OPTIONS.map(([id, label]) => {
     const active = current === id;
     return `<button class="btn small${active ? ' primary' : ''}" type="button" data-action="set-minimap" data-mode="${id}" aria-pressed="${active ? 'true' : 'false'}">${label}</button>`;
+  }).join('')}</div>`;
+}
+
+/** Render quality buttons for settings (Normal vs Low FX/DPR). */
+export function qualityControlsHTML(settings = {}) {
+  const current = isValidRenderQuality(settings.renderQuality) ? settings.renderQuality : 'normal';
+  return `<div class="zoom-group" role="group" aria-label="Render quality">${QUALITY_OPTIONS.map(([id, label]) => {
+    const active = current === id;
+    return `<button class="btn small${active ? ' primary' : ''}" type="button" data-action="set-quality" data-quality="${id}" aria-pressed="${active ? 'true' : 'false'}">${label}</button>`;
   }).join('')}</div>`;
 }
 
@@ -121,7 +134,8 @@ export function createUI({
   let stack = [];
   let tab = 'sell';
   let inventorySelection = null;
-  let inventoryOpener = null;
+  let panelOpener = null;
+  let lastPanelName = '';
   let hotbarPickItem = null;
   let inventorySwapSource = null;
   let hotbarEditMode = false;
@@ -387,8 +401,10 @@ export function createUI({
 
   function toast(text, kind = '') {
     if (!text) return;
+    while (toastLayer.children.length >= 4) toastLayer.firstElementChild.remove();
     const el = document.createElement('div');
     el.className = `toast ${kind}`;
+    el.setAttribute('role', kind === 'warn' ? 'alert' : 'status');
     el.textContent = text;
     toastLayer.appendChild(el);
     setTimeout(() => el.remove(), 2900);
@@ -836,7 +852,8 @@ export function createUI({
         <label class="setting"><span>Left-handed touch layout</span>
           <input type="checkbox" data-input="leftHanded" ${settings.leftHanded ? 'checked' : ''} /></label>
         <div class="setting"><span>Minimap</span>${minimapControlsHTML(settings)}</div>
-        <p class="hint-line">Floating joystick appears wherever your thumb drags on the movement side of the screen (quick taps still interact with tiles). Left-handed mode swaps movement and action buttons. Auto hides the minimap on small phone screens to leave more room for the farm.</p>
+        <div class="setting"><span>Render quality</span>${qualityControlsHTML(settings)}</div>
+        <p class="hint-line">Low quality trims weather/ambient particles and lowers canvas scaling to save battery on older phones. Floating joystick appears wherever your thumb drags on the movement side of the screen (quick taps still interact with tiles).</p>
       </div>` + foot(`<button class="btn" type="button" data-action="open-panel" data-panel="pause">Back to menu</button>
         <button class="btn primary" type="button" data-action="close-panel">Done</button>`);
   }
@@ -849,7 +866,7 @@ export function createUI({
     const energyLine = info.energyIncrease
       ? `<div class="rebirth-figure energy-levelup"><span>Maximum energy</span><b>+${info.energyIncrease} · now ${info.maxEnergy}</b></div>`
       : '';
-    return `<div class="panel-head"><div><h2>LEVEL ${level}</h2><p class="panel-sub">${info.levels.length > 1 ? `Gained ${info.levels.length} levels` : 'A new level!'}</p></div></div>
+    return `<div class="panel-head"><div><h2 id="active-panel-title">LEVEL ${level}</h2><p class="panel-sub">${info.levels.length > 1 ? `Gained ${info.levels.length} levels` : 'A new level!'}</p></div></div>
       <div class="panel-body">${energyLine}<p class="hint-line">Newly unlocked:</p><ul class="unlock-list">${unlocks}</ul></div>` +
       foot('<button class="btn primary" data-action="close-panel">Back to the farm</button>');
   }
@@ -979,35 +996,68 @@ export function createUI({
         <button class="btn danger" data-action="confirm-yes">Yes, continue</button>`);
   }
 
+  const FOCUSABLE_SEL = 'button:not([disabled]):not(.hidden), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  function getFocusable(root) {
+    return [...root.querySelectorAll(FOCUSABLE_SEL)].filter((el) => {
+      if (el.closest('.hidden')) return false;
+      const r = el.getBoundingClientRect?.();
+      return !r || r.width > 0 || r.height > 0 || el.classList.contains('sr-only');
+    });
+  }
+  function restorePanelFocus() {
+    const opener = panelOpener;
+    panelOpener = null;
+    const target = opener?.isConnected && opener.matches?.('button,a,input,select,textarea,[tabindex]')
+      ? opener
+      : $('hud')?.querySelector('[data-panel="pause"]');
+    target?.focus?.({ preventScroll: true });
+  }
+
   // ---- panel stack --------------------------------------------------------
   function renderPanels() {
     const oldBody=panelLayer.querySelector('.inventory-body'),oldScroll=oldBody?.scrollTop||0;
     const active=document.activeElement,wasInventory=!!oldBody?.contains(active);
     const focusedAction=active?.dataset?.action;
+    const wasInPanel = panelLayer.contains(active);
     // Synchronize through every close/replace/push route, including Escape and
     // backdrop clicks. A covered dialogue remains active until removed.
     getGame()?.setDialogueNpc(stack.find(p => p.name === 'dialogue')?.npc?.id ?? null);
     if (!stack.length) {
+      const hadPanel = !!lastPanelName;
+      lastPanelName = '';
       panelLayer.innerHTML = '';
       panelLayer.classList.add('hidden');
       setInputEnabled?.(true);
+      if (hadPanel) restorePanelFocus();
       return;
     }
     panelLayer.classList.remove('hidden');
     setInputEnabled?.(false);
     const top = stack[stack.length - 1];
+    const switchedPanel = top.name !== lastPanelName;
+    lastPanelName = top.name;
     const wide = ['rebirth', 'journal', 'market', 'inventory'].includes(top.name);
     panelLayer.innerHTML = `<div class="panel-backdrop" data-action="close-panel"></div>
       <div class="panel ${wide ? 'wide' : ''} ${top.name === 'levelup' ? 'celebrate' : ''}" role="dialog" aria-modal="true" aria-labelledby="active-panel-title">
         ${panelHTML(top)}</div>`;
-    if(top.name==='inventory'&&!oldBody)panelLayer.querySelector('.inventory-slot')?.focus({preventScroll:true});
+    if(top.name==='inventory'&&!oldBody) {
+      panelLayer.querySelector('.inventory-slot')?.focus({preventScroll:true});
+      return;
+    }
     if(top.name==='inventory'&&oldBody){
       const body=panelLayer.querySelector('.inventory-body');body.scrollTop=oldScroll;
       if(wasInventory){
         const action=[...body.querySelectorAll('.inventory-actions button')].find(b=>b.dataset.action===focusedAction&&!b.disabled);
         const slot=[...body.querySelectorAll('.inventory-slot')].find(b=>b.dataset.inventoryKey===inventorySelection);
         (action||slot)?.focus({preventScroll:true});
+        return;
       }
+    }
+    if (switchedPanel || wasInPanel) {
+      const dlg = panelLayer.querySelector('.panel');
+      const items = dlg ? getFocusable(dlg) : [];
+      const preferred = items.find((el) => !el.classList.contains('btn-icon')) || items[0];
+      preferred?.focus?.({ preventScroll: true });
     }
   }
 
@@ -1016,7 +1066,7 @@ export function createUI({
     hotbarPickItem = null;
     inventorySwapSource = null;
     if (hotbarEditMode) { hotbarEditMode = false; hotbarEditSource = null; renderHotbar(); }
-    if(name==='inventory'&&!panelLayer.querySelector('.inventory-body'))inventoryOpener=document.activeElement;
+    if (!stack.length) panelOpener = document.activeElement;
     if (name === 'market') tab = 'sell';
     if (name === 'rebirth') rebirthStep = 0;
     if (name === 'dialogue') dialogueLine = 0;
@@ -1027,14 +1077,9 @@ export function createUI({
   }
   function closePanel() {
     if (!stack.length) return;
-    const wasInventory=stack.at(-1)?.name==='inventory';
-    if (wasInventory) { hotbarPickItem = null; inventorySwapSource = null; }
+    if (stack.at(-1)?.name === 'inventory') { hotbarPickItem = null; inventorySwapSource = null; }
     stack.pop();
     renderPanels();
-    if(wasInventory){
-      const target=inventoryOpener?.isConnected&&inventoryOpener.matches('button,a,input,[tabindex]')?inventoryOpener:$('hud').querySelector('[data-panel="pause"]');
-      target?.focus({preventScroll:true});
-    }
   }
   function togglePanel(name) {
     if (stack.length && stack[stack.length - 1].name === name) closePanel();
@@ -1288,6 +1333,13 @@ export function createUI({
         syncLayoutUI();
         return;
       }
+      case 'set-quality': {
+        if (!isValidRenderQuality(d.quality)) return;
+        settings.renderQuality = d.quality;
+        onSettingsChange?.();
+        renderPanels();
+        return;
+      }
       case 'toggle-minimap': {
         const currentlyVisible = resolveMinimapVisible(settings.minimap);
         settings.minimap = currentlyVisible ? 'off' : 'on';
@@ -1434,6 +1486,25 @@ export function createUI({
     if (suppressNextHotbarClick) { suppressNextHotbarClick = false; return; }
     const el = e.target.closest('[data-action]');
     if (el) handleAction(el.dataset.action, el.dataset, el);
+  });
+  // Keep keyboard Tab focus trapped inside any active modal dialog.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || !stack.length || panelLayer.classList.contains('hidden')) return;
+    const dlg = panelLayer.querySelector('.panel');
+    if (!dlg) return;
+    const items = getFocusable(dlg);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey) {
+      if (document.activeElement === first || !dlg.contains(document.activeElement)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (document.activeElement === last || !dlg.contains(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    }
   });
   rotateHint?.addEventListener('click', (e) => {
     const el = e.target.closest('[data-action]');
