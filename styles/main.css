@@ -171,6 +171,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--color-gold)
   font-size: 12px; font-weight: 600; white-space: nowrap;
 }
 .hud-chip.gold { background: var(--color-gold); }
+.hud-equipped { cursor: pointer; }
+.hud-equipped.hands-empty { background: var(--color-hay); border-style: dashed; }
 .level-chip { flex-wrap: nowrap; }
 .level-chip small { font-size: 11px; white-space: nowrap; }
 .bar-label { font-size: 11px; white-space: nowrap; }

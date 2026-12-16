@@ -489,8 +489,9 @@ console.log('--- 13c. sprinklers ---------------------------------------------')
   eq(sg.s.inventory.sprinklers, 1, 'a rejected placement does not consume the sprinkler');
 
   sg.s.player = { x: place.x + 0.5, y: place.y + 1.5, dir: 'up' };
-  ok(sg.setPlacingSprinkler(true), 'placement mode entered');
-  eq(sg.hint(), 'E  Place Sprinkler (owned empty tile)', 'placement hint is shown');
+  sg.setHotbarSlot(8, 'sprinkler');
+  ok(sg.setTool(8, { toggle: false }), 'sprinkler equipped from hotbar');
+  eq(sg.hint(), 'E  Place Sprinkler (waters 4 tiles)', 'placement hint is shown');
   ok(sg.requestInteract(), 'E places the sprinkler');
   eq(idx(sg, place.x, place.y).object?.kind, 'sprinkler', 'sprinkler object is on the tile');
   eq(sg.s.inventory.sprinklers, 0, 'the placed sprinkler is consumed');
@@ -509,8 +510,14 @@ console.log('--- 13c. sprinklers ---------------------------------------------')
     'the morning report mentions the sprinklers');
 
   sg.s.player = { x: place.x + 0.5, y: place.y + 1.5, dir: 'up' };
-  eq(sg.hint(), 'E  Pick up Sprinkler', 'a placed sprinkler offers pickup');
-  sg.interact();
+  sg.setTool(0, { toggle: false });
+  eq(sg.hint(), 'Sprinkler — unequip tools to pick up', 'equipped tool prompts to unequip before pickup');
+  ok(!sg.requestInteract(), 'cannot pick up sprinkler with a tool equipped');
+  eq(toasts.at(-1), 'Unequip tools to pick up the sprinkler', 'consistent unequip toast shown');
+  ok(idx(sg, place.x, place.y).object?.kind === 'sprinkler', 'sprinkler stays placed when tool is equipped');
+  sg.unequip();
+  eq(sg.hint(), 'E  Pick up Sprinkler', 'empty hands facing a placed sprinkler offers pickup');
+  ok(sg.requestInteract(), 'E with empty hands picks up the sprinkler');
   eq(idx(sg, place.x, place.y).object, null, 'the sprinkler is removed from the tile');
   eq(sg.s.inventory.sprinklers, 1, 'the sprinkler returns to the inventory');
 }

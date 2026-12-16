@@ -41,7 +41,6 @@ export class Game {
     this._listeners = new Map();
     this.autosaveTimer = 0;
     this.toolAction = null; // transient: never included in s / toJSON()
-    this.placingSprinkler = false; // transient UI placement mode, never saved
     this._applyingToolAction = false;
     this.villagers = createVillagers(this);
     if (!Array.isArray(state.hotbar)) state.hotbar = Hotbar.defaultHotbar(data, state);
@@ -178,7 +177,6 @@ export class Game {
 
   unequip() {
     if (this.toolAction) return false;
-    this.placingSprinkler = false;
     if (this.s.activeTool === null) return true;
     this.s.activeTool = null;
     this.emit('sound', 'click');
@@ -188,7 +186,6 @@ export class Game {
 
   setTool(i, opts = {}) {
     if (this.toolAction) return false;
-    this.placingSprinkler = false; // picking a slot cancels sprinkler placement
     if (i === null || i === -1) return this.unequip();
     const size = this.hotbarSize();
     const idx = clamp(Math.floor(i), 0, size - 1);
@@ -396,12 +393,16 @@ export class Game {
     return true;
   }
 
-  /** Enter/exit sprinkler placement mode (UI-only, never saved). */
-  setPlacingSprinkler(value) {
-    if (this.toolAction) return false;
-    this.placingSprinkler = !!value;
-    this.emit('dirty');
-    return true;
+  /** True when nothing is equipped (the normal empty-hands state). */
+  isEmptyHands() {
+    return this.resolveTool().tool === null;
+  }
+
+  /** Human-readable label for the currently equipped item, or "Hands". */
+  equippedLabel() {
+    const i = this.s.activeTool;
+    if (i === null || i === undefined || i < 0 || !this.s.hotbar?.[i]) return 'Hands';
+    return Hotbar.itemLabel(this.data, this.s, this.s.hotbar[i]);
   }
 
   aoeTiles(cx, cy, tool) {
@@ -438,22 +439,22 @@ export class Game {
     }
   }
 
-  // Shared routing keeps stations, dialogue and hand-picked forage immediate.
+  // Shared routing keeps stations, dialogue, sprinklers and hand-picked forage immediate.
   interactionAtFacing() {
     const f = this.facingTile();
     const npc = this.npcAt(f.x, f.y) ||
       this.npcAt(Math.floor(this.s.player.x), Math.floor(this.s.player.y));
     const obj = this.tile(f.x, f.y)?.object;
     return { ...f, station: this.data.stationAt(f.x, f.y), npc,
+      sprinkler: obj?.kind === 'sprinkler',
       forage: !!(obj && this.data.items.objectDrops[obj.kind]?.forage && !this.data.items.objectTools[obj.kind]) };
   }
 
   /** Browser-facing request. Core interact/useTool/till/etc. remain synchronous. */
   requestInteract() {
     if (this.toolAction) return false;
-    if (this.placingSprinkler) { this.interact(); return true; }
     const target = this.interactionAtFacing();
-    if (target.station || target.npc || target.forage) return this.interact();
+    if (target.station || target.npc || target.sprinkler || target.forage) return this.interact();
     const { tool } = this.resolveTool();
     if (!tool || tool === 'energyDrink' || tool === 'sprinkler') {
       return this.interact() !== false;
@@ -487,45 +488,82 @@ export class Game {
   interact() {
     if (this.toolAction && !this._applyingToolAction) return false;
     const f = this.interactionAtFacing();
-    if (this.placingSprinkler) {
-      if (!f.station && !f.npc) this.placeSprinklerAt(f.x, f.y);
-      return;
-    }
     const station = f.station;
     if (station) {
       this.emit('sound', 'click');
       this.emit('panel', station.panel);
-      return;
+      return true;
     }
     const npc = f.npc;
     if (npc) {
       this.setDialogueNpc(npc.id);
       this.emit('sound', 'click');
       this.emit('dialogue', { npc });
-      return;
+      return true;
     }
+    const resolved = this.resolveTool();
+    const equipped = resolved.tool;
     const t = this.tile(f.x, f.y);
     const obj = t?.object;
-    if (obj?.kind === 'sprinkler') { this.pickupSprinkler(f.x, f.y); return; }
+    if (obj?.kind === 'sprinkler') {
+      if (equipped !== null) {
+        this.emit('toast', 'Unequip tools to pick up the sprinkler');
+        this.emit('sound', 'error');
+        return false;
+      }
+      return this.pickupSprinkler(f.x, f.y);
+    }
     if (obj) {
       const drop = this.data.items.objectDrops[obj.kind];
       const needed = this.data.items.objectTools[obj.kind];
       if (drop?.forage && !needed) {
-        this.pickForage(f.x, f.y);
-        return;
+        return this.pickForage(f.x, f.y);
       }
       if (needed) {
-        const equipped = this.resolveTool().tool;
         if (!equipped) {
-          this.emit('toast', `You need the ${this.data.items.toolLabels[needed]} for that.`);
+          const objName = this.data.items.objectNames[obj.kind] || obj.kind;
+          this.emit('toast', `Hands empty. Equip the ${this.data.items.toolLabels[needed]} to clear ${objName}.`);
           return false;
         }
         if (equipped === 'energyDrink') return this.drinkEnergy() > 0;
-        this.clearObject(f.x, f.y, equipped);
-        return;
+        if (equipped === 'sprinkler') return this.placeSprinklerAt(f.x, f.y);
+        return this.clearObject(f.x, f.y, equipped);
       }
     }
+    if (!equipped) {
+      if (t?.crop) return this.inspectCropStatus(f.x, f.y);
+      return false;
+    }
     return this.useTool(f.x, f.y);
+  }
+
+  /** Read-only crop status check used with empty hands (never spends energy or swings). */
+  inspectCropStatus(x, y) {
+    const t = this.tile(x, y);
+    if (!t || !t.crop) return false;
+    const crop = this.data.cropsById[t.crop.id];
+    if (!crop) return false;
+    let msg;
+    if (t.crop.withered) {
+      msg = `${crop.name} — withered. Clear it with the Scythe.`;
+    } else if (Growth.isMature(this.data, t)) {
+      msg = `${crop.name} — ripe and ready to harvest with the Scythe!`;
+    } else {
+      const regrowing = Growth.isRegrowing(this.data, t);
+      const need = Growth.neededDays(this.data, crop, t.fert, regrowing);
+      const details = [t.watered ? 'watered today' : 'needs water'];
+      if (regrowing) details.push('regrowing');
+      if (t.fert && this.data.items.fertilizers[t.fert]) {
+        details.push(this.data.items.fertilizers[t.fert].name);
+      }
+      if (this.config.growth.outOfSeasonPauses && !Growth.inSeason(this.s, this.data, crop)) {
+        details.push(`out of season (${crop.seasons.join('/')}), paused`);
+      }
+      msg = `${crop.name} — ${t.crop.progress}/${need} watered days (${details.join(', ')}).`;
+    }
+    this.emit('toast', msg);
+    this.emit('sound', 'click');
+    return msg;
   }
 
   /** Mouse/touch convenience: face a nearby tile and interact with it. */
@@ -830,49 +868,78 @@ export class Game {
   }
 
   // ---- sprinklers ----------------------------------------------------------
+  /** Validate sprinkler placement and return the reason + covered tiles. */
+  canPlaceSprinklerAt(x, y, tier = 'basic') {
+    const item = this.data.items.sprinkler;
+    const tiles = Sprinklers.coverageTiles(this.s, this.data, x, y, tier);
+    if (!item) return { ok: false, reason: 'Sprinklers are unavailable.', tiles };
+    const t = this.tile(x, y);
+    if (!t) return { ok: false, reason: 'Outside the map.', tiles: [] };
+    if ((this.s.inventory.sprinklers || 0) < 1) {
+      return { ok: false, reason: 'No Sprinkler left in inventory.', tiles };
+    }
+    const plot = this.data.plotAt(x, y);
+    if (!plot || !this.s.expansions.includes(plot.id)) {
+      return { ok: false, reason: 'Must be inside a field you own.', tiles };
+    }
+    const ch = this.terrainAt(x, y);
+    if (ch !== 'G' && ch !== 'D') {
+      return { ok: false, reason: 'Must be on open grass or dirt.', tiles };
+    }
+    if (this.data.isSolid(x, y)) {
+      return { ok: false, reason: 'Blocked by a structure.', tiles };
+    }
+    if (t.object) {
+      return { ok: false, reason: 'Tile is occupied.', tiles };
+    }
+    if (t.crop) {
+      return { ok: false, reason: 'Cannot place on a planted crop.', tiles };
+    }
+    if (t.tilled) {
+      return { ok: false, reason: 'Choose untilled soil.', tiles };
+    }
+    return { ok: true, reason: '', tiles };
+  }
+
+  /** Ghost preview data when a sprinkler is equipped from the hotbar. */
+  sprinklerPreview(x, y) {
+    const resolved = this.resolveTool();
+    if (resolved.tool !== 'sprinkler') return null;
+    const tier = resolved.sprinklerTier || 'basic';
+    return { x, y, tier, ...this.canPlaceSprinklerAt(x, y, tier) };
+  }
+
   /**
    * Place a sprinkler from inventory on an owned, empty tile. The tile must
    * be inside a field the player owns, with no object, crop or tilled soil.
    */
-  placeSprinklerAt(x, y) {
+  placeSprinklerAt(x, y, tier = 'basic') {
     if (this.toolAction && !this._applyingToolAction) return false;
-    const item = this.data.items.sprinkler;
+    const check = this.canPlaceSprinklerAt(x, y, tier);
+    if (!check.ok) {
+      this.emit('toast', check.reason);
+      this.emit('sound', 'error');
+      return false;
+    }
     const t = this.tile(x, y);
-    if (!item) return false;
-    if ((this.s.inventory.sprinklers || 0) < 1) {
-      this.emit('toast', 'No Sprinkler in your inventory. Buy one at the market stall.');
-      this.emit('sound', 'error');
-      return false;
-    }
-    const plot = this.data.plotAt(x, y);
-    if (!plot || !this.s.expansions.includes(plot.id)) {
-      this.emit('toast', 'Sprinklers go on an empty tile inside a field you own.');
-      this.emit('sound', 'error');
-      return false;
-    }
-    if (!t || t.object || t.crop || t.tilled) {
-      this.emit('toast', 'That tile is not empty. Choose clear, untilled soil in your field.');
-      this.emit('sound', 'error');
-      return false;
-    }
-    t.object = { kind: 'sprinkler', hp: 1, v: 0 };
+    t.object = { kind: 'sprinkler', tier: typeof tier === 'string' ? tier : 'basic', hp: 1, v: 0 };
     this.s.inventory.sprinklers -= 1;
-    this.placingSprinkler = false;
     this.emit('fx', { x, y, kind: 'water' });
-    this.emit('toast', 'Sprinkler placed. It waters the four adjacent tilled tiles each morning.');
+    this.emit('toast', `Sprinkler placed. It waters ${check.tiles.length} adjacent tilled tiles each morning.`);
     this.emit('sound', 'water');
     this.emit('dirty');
     return true;
   }
 
-  /** Pick a placed sprinkler back up into the inventory. */
+  /** Pick a placed sprinkler back up into the inventory, preserving its tier. */
   pickupSprinkler(x, y) {
     if (this.toolAction && !this._applyingToolAction) return false;
     const t = this.tile(x, y);
     if (!t || !t.object || t.object.kind !== 'sprinkler') return false;
+    const tier = typeof t.object.tier === 'string' ? t.object.tier : 'basic';
     t.object = null;
     this.s.inventory.sprinklers = (this.s.inventory.sprinklers || 0) + 1;
-    this.emit('fx', { x, y, kind: 'drop', itemId: 'sprinkler', quantity: 1 });
+    this.emit('fx', { x, y, kind: 'drop', itemId: 'sprinkler', quantity: 1, tier });
     this.emit('toast', 'Sprinkler picked up.');
     this.emit('sound', 'click');
     this.emit('dirty');
@@ -893,11 +960,23 @@ export class Game {
       this.emit('toast', 'Nothing to clear here.');
       return false;
     }
+    if (obj.kind === 'sprinkler') {
+      if (tool !== null) {
+        this.emit('toast', 'Unequip tools to pick up the sprinkler');
+        this.emit('sound', 'error');
+      }
+      return false;
+    }
     const needed = this.data.items.objectTools[obj.kind];
     const drop = this.data.items.objectDrops[obj.kind];
     if (!needed) {
       if (drop?.forage) return this.pickForage(x, y);
       this.emit('toast', 'Nothing to clear here.');
+      return false;
+    }
+    if (!tool) {
+      const objName = this.data.items.objectNames[obj.kind] || obj.kind;
+      this.emit('toast', `Hands empty. Equip the ${this.data.items.toolLabels[needed]} to clear ${objName}.`);
       return false;
     }
     if (tool !== needed) {
@@ -1161,7 +1240,7 @@ export class Game {
     this.s.cash -= item.cost;
     this.s.resources.stone -= item.stoneCost;
     this.s.inventory.sprinklers = (this.s.inventory.sprinklers || 0) + 1;
-    this.emit('toast', 'Bought a Sprinkler. Select it in your inventory, then press E on an owned empty tile.');
+    this.emit('toast', 'Bought a Sprinkler. Equip it from your hotbar (or Inventory) to place it.');
     this.emit('sound', 'sell');
     this.emit('dirty');
     return true;
@@ -1335,7 +1414,8 @@ export class Game {
   // ---- HUD helpers --------------------------------------------------------
   hint() {
     const f = this.facingTile();
-    if (this.placingSprinkler) return 'E  Place Sprinkler (owned empty tile)';
+    const resolved = this.resolveTool();
+    const tool = resolved.tool;
     const station = this.data.stationAt(f.x, f.y);
     if (station) return `E  ${station.label}`;
     const npc = this.npcAt(f.x, f.y) ||
@@ -1343,19 +1423,35 @@ export class Game {
     if (npc) return `E  Talk to ${npc.name}`;
     const t = this.tile(f.x, f.y);
     const obj = t?.object;
-    if (obj?.kind === 'sprinkler') return 'E  Pick up Sprinkler';
+    if (obj?.kind === 'sprinkler') {
+      return tool === null ? 'E  Pick up Sprinkler' : 'Sprinkler — unequip tools to pick up';
+    }
+    if (tool === 'sprinkler') {
+      const preview = this.canPlaceSprinklerAt(f.x, f.y, resolved.sprinklerTier);
+      return preview.ok
+        ? `E  Place Sprinkler (waters ${preview.tiles.length} tiles)`
+        : `Cannot place Sprinkler: ${preview.reason}`;
+    }
     if (obj) {
       const names = this.data.items.objectNames;
       const name = names[obj.kind] || obj.kind;
       const needed = this.data.items.objectTools[obj.kind];
       const drop = this.data.items.objectDrops[obj.kind];
       if (!needed && drop?.forage) return `E  Pick ${name}`;
-      if (needed) return `E  ${this.data.items.toolLabels[needed]}: clear ${name}`;
+      if (needed) {
+        return tool === null
+          ? `Hands: need ${this.data.items.toolLabels[needed]} for ${name}`
+          : `E  ${this.data.items.toolLabels[needed]}: clear ${name}`;
+      }
     }
-    const { tool } = this.resolveTool();
-    if (!tool) return 'Hands (empty)';
+    if (!tool) {
+      if (t?.crop) {
+        const crop = this.data.cropsById[t.crop.id];
+        return `E  Check ${crop ? crop.name : 'crop'} status`;
+      }
+      return 'Hands (empty)';
+    }
     if (tool === 'energyDrink') return `E  Drink ${this.data.items.energyDrink.name}`;
-    if (tool === 'sprinkler') return 'E  Place Sprinkler';
     if (t && t.crop && !Growth.isMature(this.data, t)) {
       const crop = this.data.cropsById[t.crop.id];
       if (crop?.regrow) return `E  Scythe: remove ${crop.name}`;

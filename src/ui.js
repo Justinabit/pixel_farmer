@@ -45,7 +45,8 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     stamina: $('hud-stamina'), multiplier: $('hud-multiplier'),
     hint: $('hud-hint'), trend: $('hud-trend'),
     banner: $('day-banner'),
-    weather: $('hud-weather'), resources: $('hud-resources'), goal: $('hud-goal')
+    weather: $('hud-weather'), resources: $('hud-resources'), goal: $('hud-goal'),
+    equipped: $('hud-equipped')
   };
 
   let stack = [];
@@ -144,6 +145,15 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       hud.stamina.textContent = 'Energy: unlimited';
     }
     hud.multiplier.textContent = `Sales x${g.multiplier().toFixed(2)}`;
+    if (hud.equipped) {
+      const emptyHands = g.isEmptyHands();
+      const label = g.equippedLabel();
+      hud.equipped.classList.toggle('hands-empty', emptyHands);
+      hud.equipped.innerHTML = `${emptyHands ? pixelIcon('hands') : pixelIcon(hotbarIconKind(g.resolveTool()))}<span>${esc(label)}</span>`;
+      hud.equipped.title = emptyHands ? 'Empty hands (no tool equipped)' : `${label} equipped — click or press 0 for Hands`;
+      hud.equipped.setAttribute('aria-label', emptyHands ? 'Equipped: Hands' : `Equipped: ${label}. Activate to switch to Hands.`);
+      hud.equipped.setAttribute('aria-pressed', String(emptyHands));
+    }
     if (hud.resources) {
       hud.resources.innerHTML = [
         ['wood', s.resources.wood || 0], ['stone', s.resources.stone || 0], ['fiber', s.resources.fiber || 0],
@@ -388,7 +398,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         <div class="row">${itemSpriteHTML(data,'sprinkler')}<div class="row-main"><b>${esc(sp.name)}</b><small>${esc(sp.note)}</small></div>
         <span class="row-num">${sp.cost}g + ${sp.stoneCost} stone</span>
         <button class="btn small ${s.level < sp.requiredLevel ? 'disabled' : ''}" data-action="buy-sprinkler">${s.level < sp.requiredLevel ? `Needs LV ${sp.requiredLevel}` : 'Buy'}</button></div>
-        <p class="hint-line">You have ${sprinklerCount} Sprinkler${sprinklerCount === 1 ? '' : 's'}. Select one in your inventory, then press E on an owned empty tile to place it. Walk up to a placed Sprinkler and press E to pick it up.</p>`;
+        <p class="hint-line">You have ${sprinklerCount} Sprinkler${sprinklerCount === 1 ? '' : 's'}. Put one in your hotbar (or click Equip in Inventory) to preview its reach and press E to place it. Unequip tools (Hands) and press E on a placed Sprinkler to pick it up.</p>`;
       body += `<h3>Tool upgrades <span class="muted">bigger areas, faster clearing</span></h3>`;
       for (const tool of Object.keys(data.items.toolUpgrades)) {
         const info = g.upgradeInfo(tool);
@@ -848,11 +858,6 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       case 'unequip': g.unequip(); refresh(); return;
       case 'select-seed': g.setSelectedSeed(d.id); break;
       case 'select-fert': g.setSelectedFertilizer(d.tier); break;
-      case 'select-sprinkler':
-        g.setPlacingSprinkler(true);
-        closePanel();
-        toast('Sprinkler selected. Walk to an owned empty tile and press E to place it. Press 1-7 to cancel.');
-        return;
       case 'sell': g.sellCrop(d.id, Number(d.qty)); break;
       case 'sell-all': g.sellAll(); break;
       case 'sell-resource': g.sellResource(d.id, Number(d.qty)); break;

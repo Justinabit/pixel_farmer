@@ -179,7 +179,12 @@ export function sanitizeState(data, raw) {
         }
         : null,
       object: t?.object && typeof t.object === 'object'
-        ? { kind: t.object.kind, hp: Number(t.object.hp) || 1, v: Number(t.object.v) || 0 }
+        ? {
+          kind: t.object.kind,
+          hp: Number(t.object.hp) || 1,
+          v: Number(t.object.v) || 0,
+          ...(t.object.kind === 'sprinkler' ? { tier: typeof t.object.tier === 'string' ? t.object.tier : 'basic' } : {})
+        }
         : null
     }));
   }

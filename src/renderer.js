@@ -453,9 +453,35 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
     label(sign.text, sign.cx, sign.cy, 8, C('--color-cream'), R('wood', 1));
   }
 
-  // ---- facing tile highlight ----------------------------------------------
+  // ---- facing tile highlight & sprinkler placement ghost preview -----------
   const f = targetTile;
-  if (f.x >= 0 && f.y >= 0 && f.x < COLS && f.y < ROWS) {
+  const preview = game.sprinklerPreview ? game.sprinklerPreview(f.x, f.y) : null;
+  if (preview && f.x >= 0 && f.y >= 0 && f.x < COLS && f.y < ROWS) {
+    const fillColor = preview.ok ? alphaOf(C('--color-leaf'), 0.34) : alphaOf(C('--color-red'), 0.34);
+    const edgeColor = preview.ok ? alphaOf(C('--color-grass-5'), 0.92) : alphaOf(C('--color-roof-4'), 0.95);
+    for (const tilePos of preview.tiles) {
+      px(tilePos.x * TILE, tilePos.y * TILE, TILE, TILE, fillColor);
+      outline(tilePos.x * TILE, tilePos.y * TILE, TILE, TILE, edgeColor, 1);
+    }
+    const ghostParts = art.sprites.objectParts('sprinkler', 0, false, season.name);
+    ctx.save();
+    ctx.globalAlpha = preview.ok ? 0.78 : 0.55;
+    ctx.drawImage(ghostParts.base, f.x * TILE + ghostParts.ox, f.y * TILE + ghostParts.oy,
+      ghostParts.base.width, ghostParts.base.height);
+    ctx.restore();
+    px(f.x * TILE, f.y * TILE, TILE, TILE, preview.ok ? alphaOf(C('--color-leaf'), 0.22) : alphaOf(C('--color-red'), 0.28));
+    outline(f.x * TILE, f.y * TILE, TILE, TILE, preview.ok ? C('--color-grass-5') : C('--color-roof-4'), 1);
+    if (!preview.ok) {
+      // Non-color cue (X cross) so invalid placement is readable without color alone.
+      for (let d = 3; d < TILE - 3; d += 2) {
+        px(f.x * TILE + d, f.y * TILE + d, 2, 2, C('--color-white'));
+        px(f.x * TILE + TILE - 2 - d, f.y * TILE + d, 2, 2, C('--color-white'));
+      }
+      label(preview.reason, f.x * TILE + TILE / 2, f.y * TILE - 7, 7, C('--color-white'), C('--color-roof-1'));
+    } else {
+      label(`Place (${preview.tiles.length} tiles)`, f.x * TILE + TILE / 2, f.y * TILE - 7, 7, C('--color-white'), C('--color-grass-1'));
+    }
+  } else if (f.x >= 0 && f.y >= 0 && f.x < COLS && f.y < ROWS) {
     outline(f.x * TILE, f.y * TILE, TILE, TILE, alphaOf(C('--color-white'), 0.85), 1);
   }
 

@@ -52,8 +52,8 @@ for(const mode of ['ready','wrong','error','bad-json','http','timeout','body-tim
  const sprinklerGroup = inventoryGroups(g).find((group) => group.name === 'Sprinklers');
  ok(sprinklerGroup, 'an owned sprinkler appears in the inventory');
  const sprinkler = sprinklerGroup?.items.find((item) => item.key === 'sprinkler');
- ok(sprinkler && sprinkler.actions.some((a) => a.action === 'select-sprinkler'),
-   'the sprinkler can be selected for placement');
+ ok(sprinkler && sprinkler.hotbarId === 'sprinkler' && sprinkler.actions.some((a) => a.action === 'inventory-equip'),
+   'the sprinkler can be equipped onto the hotbar for placement');
  ok(itemSpriteHTML(data,'sprinkler').includes('--item-x:'), 'the sprinkler has atlas art');
  g.sellCrop('turnip',1);ok(!inventoryGroups(g).flatMap(g=>g.items).some(i=>i.key==='crop:turnip'),'selling last item removes only depleted slot');
  ok(inventoryGridHTML(g,'crop:turnip').selectedKey!=='crop:turnip','depleted inspection key has a safe next selection');

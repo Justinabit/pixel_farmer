@@ -23,7 +23,7 @@ export function inventoryGroups(g){
    description:up?.note||'Reusable farm tool. Equip, close inventory, then use E on the facing tile.',actions:[action(equipped?'Unequip':'Equip','inventory-equip',`data-index="${index}" data-hotbar-id="${tool}"`)]};
  }));
  if(s.compostUpgraded)groups[0].items.push({key:'compostUpgrade',icon:'compostUpgrade',name:data.items.compostUpgrade.name,quantity:1,description:data.items.compostUpgrade.note,actions:[]});
- if((s.inventory.sprinklers||0)>0)add('Sprinklers',[{key:'sprinkler',icon:'sprinkler',hotbarId:'sprinkler',name:data.items.sprinkler.name,quantity:s.inventory.sprinklers,equipped:activeId==='sprinkler',description:`${data.items.sprinkler.note} Buy it for ${data.items.sprinkler.cost}g + ${data.items.sprinkler.stoneCost} stone.`,actions:[action('Select to place','select-sprinkler')]}]);
+ if((s.inventory.sprinklers||0)>0)add('Sprinklers',[{key:'sprinkler',icon:'sprinkler',hotbarId:'sprinkler',name:data.items.sprinkler.name,quantity:s.inventory.sprinklers,equipped:activeId==='sprinkler',description:`${data.items.sprinkler.note} Buy it for ${data.items.sprinkler.cost}g + ${data.items.sprinkler.stoneCost} stone.`,actions:[action(activeId==='sprinkler'?'Unequip':'Equip','inventory-equip','data-hotbar-id="sprinkler"')]}]);
  add('Seed packets',Object.entries(s.inventory.seeds).filter(([id,n])=>n>0&&data.cropsById[id]).map(([id,n])=>{
   const c=data.cropsById[id];return {key:`seed:${id}`,icon:`seed:${id}`,hotbarId:`seed:${id}`,name:`${c.name} seeds`,quantity:n,equipped:s.selectedSeed===id||activeId===`seed:${id}`,
    description:`${c.seasons.join(' / ')} · ${c.daysToMature} days${c.regrow ? ` · regrows every ${c.regrow} days` : ''} · Seed cost ${c.seedCost}g · ${c.blurb}`,
