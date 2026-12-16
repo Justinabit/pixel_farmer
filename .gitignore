@@ -1,0 +1,13 @@
+node_modules/
+.DS_Store
+Thumbs.db
+.env
+.env.*
+.vercel/
+.cache/
+.playwright-cli/
+coverage/
+test-results/
+playwright-report/
+*.log
+npm-debug.log*

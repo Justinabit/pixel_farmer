@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Real-browser Playwright verification for Phase 11 (Saves & Start Flow).
-// Usage: node tools/phase11-audit.mjs [--screenshots screenshots/phase11]
+// Usage: node tools/phase11-audit.mjs [--screenshots docs/screenshots/phase11]
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

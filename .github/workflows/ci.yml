@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    name: Unit tests & contrast audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run headless test suites
+        run: npm test
+      - name: Verify WCAG AA color contrast
+        run: node tools/contrast-audit.mjs
+
+  browser-smoke:
+    name: Playwright smoke test (4 viewports)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright outside repo (keep package.json zero-dependency)
+        run: |
+          mkdir -p /tmp/pw-ci
+          npm --prefix /tmp/pw-ci install --no-save playwright
+          /tmp/pw-ci/node_modules/.bin/playwright install chromium --with-deps
+      - name: Run 4-viewport smoke test
+        env:
+          PLAYWRIGHT_DIR: /tmp/pw-ci
+        run: node tools/smoke-test.mjs --screenshots test-results/smoke
+      - name: Upload smoke screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-screenshots
+          path: test-results/smoke
+          if-no-files-found: ignore

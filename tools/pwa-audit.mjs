@@ -12,7 +12,7 @@
 //   - layout, zero overflow & zero console errors at 1280x720, 390x844,
 //     844x390, and 810x1080 (with touch emulation for phone/tablet)
 //
-// Usage: node tools/pwa-audit.mjs [--screenshots screenshots/phase10]
+// Usage: node tools/pwa-audit.mjs [--screenshots docs/screenshots/phase10]
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';

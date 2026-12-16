@@ -1,5 +1,5 @@
 // Headless inspection of every original tool body/hand/tool combination.
-// node tools/tool-poses-preview.mjs -> screenshots/phase3/tool-poses.png
+// node tools/tool-poses-preview.mjs -> docs/screenshots/phase3/tool-poses.png
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { FakeCanvas, decodePNG, encodePNG, installFakeDOM } from './pixel-canvas.mjs';
 import { ANIMATED_TOOLS } from '../src/systems/tool-action.js';
@@ -35,6 +35,6 @@ for (const [index, tool] of ANIMATED_TOOLS.entries()) {
     }
   }
 }
-mkdirSync(new URL('screenshots/phase3/', root), { recursive: true });
-writeFileSync(new URL('screenshots/phase3/tool-poses.png', root), encodePNG(canvas.width, canvas.height, canvas.data));
+mkdirSync(new URL('docs/screenshots/phase3/', root), { recursive: true });
+writeFileSync(new URL('docs/screenshots/phase3/tool-poses.png', root), encodePNG(canvas.width, canvas.height, canvas.data));
 console.log('Wrote headless 3x original tool-pose preview.');

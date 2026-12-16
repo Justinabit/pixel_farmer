@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Real-browser verification for Phase 12: 4x CPU throttle phone perf, DPR cap,
 // render quality toggle, crash screen preserving save, keyboard focus trap & a11y.
-// Usage: node tools/phase12-audit.mjs [--screenshots screenshots/phase12]
+// Usage: node tools/phase12-audit.mjs [--screenshots docs/screenshots/phase12]
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';

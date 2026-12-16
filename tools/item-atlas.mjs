@@ -15,5 +15,5 @@ for(const [i,e]of art.entries.entries()){
 }
 writeFileSync(new URL('assets/sprites/items.png',root),encodePNG(canvas.width,canvas.height,canvas.data));
 writeFileSync(new URL('assets/sprites/items.json',root),JSON.stringify({width:canvas.width,height:canvas.height,frameWidth:32,frameHeight:32,items},null,2)+'\n');
-mkdirSync(new URL('screenshots/phase7/',root),{recursive:true});writeFileSync(new URL('screenshots/phase7/full-atlas.png',root),encodePNG(preview.width,preview.height,preview.data));
+mkdirSync(new URL('docs/screenshots/phase7/',root),{recursive:true});writeFileSync(new URL('docs/screenshots/phase7/full-atlas.png',root),encodePNG(preview.width,preview.height,preview.data));
 console.log(`Exported ${art.entries.length} original item icons and JSON mapping.`);

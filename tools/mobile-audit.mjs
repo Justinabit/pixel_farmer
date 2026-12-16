@@ -12,7 +12,7 @@
 //   - 667x342 (short phone landscape with browser chrome, touch)
 //   - 568x280 (cramped viewport rotate-hint check)
 //
-// Usage: node tools/mobile-audit.mjs [--screenshots screenshots/phase9]
+// Usage: node tools/mobile-audit.mjs [--screenshots docs/screenshots/phase9]
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
