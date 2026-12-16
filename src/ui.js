@@ -16,8 +16,24 @@ import {itemSpriteHTML,inventoryGridHTML,inventoryGroups,inventoryDetailsHTML,sp
 import {worldItemId} from './art/items.js';
 import { APP_VERSION } from './version.js';
 import { ZOOM_STEPS, isValidZoom } from './art/view.js';
+import { isValidTextSize } from './save.js';
 
 const TOKEN_SET = new Set(THEME_TOKENS);
+
+const TEXT_SIZE_OPTIONS = [
+  ['normal', 'Normal'],
+  ['large', 'Large'],
+  ['xlarge', 'Extra large']
+];
+
+/** Text size buttons for pause menu & settings (exported so it can be tested). */
+export function textSizeControlsHTML(settings = {}) {
+  const current = isValidTextSize(settings.textSize) ? settings.textSize : 'normal';
+  return `<div class="zoom-group text-size-group" role="group" aria-label="Text size">${TEXT_SIZE_OPTIONS.map(([id, label]) => {
+    const active = current === id;
+    return `<button class="btn small${active ? ' primary' : ''}" type="button" data-action="set-text-size" data-size="${id}" aria-pressed="${active ? 'true' : 'false'}">${label}</button>`;
+  }).join('')}</div>`;
+}
 
 /** Zoom buttons for the settings panel (exported so it can be tested). */
 export function zoomControlsHTML(settings = {}) {
@@ -151,9 +167,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       const label = g.equippedLabel();
       hud.equipped.classList.toggle('hands-empty', emptyHands);
       const resolved = g.resolveTool();
-      const equipSprite = emptyHands
-        ? pixelIcon('hands')
-        : (resolved.itemId && itemSpriteHTML(g.data, resolved.itemId)) || pixelIcon(hotbarIconKind(resolved));
+      const equipSprite = pixelIcon(emptyHands ? 'hands' : hotbarIconKind(resolved));
       hud.equipped.innerHTML = `${equipSprite}<span>${esc(label)}</span>`;
       hud.equipped.title = emptyHands ? 'Empty hands (no tool equipped)' : `${label} equipped — click or press 0 for Hands`;
       hud.equipped.setAttribute('aria-label', emptyHands ? 'Equipped: Hands' : `Equipped: ${label}. Activate to switch to Hands.`);
@@ -610,6 +624,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <button class="btn" data-action="open-panel" data-panel="rebirth">Rebirth</button>
           <button class="btn" data-action="open-panel" data-panel="logout">Logout</button>
         </div>
+        <div class="setting pause-text-size"><span>Text size</span>${textSizeControlsHTML(settings)}</div>
         <h3>Controls</h3>
         <p class="hint-line">WASD / arrows move · E or Space interact (clear, plant, talk, forage) · Q drink Energy Drink · 1-9 equip hotbar slot (press again, 0, or Backspace for empty hands) · I inventory (assign/drag hotbar slots) · G goals · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click a nearby tile to face and interact with it.</p>
       </div>` + foot(`<span class="muted">Pixel Farmer v${APP_VERSION} · progress autosaves on sleep and every few minutes.</span>`);
@@ -624,6 +639,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <input type="checkbox" data-input="ambient" ${settings.ambient ? 'checked' : ''} /></label>
         <label class="setting"><span>Reduced motion</span>
           <input type="checkbox" data-input="reducedMotion" ${settings.reducedMotion ? 'checked' : ''} /></label>
+        <div class="setting"><span>Text size</span>${textSizeControlsHTML(settings)}</div>
         <div class="setting"><span>Zoom</span>${zoomControlsHTML(settings)}</div>
         <p class="hint-line">Zoom redraws the farm at 2x, 3x or 4x and applies immediately. Every art pixel covers a whole number of screen pixels, so the map stays crisp and clicks land on the tile you see. Reduced motion also follows your system prefers-reduced-motion setting and pauses the animated farm homepage.</p>
       </div>` + foot(`<button class="btn" data-action="open-panel" data-panel="pause">Back to menu</button>
@@ -782,7 +798,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     panelLayer.classList.remove('hidden');
     setInputEnabled?.(false);
     const top = stack[stack.length - 1];
-    const wide = ['rebirth', 'journal', 'market'].includes(top.name);
+    const wide = ['rebirth', 'journal', 'market', 'inventory'].includes(top.name);
     panelLayer.innerHTML = `<div class="panel-backdrop" data-action="close-panel"></div>
       <div class="panel ${wide ? 'wide' : ''} ${top.name === 'levelup' ? 'celebrate' : ''}" role="dialog" aria-modal="true" aria-labelledby="active-panel-title">
         ${panelHTML(top)}</div>`;
@@ -984,6 +1000,14 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         const next = Number(d.zoom);
         if (!isValidZoom(next)) return;
         settings.zoom = next;
+        onSettingsChange?.();
+        renderPanels();
+        refresh();
+        return;
+      }
+      case 'set-text-size': {
+        if (!isValidTextSize(d.size)) return;
+        settings.textSize = d.size;
         onSettingsChange?.();
         renderPanels();
         refresh();

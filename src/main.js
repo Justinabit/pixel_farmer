@@ -58,14 +58,22 @@ function saveNow(silent = true, message = '') {
   return ok;
 }
 
+function applyTextSize(size) {
+  const key = Save.isValidTextSize(size) ? size : 'normal';
+  document.documentElement.dataset.textSize = key;
+  renderer?.setTextScale?.(Save.TEXT_SIZE_SCALE[key] || 1);
+}
+
 function onSettingsChange() {
   Save.saveSettings(settings);
   document.body.classList.toggle('reduced-motion', !!settings.reducedMotion);
+  applyTextSize(settings.textSize);
   renderer?.setReducedMotion?.(settings.reducedMotion);
   feedback?.setReducedMotion(settings.reducedMotion);
   game?.setReducedMotion(settings.reducedMotion);
   // Zoom applies immediately: the renderer re-measures and re-scales in place.
   renderer?.setZoom?.(settings.zoom);
+  renderer?.resize?.(true);
   homepage?.refresh();
 }
 
@@ -132,7 +140,8 @@ async function startGame(username, slot, rawState) {
       playerToolSheet: loadedTools,
       npcSheets: loadedNpcs,
       itemAtlas: loadedItems,
-      zoom: settings.zoom
+      zoom: settings.zoom,
+      textScale: Save.TEXT_SIZE_SCALE[settings.textSize] || 1
     });
     input.attachCanvas(document.getElementById('game-canvas'));
   }
@@ -144,7 +153,7 @@ async function startGame(username, slot, rawState) {
   ui.showDay({ day: state.time.day, season: game.seasonName(), weather: state.weather });
   ui.toast(rawState
     ? `Welcome back to your farm. Today's weather: ${game.weatherLabel()}.`
-    : 'Your farm is overgrown! Phase 1: clear space with your tools (1-7), then till and plant. Press G for Farm Goals.');
+    : 'Your farm is overgrown! Phase 1: clear space with your tools (1-9), then till and plant. Press G for Farm Goals.');
   startLoop();
 }
 
@@ -195,6 +204,7 @@ async function boot() {
   npcSheets = loadNpcSheets();
   itemAtlas = loadItemAtlas(data).then(atlas=>{document.body.classList.toggle('item-atlas-ready',!!atlas.ready);return atlas;});
   document.body.classList.toggle('reduced-motion', !!settings.reducedMotion);
+  applyTextSize(settings.textSize);
 
   audio = createAudio(settings);
   homepage = createHomepage(document.getElementById('home-canvas'), settings);

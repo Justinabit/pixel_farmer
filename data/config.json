@@ -108,5 +108,5 @@
   "tools": { "baseArea": { "w": 1, "h": 1 } },
   "hotbarSize": 9,
   "hotbar": ["axe", "pickaxe", "hoe", "wateringCan", "scythe", "seed", "fertilizer"],
-  "fx": { "floatLife": 1.35, "particleLife": 0.75 }
+  "fx": { "floatLife": 2.2, "particleLife": 0.75 }
 }

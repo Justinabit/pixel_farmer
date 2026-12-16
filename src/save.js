@@ -111,16 +111,21 @@ export function mostRecentSlot(username) {
 // Zoom is stored with the other settings. It is not part of DEFAULT_SETTINGS
 // because its default depends on the viewport (3x desktop, 2x below 640px);
 // settings saved before Zoom existed are repaired by normalizeSettings().
-const DEFAULT_SETTINGS = { volume: 0.5, muted: false, ambient: true, reducedMotion: false };
+export const TEXT_SIZES = Object.freeze(['normal', 'large', 'xlarge']);
+export const TEXT_SIZE_SCALE = Object.freeze({ normal: 1, large: 1.125, xlarge: 1.25 });
+export function isValidTextSize(v) { return TEXT_SIZES.includes(v); }
+
+const DEFAULT_SETTINGS = { volume: 0.5, muted: false, ambient: true, reducedMotion: false, textSize: 'normal' };
 
 function viewportWidth() {
   return typeof window !== 'undefined' && Number.isFinite(window.innerWidth) ? window.innerWidth : 0;
 }
 
-/** Complete settings object; missing/unknown Zoom falls back to the default. */
+/** Complete settings object; missing/unknown Zoom or Text size falls back to default. */
 export function normalizeSettings(raw, width = viewportWidth()) {
   const out = { ...DEFAULT_SETTINGS, ...(raw || {}) };
   out.zoom = isValidZoom(out.zoom) ? Number(out.zoom) : defaultZoom(width);
+  out.textSize = isValidTextSize(out.textSize) ? out.textSize : 'normal';
   return out;
 }
 

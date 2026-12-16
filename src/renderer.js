@@ -41,7 +41,7 @@ import * as Growth from './systems/growth.js';
 import * as Time from './systems/time.js';
 import * as Economy from './systems/economy.js';
 
-const FONT = '"Pixelify Sans", "Courier New", monospace';
+const FONT = '"Pixelify Sans", "Pixelify Sans Fallback", "Trebuchet MS", Verdana, "DejaVu Sans", sans-serif';
 
 // The ramp lookup is rebound once per scene draw. Drawing helpers can then
 // ask for a material shade without carrying a theme object through every call.
@@ -110,13 +110,23 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
     px(x, y, w, tt, color); px(x, y + h - tt, w, tt, color);
     px(x, y, tt, h, color); px(x + w - tt, y, tt, h, color);
   };
+  const textQueue = Array.isArray(opts.textQueue) ? opts.textQueue : null;
   const label = (text, cx, cy, size, color, bg) => {
-    ctx.font = `${size}px ${FONT}`;
+    if (textQueue) {
+      textQueue.push({ text, wx: cx, wy: cy, kind: 'sign', color, bg: bg || C('--color-wood-1'), alpha: 1 });
+      return;
+    }
+    const drawSize = Math.max(9, size);
+    ctx.font = `700 ${drawSize}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     if (bg) {
-      const w = ctx.measureText(text).width + 6;
-      px(cx - w / 2, cy - size / 2 - 2, w, size + 3, bg);
+      const w = ctx.measureText(text).width + 8;
+      px(cx - w / 2 - 1, cy - drawSize / 2 - 3, w + 2, drawSize + 6, C(OUTLINE_TOKEN));
+      px(cx - w / 2, cy - drawSize / 2 - 2, w, drawSize + 4, bg);
+    } else {
+      ctx.fillStyle = C(OUTLINE_TOKEN);
+      for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.fillText(text, cx + ox, cy + oy);
     }
     ctx.fillStyle = color;
     ctx.fillText(text, cx, cy);
@@ -508,7 +518,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   drawLighting(ctx, art, data, C, phase, t, reduced);
 
   // ---- particles + floating text -------------------------------------------
-  drawFx(ctx, px, fx, TILE, C, t, p, art.effects, reduced, art.items, opts.itemAtlas, data);
+  drawFx(ctx, px, fx, TILE, C, t, p, art.effects, reduced, art.items, opts.itemAtlas, data, textQueue);
 
   ctx.restore();
 }
@@ -532,7 +542,7 @@ function drawCloudShadows(ctx, C, view, t, rain) {
 }
 
 // ---- particles & floating text ----------------------------------------------
-function drawFx(ctx, px, fx, TILE, C, t, p, effects, reduced, items, atlas, data) {
+function drawFx(ctx, px, fx, TILE, C, t, p, effects, reduced, items, atlas, data, textQueue = null) {
   for (const f of fx) {
     const a = clamp(f.life / (f.maxLife || 1), 0, 1);
     if (f.kind === 'cursor') {
@@ -549,8 +559,15 @@ function drawFx(ctx, px, fx, TILE, C, t, p, effects, reduced, items, atlas, data
       const col = f.kind === 'cash' ? C('--color-gold')
         : f.kind === 'xp' ? C('--color-white')
           : f.kind === 'energy' ? C('--color-sprout') : C('--color-cream');
-      const size = f.kind === 'cash' || f.kind === 'energy' ? 8 : 7;
-      ctxFontText(px, f.text, ax, ay, size, col, a, C(OUTLINE_TOKEN));
+      // Stay at full opacity for the first 70% of floatLife, then fade smoothly.
+      const fadeWindow = Math.max(0.25, (f.maxLife || 1) * 0.3);
+      const textAlpha = clamp(f.life / fadeWindow, 0, 1);
+      if (textQueue) {
+        textQueue.push({ text: f.text, wx: ax, wy: ay, kind: 'float', fxKind: f.kind, color: col, alpha: textAlpha });
+        continue;
+      }
+      const size = f.kind === 'cash' || f.kind === 'energy' ? 10 : 9;
+      ctxFontText(px, f.text, ax, ay, size, col, textAlpha, C(OUTLINE_TOKEN));
       continue;
     }
     const height = reduced ? 0 : (f.z || 0);
@@ -586,11 +603,13 @@ let _ctx = null;
 function ctxFontText(px, text, x, y, size, color, a, shadow) {
   if (!_ctx) return;
   x = Math.round(x); y = Math.round(y);
-  _ctx.font = `${size}px ${FONT}`;
+  _ctx.font = `700 ${size}px ${FONT}`;
   _ctx.textAlign = 'center';
   _ctx.textBaseline = 'middle';
-  _ctx.fillStyle = alphaOf(shadow, a * 0.85);
-  _ctx.fillText(text, x + 1, y + 1);
+  _ctx.fillStyle = alphaOf(shadow, a * 0.92);
+  for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) {
+    _ctx.fillText(text, x + ox, y + oy);
+  }
   _ctx.globalAlpha = a;
   _ctx.fillStyle = color;
   _ctx.fillText(text, x, y);
@@ -626,6 +645,7 @@ export function createRenderer(canvas, data, opts = {}) {
   let ambient = [];
   let minimapTimer = 0;
   let hoverTile = null;
+  let textScale = Number(opts.textScale) > 0 ? Number(opts.textScale) : 1;
 
   const C = (token) => theme[token] || theme['--color-ink'];
   _rampC = C;
@@ -851,10 +871,11 @@ export function createRenderer(canvas, data, opts = {}) {
     ctx.fillStyle = R('grass', 1);
     ctx.fillRect(0, 0, viewW, viewH);
 
+    const textQueue = [];
     drawWorldScene(ctx, game, data, theme, t, fx,
       { x: cam.x, y: cam.y, w: viewW, h: viewH },
       { reducedMotion: opts.reducedMotion, playerSheet: opts.playerSheet,
-        playerIdleSheet: opts.playerIdleSheet, playerToolSheet: opts.playerToolSheet, npcSheets: opts.npcSheets, itemAtlas:opts.itemAtlas, hoverTile });
+        playerIdleSheet: opts.playerIdleSheet, playerToolSheet: opts.playerToolSheet, npcSheets: opts.npcSheets, itemAtlas:opts.itemAtlas, hoverTile, textQueue });
     if (!opts.reducedMotion) drawAmbient(t);
 
     dctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -862,6 +883,59 @@ export function createRenderer(canvas, data, opts = {}) {
     dctx.fillStyle = R('wood', 1);
     dctx.fillRect(0, 0, canvas.width, canvas.height);
     dctx.drawImage(offscreen, 0, 0, viewW, viewH, 0, 0, viewW * scale, viewH * scale);
+
+    // Draw world signs, sprinkler preview labels, and floating text in native
+    // CSS-pixel space after blitting so they stay crisp, legible at 2x/3x/4x
+    // zoom, never darkened by night tint, and scaled with the Text size setting.
+    if (textQueue.length) {
+      dctx.save();
+      dctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      dctx.textAlign = 'center';
+      dctx.textBaseline = 'middle';
+      const ink = C(OUTLINE_TOKEN);
+      for (const item of textQueue) {
+        if (item.alpha <= 0.01) continue;
+        const baseCss = item.kind === 'float'
+          ? (item.fxKind === 'cash' || item.fxKind === 'energy' ? 16 : 15)
+          : 13;
+        const fontPx = Math.round(clamp(baseCss * textScale, 12, 24));
+        dctx.font = `700 ${fontPx}px ${FONT}`;
+        let sx = Math.round((item.wx - cam.x) * scale / dpr);
+        const sy = Math.round((item.wy - cam.y) * scale / dpr);
+        const metrics = dctx.measureText(item.text);
+        const padX = item.kind === 'sign' ? 8 : 5;
+        const padY = item.kind === 'sign' ? 4 : 2;
+        const boxW = Math.ceil(metrics.width) + padX * 2;
+        const boxH = fontPx + padY * 2;
+        if (sy + boxH < 0 || sy - boxH > cssH) continue;
+        sx = clamp(sx, Math.ceil(boxW / 2) + 6, Math.max(Math.ceil(boxW / 2) + 6, cssW - Math.ceil(boxW / 2) - 6));
+        dctx.globalAlpha = item.alpha;
+        if (item.kind === 'sign') {
+          const bx = Math.round(sx - boxW / 2);
+          const by = Math.round(sy - boxH / 2);
+          dctx.fillStyle = ink;
+          dctx.fillRect(bx - 2, by - 2, boxW + 4, boxH + 4);
+          dctx.fillStyle = item.bg || R('wood', 1);
+          dctx.fillRect(bx, by, boxW, boxH);
+          dctx.fillStyle = item.color;
+          dctx.fillText(item.text, sx, sy + 0.5);
+        } else {
+          // Dark pill backing + thick outline so floating text reads cleanly
+          // over snow, bright grass, dirt, and night sky alike.
+          dctx.fillStyle = alphaOf(ink, 0.72);
+          dctx.fillRect(Math.round(sx - boxW / 2), Math.round(sy - boxH / 2), boxW, boxH);
+          if (typeof dctx.strokeText === 'function') {
+            dctx.lineWidth = 3;
+            dctx.lineJoin = 'round';
+            dctx.strokeStyle = ink;
+            dctx.strokeText(item.text, sx, sy + 0.5);
+          }
+          dctx.fillStyle = item.color;
+          dctx.fillText(item.text, sx, sy + 0.5);
+        }
+      }
+      dctx.restore();
+    }
 
     // minimap at ~4 Hz
     minimapTimer += dt;
@@ -919,6 +993,7 @@ export function createRenderer(canvas, data, opts = {}) {
   return {
     resize, render, screenToTile, tileToScreen, drawMinimap, setZoom,
     setHoverTile: (tile) => { hoverTile = tile && Number.isInteger(tile.x) && Number.isInteger(tile.y) ? tile : null; },
+    setTextScale: (s) => { const n = Number(s); if (Number.isFinite(n) && n > 0) textScale = n; },
     refreshTheme: () => { theme = readTheme(); },
     setReducedMotion: (v) => { opts.reducedMotion = !!v; },
     get zoom() { return zoom; },

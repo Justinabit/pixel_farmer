@@ -139,7 +139,7 @@ export function createInput({ getGame, getUI, getRenderer, getSettings }) {
 
   function setEnabled(v) {
     enabled = !!v;
-    if (!enabled) { keys.clear(); touch.x = 0; touch.y = 0; }
+    if (!enabled) { keys.clear(); touch.x = 0; touch.y = 0; getRenderer()?.setHoverTile?.(null); }
   }
 
   function destroy() {

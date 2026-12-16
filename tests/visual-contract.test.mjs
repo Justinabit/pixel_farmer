@@ -132,9 +132,15 @@ const mediaOf = (css, marker) => {
   }
   return '';
 };
+const themeCss = read('styles/theme.css');
+const textTokens = Object.fromEntries(
+  [...themeCss.matchAll(/(--text-[a-z0-9]+)\s*:\s*calc\(\s*([\d.]+)px/g)].map((m) => [m[1], parseFloat(m[2])])
+);
 const px = (body, prop) => {
   const m = new RegExp(prop + '\\s*:\\s*([\\d.]+)px').exec(body);
-  return m ? parseFloat(m[1]) : 0;
+  if (m) return parseFloat(m[1]);
+  const vm = new RegExp(prop + '\\s*:\\s*var\\((--text-[a-z0-9]+)\\)').exec(body);
+  return vm && textTokens[vm[1]] ? textTokens[vm[1]] : 0;
 };
 const hudRule = ruleOf(mainCss, '#hud');
 const chipRule = ruleOf(mainCss, '.hud-chip');
