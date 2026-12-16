@@ -349,15 +349,17 @@ export function createInput({ getGame, getUI, getRenderer, getSettings }) {
     if (dx || dy) g.move(dx, dy, dt);
   }
 
+  function reset() {
+    keys.clear();
+    canvasTap = null;
+    clearDpad();
+    clearJoystick();
+    getRenderer()?.setHoverTile?.(null);
+  }
+
   function setEnabled(v) {
     enabled = !!v;
-    if (!enabled) {
-      keys.clear();
-      canvasTap = null;
-      clearDpad();
-      clearJoystick();
-      getRenderer()?.setHoverTile?.(null);
-    }
+    if (!enabled) reset();
   }
 
   function destroy() {
@@ -375,7 +377,7 @@ export function createInput({ getGame, getUI, getRenderer, getSettings }) {
   }
 
   return {
-    tick, setEnabled, attachCanvas, attachTouch, attachJoystick, attachGameGuards,
+    tick, reset, setEnabled, attachCanvas, attachTouch, attachJoystick, attachGameGuards,
     destroy, reducedMotion, isEnabled: () => enabled
   };
 }

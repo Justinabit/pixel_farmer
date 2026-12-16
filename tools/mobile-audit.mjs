@@ -133,6 +133,8 @@ async function clearTransients(page) {
     if (tl) tl.innerHTML = '';
     const db = document.getElementById('day-banner');
     if (db) db.classList.remove('show');
+    const sr = document.getElementById('save-reminder-toast');
+    if (sr) sr.classList.add('hidden');
   });
   await page.waitForTimeout(80);
 }

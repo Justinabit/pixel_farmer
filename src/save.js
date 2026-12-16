@@ -1,5 +1,6 @@
 // =============================================================================
-// Local "account" system + per-account save slots, all in localStorage.
+// Local "account" system + per-account save slots, export/import, and storage
+// health reporting, all in localStorage.
 //
 // SECURITY NOTE / TODO: SHA-256 with a per-user salt is NOT production-grade
 // authentication. It is a one-way hash so plaintext passwords are never stored,
@@ -15,10 +16,67 @@ const PREFIX = 'pixelfarmer.v1';
 const K = {
   accounts: `${PREFIX}.accounts`,
   last: `${PREFIX}.lastUser`,
-  settings: `${PREFIX}.settings`
+  settings: `${PREFIX}.settings`,
+  reminderSeen: `${PREFIX}.localSaveReminderSeen`,
+  probe: `${PREFIX}.__probe__`
 };
 
 export const SLOT_COUNT = 3;
+export const SAVE_EXPORT_FORMAT = 'pixel-farmer-save';
+export const SAVE_EXPORT_VERSION = 1;
+export const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+
+let lastStorageError = null;
+let reminderSeenMemory = false;
+
+export function classifyStorageError(err) {
+  const name = String(err?.name || '');
+  const msg = String(err?.message || '');
+  const code = Number(err?.code || 0);
+  if (
+    name === 'QuotaExceededError'
+    || name === 'NS_ERROR_DOM_QUOTA_REACHED'
+    || code === 22
+    || code === 1014
+    || /quota/i.test(msg)
+  ) {
+    return {
+      code: 'quota',
+      message: 'Browser storage is full. Export a backup or delete an old save slot to keep saving.'
+    };
+  }
+  if (
+    name === 'SecurityError'
+    || name === 'InvalidStateError'
+    || /access is denied|storage is disabled|not allowed|private|insecure/i.test(msg)
+    || typeof localStorage === 'undefined'
+  ) {
+    return {
+      code: 'unavailable',
+      message: 'Browser storage is unavailable (private mode or blocked site data). Export a backup before closing.'
+    };
+  }
+  return {
+    code: 'unknown',
+    message: 'Could not save to browser storage. Export a backup before closing.'
+  };
+}
+
+export function getLastStorageError() { return lastStorageError; }
+export function clearLastStorageError() { lastStorageError = null; }
+
+export function isStorageAvailable() {
+  try {
+    localStorage.setItem(K.probe, '1');
+    localStorage.removeItem(K.probe);
+    if (lastStorageError?.code === 'unavailable') lastStorageError = null;
+    return { ok: true, code: null, message: '' };
+  } catch (err) {
+    const info = classifyStorageError(err);
+    lastStorageError = info;
+    return { ok: false, ...info };
+  }
+}
 
 function read(key, fallback) {
   try {
@@ -26,9 +84,22 @@ function read(key, fallback) {
     return raw ? JSON.parse(raw) : fallback;
   } catch { return fallback; }
 }
+
+function writeResult(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    lastStorageError = null;
+    return { ok: true, code: null, message: '' };
+  } catch (err) {
+    const info = classifyStorageError(err);
+    lastStorageError = info;
+    console.warn('[PixelFarmer] localStorage write failed', err);
+    return { ok: false, ...info };
+  }
+}
+
 function write(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); return true; }
-  catch (err) { console.warn('[PixelFarmer] localStorage write failed', err); return false; }
+  return writeResult(key, value).ok;
 }
 
 export function getAccounts() { return read(K.accounts, {}); }
@@ -41,6 +112,40 @@ export function setLastUser(username) {
 }
 export function clearLastUser() {
   try { localStorage.removeItem(K.last); } catch { /* ignore */ }
+}
+
+export function hasSeenLocalSaveReminder() {
+  if (reminderSeenMemory) return true;
+  try {
+    if (localStorage.getItem(K.reminderSeen) === '1') {
+      reminderSeenMemory = true;
+      return true;
+    }
+  } catch { /* use in-memory fallback */ }
+  return false;
+}
+
+export function markLocalSaveReminderSeen() {
+  reminderSeenMemory = true;
+  try { localStorage.setItem(K.reminderSeen, '1'); } catch { /* ignore */ }
+}
+
+/** Ask the browser to avoid evicting local saves when supported. */
+export async function requestPersistentStorage(nav = typeof navigator !== 'undefined' ? navigator : null) {
+  const storage = nav?.storage;
+  if (!storage || typeof storage.persist !== 'function') {
+    return { supported: false, persisted: false };
+  }
+  try {
+    if (typeof storage.persisted === 'function') {
+      const already = await storage.persisted();
+      if (already) return { supported: true, persisted: true };
+    }
+    const granted = await storage.persist();
+    return { supported: true, persisted: !!granted };
+  } catch {
+    return { supported: true, persisted: false };
+  }
 }
 
 /** SHA-256(salt + ':' + password) as a hex string. */
@@ -71,8 +176,13 @@ export function readSlot(username, slot) {
   } catch { return null; }
 }
 
+export function writeSlotResult(username, slot, state) {
+  const payload = state && typeof state === 'object' ? { ...state, updatedAt: Date.now() } : state;
+  return writeResult(slotKey(username, slot), payload);
+}
+
 export function writeSlot(username, slot, state) {
-  return write(slotKey(username, slot), state);
+  return writeSlotResult(username, slot, state).ok;
 }
 
 export function deleteSlot(username, slot) {
@@ -105,6 +215,134 @@ export function mostRecentSlot(username) {
   if (!filled.length) return -1;
   filled.sort((a, b) => b.summary.updatedAt - a.summary.updatedAt);
   return filled[0].slot;
+}
+
+// ---- export / import with validation ----------------------------------------
+export function serializeSave(state) {
+  return JSON.stringify({
+    format: SAVE_EXPORT_FORMAT,
+    schemaVersion: SAVE_EXPORT_VERSION,
+    exportedAt: Date.now(),
+    state: { ...state, updatedAt: state?.updatedAt || Date.now() }
+  });
+}
+
+export function saveExportFilename(username, slot, state) {
+  const label = String(username || 'guest').replace(/^@/, '').replace(/[^a-z0-9_-]/gi, '').slice(0, 16) || 'guest';
+  const day = Math.max(1, Math.floor(Number(state?.time?.day) || 1));
+  return `pixel-farmer-${label}-slot${Number(slot) + 1}-day${day}.json`;
+}
+
+export function downloadTextFile(filename, text) {
+  if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') return false;
+  try {
+    const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return true;
+  } catch { return false; }
+}
+
+export async function copyTextToClipboard(text) {
+  if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch { /* fall through to execCommand */ }
+  }
+  if (typeof document === 'undefined') return false;
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return !!ok;
+  } catch { return false; }
+}
+
+export function validateSaveText(rawText, data, sanitizeFn) {
+  if (typeof rawText !== 'string' || !rawText.trim()) {
+    return { ok: false, error: 'Paste save text or choose a .json save file first.' };
+  }
+  if (rawText.length > MAX_IMPORT_BYTES) {
+    return { ok: false, error: 'That file is too large to be a Pixel Farmer save (max 2 MB).' };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return { ok: false, error: 'Not valid JSON. Make sure you copied the entire save text.' };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, error: 'Save data must be a JSON object.' };
+  }
+  let candidate = parsed;
+  if ('format' in parsed) {
+    if (parsed.format !== SAVE_EXPORT_FORMAT) {
+      return { ok: false, error: 'This file is not a Pixel Farmer save backup.' };
+    }
+    if (!parsed.state || typeof parsed.state !== 'object' || Array.isArray(parsed.state)) {
+      return { ok: false, error: 'Save backup is missing its farm state.' };
+    }
+    candidate = parsed.state;
+  }
+
+  const day = Number(candidate.time?.day);
+  const cash = Number(candidate.cash);
+  const level = Number(candidate.level);
+  if (!candidate.time || typeof candidate.time !== 'object' || !Number.isFinite(day) || day < 1) {
+    return { ok: false, error: 'Save is missing a valid farm day/time.' };
+  }
+  if (!Number.isFinite(cash) || cash < 0) {
+    return { ok: false, error: 'Save is missing a valid cash amount.' };
+  }
+  if (!Number.isFinite(level) || level < 1) {
+    return { ok: false, error: 'Save is missing a valid player level.' };
+  }
+  if (!candidate.inventory || typeof candidate.inventory !== 'object' || Array.isArray(candidate.inventory)) {
+    return { ok: false, error: 'Save is missing inventory data.' };
+  }
+  const hasTerrain = typeof candidate.terrain === 'string' && candidate.terrain.length > 0;
+  const hasTiles = Array.isArray(candidate.tiles) && candidate.tiles.length > 0;
+  if (!hasTerrain && !hasTiles) {
+    return { ok: false, error: 'Save is missing farm map data.' };
+  }
+  if (hasTiles && data?.config?.world) {
+    const expected = data.config.world.cols * data.config.world.rows;
+    if (candidate.tiles.length !== expected) {
+      return { ok: false, error: 'Save map size does not match this version of Pixel Farmer.' };
+    }
+  }
+
+  let clean = candidate;
+  if (typeof sanitizeFn === 'function') {
+    try {
+      clean = sanitizeFn(data, candidate);
+    } catch {
+      return { ok: false, error: 'Save could not be migrated safely.' };
+    }
+  }
+  return {
+    ok: true,
+    state: clean,
+    summary: {
+      day: clean.time?.day ?? Math.floor(day),
+      season: clean.time?.season ?? 0,
+      level: clean.level ?? Math.floor(level),
+      cash: clean.cash ?? Math.floor(cash)
+    }
+  };
 }
 
 // ---- global (per-browser) settings -----------------------------------------

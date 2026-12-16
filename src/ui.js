@@ -16,7 +16,12 @@ import {itemSpriteHTML,inventoryGridHTML,inventoryGroups,inventoryDetailsHTML,sp
 import {worldItemId} from './art/items.js';
 import { APP_VERSION } from './version.js';
 import { ZOOM_STEPS, isValidZoom } from './art/view.js';
-import { isValidTextSize, isValidTouchMode, isValidMinimapMode, resolveMinimapVisible } from './save.js';
+import {
+  isValidTextSize, isValidTouchMode, isValidMinimapMode, resolveMinimapVisible,
+  getLastStorageError, hasSeenLocalSaveReminder, markLocalSaveReminderSeen,
+  serializeSave, validateSaveText, saveExportFilename, downloadTextFile, copyTextToClipboard
+} from './save.js';
+import { sanitizeState } from './state.js';
 
 const TOKEN_SET = new Set(THEME_TOKENS);
 
@@ -81,7 +86,10 @@ export function zoomControlsHTML(settings = {}) {
 const token = (t) => (TOKEN_SET.has(t) ? t : '--color-ink');
 const swatch = (t) => `<span class="swatch" style="background:var(${token(t)})"></span>`;
 
-export function createUI({ getGame, settings, audio, pwa, onSave, onLogout, onSettingsChange, setInputEnabled }) {
+export function createUI({
+  getGame, settings, audio, pwa, onSave, onLogout, onOpenSlots, onImportSave,
+  getSlotInfo, isGuest, onSettingsChange, setInputEnabled
+}) {
   const $ = (id) => document.getElementById(id);
   const panelLayer = $('panel-layer');
   const toastLayer = $('toast-layer');
@@ -94,9 +102,11 @@ export function createUI({ getGame, settings, audio, pwa, onSave, onLogout, onSe
   const hotbarPrevBtn = $('hotbar-prev');
   const hotbarNextBtn = $('hotbar-next');
   const minimapEl = $('minimap');
+  const hudSoundBtn = $('hud-sound-btn');
   const hudMapBtn = $('hud-map-btn');
   const hudFsBtn = $('hud-fs-btn');
   const rotateHint = $('rotate-hint');
+  const saveReminderFloat = $('save-reminder-toast');
   const touchHandsBtn = $('touch-hands');
   const hud = {
     date: $('hud-date'), time: $('hud-time'), cash: $('hud-cash'),
@@ -122,6 +132,8 @@ export function createUI({ getGame, settings, audio, pwa, onSave, onLogout, onSe
   let dragPayload = null;
   let rebirthStep = 0;
   let dialogueLine = 0;
+  let backupStatus = { text: '', error: false };
+  let pendingImport = null;
   let confirmState = null;
   let bannerTimer = null;
   let lastHotbarActive = null;
@@ -252,6 +264,18 @@ export function createUI({ getGame, settings, audio, pwa, onSave, onLogout, onSe
   function syncLayoutUI() {
     const visible = resolveMinimapVisible(settings.minimap);
     if (minimapEl) minimapEl.classList.toggle('hidden', !visible);
+    if (hudSoundBtn) {
+      const muted = !!settings.muted;
+      hudSoundBtn.setAttribute('aria-pressed', String(!muted));
+      hudSoundBtn.classList.toggle('primary', false);
+      hudSoundBtn.title = muted ? 'Unmute sound' : 'Mute sound';
+      hudSoundBtn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
+      const icon = hudSoundBtn.querySelector('.pixel-icon');
+      if (icon) {
+        icon.classList.toggle('icon-sound-on', !muted);
+        icon.classList.toggle('icon-sound-off', muted);
+      }
+    }
     if (hudMapBtn) {
       hudMapBtn.setAttribute('aria-pressed', String(visible));
       hudMapBtn.classList.toggle('primary', visible);
@@ -395,6 +419,7 @@ export function createUI({ getGame, settings, audio, pwa, onSave, onLogout, onSe
       case 'goals': return goalsHTML(g);
       case 'dialogue': return dialogueHTML(g, p.npc);
       case 'pause': return pauseHTML(g);
+      case 'backup': return backupHTML(g);
       case 'settings': return settingsHTML();
       case 'levelup': return levelupHTML(p.info);
       case 'rebirth': return rebirthHTML(g);
@@ -706,8 +731,17 @@ export function createUI({ getGame, settings, audio, pwa, onSave, onLogout, onSe
       : '';
     const installBtn = `<button class="btn ${pwa?.canInstall?.() ? '' : 'hidden'}" type="button" data-pwa-install data-action="install-app">Install app</button>`;
     const iosHint = `<div class="install-hint ${pwa?.shouldShowIosHint?.() ? '' : 'hidden'}" data-ios-install-hint><p>Install: tap Share, then Add to Home Screen.</p><button class="btn small" type="button" data-action="dismiss-ios-install" aria-label="Dismiss install tip">Hide</button></div>`;
-    return head('Paused', `Day ${s.time.day}, ${g.seasonName()} · ${Time.dayPhase(s).name} · ${formatClock(s.time.minutes)}`) + `
+    const storageErr = getLastStorageError();
+    const storageWarn = storageErr ? `<div class="storage-warn" role="alert">${esc(storageErr.message)}</div>` : '';
+    const saveReminder = !hasSeenLocalSaveReminder()
+      ? `<div class="save-reminder" role="note" data-save-reminder><p>Saves live only in this browser on this device. Use Backup / Import anytime to keep a copy.</p><button class="btn small" type="button" data-action="dismiss-save-reminder">Got it</button></div>`
+      : '';
+    const guest = !!isGuest?.();
+    const info = getSlotInfo?.() || { slot: 0 };
+    return head('Paused', `Day ${s.time.day}, ${g.seasonName()} · Slot ${info.slot + 1} · ${formatClock(s.time.minutes)}`) + `
       <div class="panel-body">
+        ${storageWarn}
+        ${saveReminder}
         <div class="pause-summary" aria-label="Farm summary">
           <div class="pill-row">
             <span class="pill">${pixelIcon('gold')} ${formatMoney(s.cash)}</span>
@@ -730,6 +764,8 @@ export function createUI({ getGame, settings, audio, pwa, onSave, onLogout, onSe
           <button class="btn" type="button" data-action="open-panel" data-panel="goals">Goals</button>
           <button class="btn" type="button" data-action="open-panel" data-panel="sleep">Sleep</button>
           <button class="btn" type="button" data-action="save">Save now</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="backup">Backup / Import</button>
+          <button class="btn" type="button" data-action="open-slots">Save slots</button>
           <button class="btn" type="button" data-action="toggle-mute">Sound: ${settings.muted ? 'Off' : 'On'}</button>
           <button class="btn" type="button" data-action="toggle-minimap">${mapVisible ? 'Hide map' : 'Show map'}</button>
           ${fsBtn}
@@ -738,13 +774,51 @@ export function createUI({ getGame, settings, audio, pwa, onSave, onLogout, onSe
           <button class="btn" type="button" data-action="open-panel" data-panel="journal">Crop Journal</button>
           <button class="btn" type="button" data-action="open-panel" data-panel="requests">Requests</button>
           <button class="btn" type="button" data-action="open-panel" data-panel="rebirth">Rebirth</button>
-          <button class="btn" type="button" data-action="open-panel" data-panel="logout">Logout</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="logout">${guest ? 'Exit to title' : 'Logout'}</button>
         </div>
         <div class="setting pause-text-size"><span>Text size</span>${textSizeControlsHTML(settings)}</div>
         ${iosHint}
         <h3>Controls</h3>
         <p class="hint-line">WASD / arrows move · E or Space interact (clear, plant, talk, forage) · Q drink Energy Drink · 1-9 equip hotbar slot (press again, 0, or Backspace for empty hands) · I inventory (assign/drag hotbar slots) · G goals · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click or tap a nearby tile to face and interact with it.</p>
-      </div>` + foot(`<span class="muted">Pixel Farmer v${APP_VERSION} · progress autosaves on sleep and every few minutes.</span>`);
+      </div>` + foot(`<span class="muted">Pixel Farmer v${APP_VERSION} · autosaves on pause, tab hide, sleep, and exit.</span>`);
+  }
+
+  function backupHTML(g) {
+    const info = getSlotInfo?.() || { username: 'guest', slot: 0 };
+    const storageErr = getLastStorageError();
+    const seasons = g.data?.config?.time?.seasons || [];
+    const statusCls = backupStatus.text ? (backupStatus.error ? 'field-error visible' : 'field-error visible done') : 'field-error';
+    const confirmBlock = pendingImport ? `
+      <div class="save-reminder" role="alert">
+        <p>Replace <b>Slot ${info.slot + 1}</b> with <b>Day ${pendingImport.summary.day}, ${esc(seasons[pendingImport.summary.season]?.name || 'Spring')} · LV ${pendingImport.summary.level} · ${formatMoney(pendingImport.summary.cash)}</b>?</p>
+        <div class="backup-btn-row">
+          <button class="btn small primary" type="button" data-action="confirm-import-save">Replace</button>
+          <button class="btn small" type="button" data-action="cancel-import-save">Cancel</button>
+        </div>
+      </div>` : '';
+    return head('Backup & Import', `Slot ${info.slot + 1} · saves live in this browser`) + `
+      <div class="panel-body">
+        ${storageErr ? `<div class="storage-warn" role="alert">${esc(storageErr.message)}</div>` : ''}
+        <p class="hint-line">Your farm saves live only in this browser on this device. Export a backup before clearing site data or switching devices.</p>
+        <h3>Export current farm</h3>
+        <div class="backup-btn-row">
+          <button class="btn primary" type="button" data-action="export-save-file">Download save file</button>
+          <button class="btn" type="button" data-action="export-save-copy">Copy save text</button>
+        </div>
+        <h3>Import into Slot ${info.slot + 1}</h3>
+        <div class="backup-btn-row">
+          <label class="btn file-btn">Choose save file (.json)<input id="import-save-file" type="file" accept=".json,application/json" class="sr-only" /></label>
+        </div>
+        <label class="field"><span>Or paste exported save text</span>
+          <textarea id="import-save-text" class="textarea-input" rows="4" placeholder="Paste Pixel Farmer save JSON here..."></textarea>
+        </label>
+        <div class="backup-btn-row">
+          <button class="btn" type="button" data-action="validate-import-text">Validate &amp; import</button>
+        </div>
+        ${confirmBlock}
+        <p class="${statusCls}" role="status">${esc(backupStatus.text || '')}</p>
+      </div>` + foot(`<button class="btn" type="button" data-action="open-panel" data-panel="pause">Back to menu</button>
+        <button class="btn primary" type="button" data-action="close-panel">Resume</button>`);
   }
 
   function settingsHTML() {
@@ -836,11 +910,14 @@ export function createUI({ getGame, settings, audio, pwa, onSave, onLogout, onSe
   }
 
   function logoutHTML() {
-    return head('Logout', 'Save first?') + `
-      <div class="panel-body"><p class="hint-line">Your farm is saved locally in this browser under your account. You can log back in and continue from the save menu.</p></div>` +
-      foot(`<button class="btn" data-action="close-panel">Stay</button>
-        <button class="btn" data-action="save">Save now</button>
-        <button class="btn danger" data-action="confirm-logout">Logout</button>`);
+    const guest = !!isGuest?.();
+    return head(guest ? 'Exit to title' : 'Logout', 'Save first?') + `
+      <div class="panel-body"><p class="hint-line">${guest
+        ? 'Your guest farm is saved locally in this browser. Tap Play as guest anytime to continue, or export a backup before clearing site data.'
+        : 'Your farm is saved locally in this browser under your account. You can log back in and continue from the save menu.'}</p></div>` +
+      foot(`<button class="btn" type="button" data-action="close-panel">Stay</button>
+        <button class="btn" type="button" data-action="save">Save now</button>
+        <button class="btn danger" type="button" data-action="confirm-logout">${guest ? 'Exit to title' : 'Logout'}</button>`);
   }
 
   function sprinklerPromptHTML(g, p) {
@@ -943,6 +1020,8 @@ export function createUI({ getGame, settings, audio, pwa, onSave, onLogout, onSe
     if (name === 'market') tab = 'sell';
     if (name === 'rebirth') rebirthStep = 0;
     if (name === 'dialogue') dialogueLine = 0;
+    if (name === 'backup') { backupStatus = { text: '', error: false }; pendingImport = null; }
+    if (name === 'pause') onSave?.(true);
     stack = [{ name, ...extra }];
     renderPanels();
   }
@@ -1118,7 +1197,65 @@ export function createUI({ getGame, settings, audio, pwa, onSave, onLogout, onSe
       case 'collect-compost': g.collectCompost(); break;
       case 'deliver-request': g.completeRequest(d.id); break;
       case 'sleep': closePanel(); g.sleep(); return;
-      case 'save': onSave?.(false); toast('Game saved.'); break;
+      case 'save': onSave?.(false); if (stack.length) renderPanels(); return;
+      case 'open-slots':
+        stack = [];
+        renderPanels();
+        onOpenSlots?.();
+        return;
+      case 'dismiss-save-reminder':
+        markLocalSaveReminderSeen();
+        document.querySelectorAll('[data-save-reminder]').forEach((n) => n.classList.add('hidden'));
+        if (stack.length && stack.at(-1)?.name === 'pause') renderPanels();
+        return;
+      case 'export-save-file': {
+        const info = getSlotInfo?.() || { username: 'guest', slot: 0 };
+        const json = serializeSave(g.toJSON());
+        const ok = downloadTextFile(saveExportFilename(info.username, info.slot, g.s), json);
+        backupStatus = ok
+          ? { text: 'Downloaded save backup file.', error: false }
+          : { text: 'Could not start file download. Try Copy save text.', error: true };
+        renderPanels();
+        return;
+      }
+      case 'export-save-copy': {
+        const json = serializeSave(g.toJSON());
+        copyTextToClipboard(json).then((ok) => {
+          backupStatus = ok
+            ? { text: 'Copied save text to clipboard.', error: false }
+            : { text: 'Clipboard blocked — use Download save file instead.', error: true };
+          if (stack.at(-1)?.name === 'backup') renderPanels();
+        });
+        return;
+      }
+      case 'validate-import-text': {
+        const ta = panelLayer.querySelector('#import-save-text');
+        const res = validateSaveText(ta?.value || '', g.data, sanitizeState);
+        if (!res.ok) {
+          pendingImport = null;
+          backupStatus = { text: res.error, error: true };
+        } else {
+          pendingImport = res;
+          backupStatus = { text: 'Save validated. Confirm below to replace this slot.', error: false };
+        }
+        renderPanels();
+        return;
+      }
+      case 'confirm-import-save': {
+        if (!pendingImport) return;
+        const chosen = pendingImport.state;
+        pendingImport = null;
+        backupStatus = { text: '', error: false };
+        stack = [];
+        renderPanels();
+        onImportSave?.(chosen);
+        return;
+      }
+      case 'cancel-import-save':
+        pendingImport = null;
+        backupStatus = { text: 'Import cancelled.', error: false };
+        renderPanels();
+        return;
       case 'set-zoom': {
         const next = Number(d.zoom);
         if (!isValidZoom(next)) return;
@@ -1262,7 +1399,30 @@ export function createUI({ getGame, settings, audio, pwa, onSave, onLogout, onSe
     const el = e.target.closest('input[type="range"][data-input]');
     if (el) handleInput(el);
   });
-  panelLayer.addEventListener('change', (e) => {
+  panelLayer.addEventListener('change', async (e) => {
+    const fileInput = e.target.closest('#import-save-file');
+    if (fileInput) {
+      const file = fileInput.files?.[0];
+      fileInput.value = '';
+      const g = getGame();
+      if (!file || !g) return;
+      try {
+        const text = await file.text();
+        const res = validateSaveText(text, g.data, sanitizeState);
+        if (!res.ok) {
+          pendingImport = null;
+          backupStatus = { text: res.error, error: true };
+        } else {
+          pendingImport = res;
+          backupStatus = { text: 'File validated. Confirm below to replace this slot.', error: false };
+        }
+      } catch {
+        pendingImport = null;
+        backupStatus = { text: 'Could not read the selected file.', error: true };
+      }
+      renderPanels();
+      return;
+    }
     const el = e.target.closest('input[type="checkbox"][data-input]');
     if (el) handleInput(el);
   });
@@ -1278,6 +1438,13 @@ export function createUI({ getGame, settings, audio, pwa, onSave, onLogout, onSe
   rotateHint?.addEventListener('click', (e) => {
     const el = e.target.closest('[data-action]');
     if (el) handleAction(el.dataset.action, el.dataset, el);
+  });
+  saveReminderFloat?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-action="dismiss-save-reminder"]')) {
+      markLocalSaveReminderSeen();
+      document.querySelectorAll('[data-save-reminder]').forEach((n) => n.classList.add('hidden'));
+      if (stack.length && stack.at(-1)?.name === 'pause') renderPanels();
+    }
   });
 
   // Mobile/touch long-press on a hotbar slot enters Edit mode for that slot.
@@ -1369,9 +1536,14 @@ export function createUI({ getGame, settings, audio, pwa, onSave, onLogout, onSe
   wireHotbarDrag(panelLayer);
   wireHotbarDrag(hotbar);
 
+  function showSaveReminderIfNeeded(show = true) {
+    if (!saveReminderFloat) return;
+    saveReminderFloat.classList.toggle('hidden', !show || hasSeenLocalSaveReminder());
+  }
+
   return {
     refresh, refreshClock, syncLayoutUI, toast, showBanner, openPanel, closePanel, togglePanel,
     pushPanel, handleEscape, isPanelOpen, showLevelUp, showDialogue, showConfirm, showSprinklerPrompt, showDay,
-    renderPanels, refreshTheme: () => { if (stack.length) renderPanels(); }
+    renderPanels, showSaveReminderIfNeeded, refreshTheme: () => { if (stack.length) renderPanels(); }
   };
 }

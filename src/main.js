@@ -46,18 +46,42 @@ let lastTs = 0;
 let acc = 0;
 let hudTimer = 0;
 let running = false;
+let lastStorageWarnAt = 0;
+let persistRequested = false;
 
 // ---- visual feedback -------------------------------------------------------
 function addFx(e) { feedback?.add(e); }
 function updateFx(dt) { feedback?.update(dt); }
 
+function warnStorage(message, force = false) {
+  if (!message) return;
+  const now = Date.now();
+  screens?.showStorageWarning?.(message);
+  if (force || now - lastStorageWarnAt >= 30000) {
+    lastStorageWarnAt = now;
+    ui?.toast?.(message, 'warn');
+  }
+}
+
+function ensurePersistentStorage() {
+  if (persistRequested) return;
+  persistRequested = true;
+  Save.requestPersistentStorage().catch(() => {});
+}
+
 // ---- persistence -----------------------------------------------------------
 function saveNow(silent = true, message = '') {
   if (!game || !currentUser) return false;
-  const ok = Save.writeSlot(currentUser, currentSlot, game.toJSON());
-  if (ok && !silent) ui.toast('Game saved.');
-  if (ok && message) ui.toast(message);
-  return ok;
+  const res = Save.writeSlotResult(currentUser, currentSlot, game.toJSON());
+  if (!res.ok) {
+    warnStorage(res.message, !silent);
+    return false;
+  }
+  screens?.showStorageWarning?.('');
+  ensurePersistentStorage();
+  if (!silent) ui.toast('Game saved.');
+  if (message) ui.toast(message);
+  return true;
 }
 
 function applyTextSize(size) {
@@ -92,18 +116,45 @@ function onSettingsChange() {
   homepage?.refresh();
 }
 
-function onLogout() {
+function leaveActiveGame() {
   saveNow(true);
+  ui?.showSaveReminderIfNeeded?.(false);
   while (ui.isPanelOpen()) ui.closePanel();
   audio?.stopAmbient();
-  Auth.logout();
   stopLoop();
   feedback?.clear();
   feedback = null;
   game = null;
   fx = [];
+  input.reset?.();
   input.setEnabled(true);
+}
+
+function onOpenSlots() {
+  leaveActiveGame();
+  screens.showMenu();
+}
+
+function onLogout() {
+  leaveActiveGame();
+  Auth.logout();
   screens.showAuth();
+}
+
+function onPlayGuest(username) {
+  const recent = Save.mostRecentSlot(username);
+  const slot = recent >= 0 ? recent : 0;
+  const raw = recent >= 0 ? Save.readSlot(username, slot) : null;
+  startGame(username, slot, raw);
+}
+
+async function onImportSave(importedState) {
+  if (!currentUser) return;
+  const clean = sanitizeState(data, { ...importedState, username: currentUser, slot: currentSlot, updatedAt: Date.now() });
+  const res = Save.writeSlotResult(currentUser, currentSlot, clean);
+  if (!res.ok) warnStorage(res.message, true);
+  else screens?.showStorageWarning?.('');
+  await startGame(currentUser, currentSlot, clean, { imported: true });
 }
 
 // ---- game lifecycle --------------------------------------------------------
@@ -123,7 +174,7 @@ function wireGame(g) {
   g.on('rebirth', () => { feedback?.clear(); ui.refresh(); });
 }
 
-async function startGame(username, slot, rawState) {
+async function startGame(username, slot, rawState, opts = {}) {
   // The sheet load starts at boot; wait for it before the first game frame so
   // the farmer never pops in from the fallback. It always resolves.
   const loadedSheet = sheet ? await sheet.catch(() => null) : null;
@@ -131,12 +182,17 @@ async function startGame(username, slot, rawState) {
   const loadedTools = toolSheet ? await toolSheet.catch(() => null) : null;
   const loadedItems = itemAtlas ? await itemAtlas : null;
   const loadedNpcs = npcSheets ? await npcSheets.catch(() => ({})) : {};
+  stopLoop();
   currentUser = username;
   currentSlot = slot;
   const state = rawState
     ? sanitizeState(data, rawState)
     : createNewState(data, { username, slot });
-  if (!rawState) Save.writeSlot(username, slot, state);
+  if (!rawState) {
+    const res = Save.writeSlotResult(username, slot, state);
+    if (!res.ok) warnStorage(res.message, true);
+  }
+  ensurePersistentStorage();
 
   game = new Game(data, state);
   game.setReducedMotion(settings.reducedMotion);
@@ -165,11 +221,14 @@ async function startGame(username, slot, rawState) {
   renderer.setZoom?.(settings.zoom);
   renderer.resize(true);
   ui.refresh();
+  ui.showSaveReminderIfNeeded(!document.hidden);
   ui.showDay({ day: state.time.day, season: game.seasonName(), weather: state.weather });
-  ui.toast(rawState
-    ? `Welcome back to your farm. Today's weather: ${game.weatherLabel()}.`
-    : 'Your farm is overgrown! Phase 1: clear space with your tools (1-9), then till and plant. Press G for Farm Goals.');
-  startLoop();
+  ui.toast(opts.imported
+    ? `Save imported into Slot ${slot + 1}.`
+    : rawState
+      ? `Welcome back to your farm. Today's weather: ${game.weatherLabel()}.`
+      : 'Your farm is overgrown! Phase 1: clear space with your tools (1-9), then till and plant. Press G for Farm Goals.');
+  if (!document.hidden) startLoop();
 }
 
 // ---- fixed-timestep loop ---------------------------------------------------
@@ -230,6 +289,9 @@ async function boot() {
     onToast: (msg) => ui?.toast?.(msg)
   });
 
+  const storageCheck = Save.isStorageAvailable();
+  if (storageCheck.ok) ensurePersistentStorage();
+
   ui = createUI({
     getGame: () => game,
     settings,
@@ -237,6 +299,10 @@ async function boot() {
     pwa,
     onSave: (silent) => saveNow(silent),
     onLogout,
+    onOpenSlots,
+    onImportSave,
+    getSlotInfo: () => ({ username: currentUser || Auth.GUEST_USER, slot: currentSlot }),
+    isGuest: () => Auth.isGuest(),
     onSettingsChange,
     setInputEnabled: (v) => input?.setEnabled(v)
   });
@@ -253,15 +319,27 @@ async function boot() {
 
   screens = createScreens({
     onStartGame: startGame,
+    onPlayGuest,
     onLeaveGame: stopLoop,
     setHomepageRunning: (v) => homepage.setRunning(v),
-    seasons: data.config.time.seasons
+    seasons: data.config.time.seasons,
+    getData: () => data
   });
 
   screens.showAuth();
+  if (!storageCheck.ok) screens.showStorageWarning(storageCheck.message);
   ui.syncLayoutUI();
   pwa.syncDOM();
   pwa.registerServiceWorker();
+
+  // Unlock Web Audio on the first user gesture (required on iOS Safari & Android Chrome)
+  // and re-unlock after OS interruptions when returning from background.
+  const unlockAudio = () => {
+    if (!document.hidden) audio?.unlock?.();
+  };
+  document.addEventListener('pointerdown', unlockAudio, { passive: true, capture: true });
+  document.addEventListener('touchstart', unlockAudio, { passive: true, capture: true });
+  document.addEventListener('keydown', unlockAudio, { passive: true, capture: true });
 
   window.addEventListener('resize', () => handleViewportChange(false));
   window.addEventListener('orientationchange', () => {
@@ -276,8 +354,31 @@ async function boot() {
     const ro = new window.ResizeObserver(() => handleViewportChange(false));
     ro.observe(document.getElementById('stage'));
   }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(true); });
+
+  function pauseForBackground() {
+    saveNow(true);
+    input?.reset?.();
+    stopLoop();
+    audio?.suspend?.();
+    homepage?.setRunning(false);
+  }
+  function resumeFromBackground() {
+    if (document.hidden) return;
+    if (game) {
+      audio?.resume?.();
+      startLoop();
+      renderer?.resize?.(false);
+    } else {
+      homepage?.setRunning(true);
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pauseForBackground();
+    else resumeFromBackground();
+  });
+  window.addEventListener('pagehide', pauseForBackground);
   window.addEventListener('beforeunload', () => saveNow(true));
+  window.addEventListener('blur', () => input?.reset?.());
 }
 
 boot().catch((err) => {

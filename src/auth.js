@@ -4,12 +4,24 @@
 
 import * as Save from './save.js';
 
-let session = null; // { username }
+let session = null; // { username, guest? }
 
+// Leading '@' cannot match USERNAME_RE, so the guest namespace can never
+// collide with a registered local username (even literally "guest").
+export const GUEST_USER = '@guest';
 export const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
 
 export function getSession() { return session; }
 export function isLoggedIn() { return !!session; }
+export function isGuestUser(u) { return u === GUEST_USER; }
+export function isGuest() { return !!session?.guest || isGuestUser(session?.username); }
+export function displayName(u) { return isGuestUser(u) ? 'Guest' : String(u || 'Guest'); }
+
+export function playAsGuest() {
+  session = { username: GUEST_USER, guest: true };
+  Save.setLastUser(GUEST_USER);
+  return { ok: true, username: GUEST_USER };
+}
 
 export function validateUsername(u) {
   if (!u || !u.trim()) return 'Enter a username.';
@@ -42,7 +54,7 @@ export async function register(username, password, confirm) {
     const hash = await Save.hashPassword(password, salt);
     accounts[key] = { username: u, salt, hash, createdAt: Date.now() };
     if (!Save.saveAccounts(accounts)) {
-      return { ok: false, errors: { form: 'Could not save the account. Check browser storage settings.' } };
+      return { ok: false, errors: { form: Save.getLastStorageError()?.message || 'Could not save the account. Check browser storage settings.' } };
     }
     session = { username: u };
     Save.setLastUser(u);

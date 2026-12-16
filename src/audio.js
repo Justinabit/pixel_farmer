@@ -1,29 +1,101 @@
 // All sound is synthesized with the Web Audio API - no audio files needed.
 // SFX + optional looping ambient arpeggio share the same mute toggle.
+// Handles first-tap iOS/Android unlock and clean background suspend/resume.
 
-export function createAudio(settings) {
+export function createAudio(settings, win = typeof window !== 'undefined' ? window : null) {
   let ctx = null;
   let master = null;
   let noiseBuffer = null;
   let ambientTimer = null;
   let noteIndex = 0;
+  let unlocked = false;
+  let backgroundPaused = false;
+  let silentPrimed = false;
   const NOTES = [220, 261.63, 293.66, 329.63, 392, 329.63, 293.66, 261.63];
 
-  function ensure() {
-    if (!ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      ctx = new AC();
-      master = ctx.createGain();
-      master.gain.value = settings.muted ? 0 : settings.volume * 0.5;
-      master.connect(ctx.destination);
-    }
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  function createContext() {
+    if (ctx) return ctx;
+    const AC = win?.AudioContext || win?.webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = settings.muted ? 0 : settings.volume * 0.5;
+    master.connect(ctx.destination);
     return ctx;
   }
 
-  function tone({ freq = 440, dur = 0.12, type = 'square', vol = 0.2, slide = 0, delay = 0 }) {
+  function primeSilentBuffer() {
+    if (!ctx || silentPrimed) return;
+    try {
+      const buf = ctx.createBuffer(1, 1, ctx.sampleRate || 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+      silentPrimed = true;
+    } catch { /* ignore */ }
+  }
+
+  function ensure() {
+    const c = createContext();
+    if (!c) return null;
+    if (!backgroundPaused && (c.state === 'suspended' || c.state === 'interrupted')) {
+      c.resume().then(() => {
+        unlocked = c.state === 'running';
+        if (unlocked && !backgroundPaused && settings.ambient && !settings.muted && !ambientTimer) {
+          startAmbient();
+        }
+      }).catch(() => {});
+    } else if (c.state === 'running') {
+      unlocked = true;
+    }
+    return c;
+  }
+
+  /** Call synchronously inside a pointerdown/touchstart/keydown handler to unlock iOS/Android audio. */
+  function unlock() {
+    const c = createContext();
+    if (!c) return false;
+    primeSilentBuffer();
+    if (c.state === 'running') {
+      unlocked = true;
+      return true;
+    }
+    if (!backgroundPaused && (c.state === 'suspended' || c.state === 'interrupted')) {
+      c.resume().then(() => {
+        unlocked = c.state === 'running';
+        if (unlocked && !backgroundPaused && settings.ambient && !settings.muted && !ambientTimer) {
+          startAmbient();
+        }
+      }).catch(() => {});
+    }
+    return unlocked;
+  }
+
+  function suspend() {
+    backgroundPaused = true;
+    stopAmbient();
+    if (ctx && ctx.state === 'running' && typeof ctx.suspend === 'function') {
+      ctx.suspend().catch(() => {});
+    }
+  }
+
+  function resume() {
+    backgroundPaused = false;
     if (!ctx) return;
+    if (settings.muted || settings.volume <= 0) return;
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+      ctx.resume().then(() => {
+        unlocked = ctx.state === 'running';
+        if (unlocked && !backgroundPaused && settings.ambient && !settings.muted) startAmbient();
+      }).catch(() => {});
+    } else if (ctx.state === 'running') {
+      if (settings.ambient && !settings.muted) startAmbient();
+    }
+  }
+
+  function tone({ freq = 440, dur = 0.12, type = 'square', vol = 0.2, slide = 0, delay = 0 }) {
+    if (!ctx || backgroundPaused) return;
     const t0 = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -39,7 +111,7 @@ export function createAudio(settings) {
   }
 
   function noise({ dur = 0.14, vol = 0.16, filter = 1400, delay = 0 }) {
-    if (!ctx) return;
+    if (!ctx || backgroundPaused) return;
     if (!noiseBuffer) {
       noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const ch = noiseBuffer.getChannelData(0);
@@ -80,19 +152,20 @@ export function createAudio(settings) {
   };
 
   function play(name) {
-    if (settings.muted || settings.volume <= 0) return;
+    if (backgroundPaused || settings.muted || settings.volume <= 0) return;
     try {
-      if (!ensure()) return;
+      const c = ensure();
+      if (!c) return;
       (sfx[name] || sfx.click)();
-      if (settings.ambient && !ambientTimer) startAmbient();
+      if (settings.ambient && !ambientTimer && c.state === 'running') startAmbient();
     } catch (err) { console.warn('[PixelFarmer] audio unavailable', err); }
   }
 
   function startAmbient() {
     stopAmbient();
-    if (!settings.ambient || settings.muted) return;
+    if (backgroundPaused || !settings.ambient || settings.muted || !ctx || ctx.state !== 'running') return;
     ambientTimer = setInterval(() => {
-      if (!ctx || settings.muted || settings.volume <= 0) return;
+      if (backgroundPaused || !ctx || ctx.state !== 'running' || settings.muted || settings.volume <= 0) return;
       const f = NOTES[noteIndex % NOTES.length];
       noteIndex++;
       tone({ freq: f, dur: 0.65, type: 'triangle', vol: 0.028 });
@@ -111,9 +184,27 @@ export function createAudio(settings) {
   function setMuted(m) {
     settings.muted = !!m;
     applyVolume();
-    if (m) stopAmbient(); else startAmbient();
+    if (m) {
+      stopAmbient();
+    } else if (!backgroundPaused) {
+      unlock();
+      startAmbient();
+    }
   }
-  function setAmbient(on) { settings.ambient = !!on; if (on) startAmbient(); else stopAmbient(); }
+  function setAmbient(on) {
+    settings.ambient = !!on;
+    if (on && !backgroundPaused) {
+      ensure();
+      startAmbient();
+    } else {
+      stopAmbient();
+    }
+  }
 
-  return { play, setVolume, setMuted, setAmbient, startAmbient, stopAmbient, ensure };
+  return {
+    play, setVolume, setMuted, setAmbient, startAmbient, stopAmbient,
+    ensure, unlock, suspend, resume,
+    isUnlocked: () => unlocked,
+    isSuspended: () => backgroundPaused
+  };
 }

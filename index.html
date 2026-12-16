@@ -49,6 +49,11 @@
         <p class="tagline">Plant a cozy little corner of the valley, one season at a time.</p>
         <p class="auth-intro">Grow crops, clear the wild edges, and turn a quiet patch of earth into a farm with a story.</p>
 
+        <div id="auth-storage-warn" class="storage-warn hidden" role="alert"></div>
+
+        <button id="btn-play-guest" class="btn primary wide guest-cta" type="button" data-action="play-guest">Play as guest</button>
+        <div class="auth-divider"><span>Optional local account</span></div>
+
         <div class="auth-tabs" role="tablist">
           <button class="tab active" data-action="auth-tab" data-tab="login" role="tab">Login</button>
           <button class="tab" data-action="auth-tab" data-tab="register" role="tab">Register</button>
@@ -98,14 +103,42 @@
       <p id="menu-welcome" class="menu-welcome"></p>
       <p class="menu-blurb">Your fields, tools, journal, and valley are ready for another morning.</p>
 
+      <div id="menu-storage-warn" class="storage-warn hidden" role="alert"></div>
+      <div id="menu-save-reminder" class="save-reminder hidden" role="note" data-save-reminder>
+        <p>Your saves live only in this browser on this device. Clearing site data removes them — use Backup / Import anytime to keep a copy.</p>
+        <button class="btn small" type="button" data-action="dismiss-save-reminder">Got it</button>
+      </div>
+
       <button id="btn-continue" class="btn primary wide" data-action="continue">Continue</button>
       <h2 class="section-title">Save slots</h2>
       <div id="slot-list" class="slot-list"></div>
       <p id="menu-error" class="field-error"></p>
       <div class="menu-actions">
-        <button class="btn" data-action="new-farm">New Farm</button>
+        <button class="btn" type="button" data-action="new-farm">New Farm</button>
+        <button class="btn" type="button" id="btn-menu-backup" data-action="toggle-menu-backup" aria-expanded="false">Backup / Import</button>
         <button class="btn hidden" type="button" data-pwa-install data-action="install-app">Install app</button>
-        <button class="btn" data-action="logout">Logout</button>
+        <button class="btn" type="button" id="btn-menu-logout" data-action="logout">Logout</button>
+      </div>
+      <div id="menu-backup-box" class="backup-box hidden" aria-label="Save backup and import">
+        <label class="field"><span>Target slot</span>
+          <select id="menu-backup-slot" class="select-input">
+            <option value="0">Slot 1</option>
+            <option value="1">Slot 2</option>
+            <option value="2">Slot 3</option>
+          </select>
+        </label>
+        <div class="backup-btn-row">
+          <button class="btn small" type="button" data-action="menu-export-file">Download file</button>
+          <button class="btn small" type="button" data-action="menu-export-copy">Copy save text</button>
+          <label class="btn small file-btn">Import file<input id="menu-import-file" type="file" accept=".json,application/json" class="sr-only" /></label>
+        </div>
+        <label class="field"><span>Paste save text to import</span>
+          <textarea id="menu-import-text" class="textarea-input" rows="3" placeholder="Paste exported Pixel Farmer save JSON..."></textarea>
+        </label>
+        <div class="backup-btn-row">
+          <button class="btn small primary" type="button" data-action="menu-import-text">Import into slot</button>
+        </div>
+        <p id="menu-backup-status" class="field-error" role="status"></p>
       </div>
       <div class="install-hint hidden" data-ios-install-hint>
         <p>Install: tap Share, then Add to Home Screen.</p>
@@ -139,6 +172,7 @@
         <button class="btn small hud-secondary-btn" type="button" data-action="open-panel" data-panel="inventory">Bag</button>
         <button class="btn small hud-secondary-btn" type="button" data-action="open-panel" data-panel="goals">Goals</button>
         <button class="btn small hud-secondary-btn" type="button" data-action="open-panel" data-panel="sleep">Sleep</button>
+        <button class="btn small hud-icon-btn" id="hud-sound-btn" type="button" data-action="toggle-mute" aria-label="Mute sound" aria-pressed="false" title="Mute sound"><span class="pixel-icon icon-sound-on" aria-hidden="true"></span></button>
         <button class="btn small hud-icon-btn" id="hud-map-btn" type="button" data-action="toggle-minimap" aria-label="Toggle minimap" aria-pressed="true" title="Toggle minimap"><span class="pixel-icon icon-map" aria-hidden="true"></span></button>
         <button class="btn small hud-icon-btn hidden" id="hud-fs-btn" type="button" data-action="toggle-fullscreen" aria-label="Toggle fullscreen" aria-pressed="false" title="Toggle fullscreen"><span class="pixel-icon icon-fullscreen" aria-hidden="true"></span></button>
         <button class="btn small" id="hud-menu-btn" type="button" data-action="open-panel" data-panel="pause">Menu</button>
@@ -195,6 +229,11 @@
       </div>
     </div>
   </section>
+
+  <div id="save-reminder-toast" class="save-reminder-float hidden" role="note" data-save-reminder>
+    <p>Saves live only in this browser. Use <b>Menu &rarr; Backup / Import</b> anytime to keep a copy.</p>
+    <button class="btn small primary" type="button" data-action="dismiss-save-reminder">Got it</button>
+  </div>
 
   <div id="panel-layer" class="hidden"></div>
   <div id="toast-layer" aria-live="polite"></div>
