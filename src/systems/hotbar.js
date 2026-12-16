@@ -13,7 +13,8 @@ import * as Economy from './economy.js';
 
 const ALIASES = Object.freeze({
   'watering-can': 'wateringCan',
-  'energy-drink': 'energyDrink'
+  'energy-drink': 'energyDrink',
+  'sprinkler': 'sprinkler:basic'
 });
 
 export function hotbarSize(data) {
@@ -27,7 +28,10 @@ export function normalizeHotbarItem(data, rawId) {
   const baseTools = data.config.hotbar || [];
   if (baseTools.includes(id)) return id;
   if (id === 'energyDrink' && data.items?.energyDrink) return id;
-  if (id === 'sprinkler' && data.items?.sprinkler) return id;
+  if (id.startsWith('sprinkler:')) {
+    const tier = id.slice(10);
+    return data.items?.sprinklers?.[tier] ? id : null;
+  }
   if (id.startsWith('seed:')) {
     const cropId = id.slice(5);
     return data.cropsById?.[cropId] ? id : null;
@@ -92,8 +96,8 @@ export function parseHotbarItem(data, state, rawId) {
   if (id.startsWith('fertilizer:')) {
     return { itemId: id, tool: 'fertilizer', seedId: null, fertilizerTier: id.slice(11), sprinklerTier: null };
   }
-  if (id === 'sprinkler') {
-    return { itemId: id, tool: 'sprinkler', seedId: null, fertilizerTier: null, sprinklerTier: 'basic' };
+  if (id.startsWith('sprinkler:')) {
+    return { itemId: id, tool: 'sprinkler', seedId: null, fertilizerTier: null, sprinklerTier: id.slice(10) };
   }
   if (id === 'energyDrink') {
     return { itemId: id, tool: 'energyDrink', seedId: null, fertilizerTier: null, sprinklerTier: null };
@@ -105,7 +109,10 @@ export function itemLabel(data, state, rawId) {
   const id = normalizeHotbarItem(data, rawId);
   if (!id) return 'Empty';
   if (id === 'energyDrink') return data.items.energyDrink.name;
-  if (id === 'sprinkler') return data.items.sprinkler.name;
+  if (id.startsWith('sprinkler:')) {
+    const tier = id.slice(10);
+    return data.items.sprinklers?.[tier]?.name || data.items.sprinkler?.name || id;
+  }
   if (id.startsWith('seed:')) {
     const c = data.cropsById[id.slice(5)];
     return c ? `${c.name}` : id;
@@ -179,11 +186,16 @@ export function describeHotbarSlot(data, state, rawId, index) {
     iconId = `fertilizer:${tier}`;
     count = Math.max(0, Number(state.inventory?.fertilizer?.[tier]) || 0);
     stackable = true;
-  } else if (id === 'sprinkler') {
-    label = data.items.sprinkler.name;
-    fullLabel = label;
-    iconId = 'sprinkler';
-    count = Math.max(0, Number(state.inventory?.sprinklers) || 0);
+  } else if (id.startsWith('sprinkler:')) {
+    const tier = parsed.sprinklerTier;
+    const def = data.items.sprinklers?.[tier];
+    label = def ? `${def.shortName} Spr.` : (data.items.sprinkler?.name || 'Sprinkler');
+    fullLabel = def ? def.name : 'Sprinkler';
+    iconId = tier === 'basic' ? 'sprinkler' : `sprinkler:${tier}`;
+    const inv = state.inventory?.sprinklers;
+    count = typeof inv === 'number'
+      ? (tier === 'basic' ? Math.max(0, Math.floor(inv)) : 0)
+      : Math.max(0, Math.floor(Number(inv?.[tier]) || 0));
     stackable = true;
   } else if (id === 'energyDrink') {
     label = data.items.energyDrink.name;

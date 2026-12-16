@@ -366,6 +366,69 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--color-gold)
 .row-main { flex: 1 1 190px; min-width: 0; }
 .row-main b { font-size: 14px; }
 .row-main small { display: block; font-size: 11px; color: var(--color-wood-dark); }
+.row-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+
+/* ---- sprinkler coverage diagrams & upgrade prompt ------------------------ */
+.sprinkler-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 8px);
+  grid-template-rows: repeat(5, 8px);
+  gap: 1px;
+  padding: 2px;
+  background: var(--color-ink);
+  border: 2px solid var(--color-wood-1);
+  flex-shrink: 0;
+}
+.sprinkler-grid .sp-cell { width: 8px; height: 8px; display: block; }
+.sprinkler-grid .sp-dry { background: var(--color-parchment-shade); }
+.sprinkler-grid .sp-wet { background: var(--color-water-3); }
+.sprinkler-grid .sp-center { background: var(--color-gold); outline: 1px solid var(--color-ink); outline-offset: -1px; }
+.sprinkler-grid.tier-improved .sp-wet { background: var(--color-grass-3); }
+.sprinkler-grid.tier-advanced .sp-wet { background: var(--color-water-2); }
+
+.sprinkler-detail-extra {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: var(--color-cream);
+  border: 2px solid var(--color-wood-2);
+}
+.sprinkler-detail-extra b { display: block; color: var(--color-ink); }
+.sprinkler-detail-extra small { display: block; color: var(--color-wood-1); line-height: 1.4; }
+
+.sprinkler-row { flex-wrap: wrap; gap: 10px; }
+.sprinkler-row .row-main { min-width: 180px; }
+
+.sprinkler-prompt-compare {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 10px 0 12px;
+}
+.sprinkler-prompt-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 148px;
+  padding: 12px;
+  background: var(--color-cream);
+  border: 2px solid var(--color-wood-2);
+  text-align: center;
+}
+.sprinkler-prompt-box.next { border-color: var(--color-gold); background: var(--color-parchment); }
+.sprinkler-prompt-arrow { font-weight: 700; color: var(--color-wood-1); }
+
+.goals-tip {
+  background: var(--color-cream);
+  border: 2px solid var(--color-wood-2);
+  padding: 8px 10px;
+}
+
 .row-num { font-family: var(--font-pixel); font-size: 13px; font-weight: 700; }
 .swatch { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--color-ink); flex: 0 0 auto; }
 .trend { font-size: 11px; font-weight: 700; padding: 1px 4px; border: 1px solid var(--color-ink); }

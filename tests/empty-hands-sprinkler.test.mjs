@@ -109,7 +109,7 @@ function setup() {
   const { g, log } = setup();
   g.tile(8, 16).object = { kind: 'sprinkler', tier: 'basic', hp: 1, v: 0 };
   g.s.player = { x: 8.5, y: 15.5, dir: 'down' };
-  g.s.inventory.sprinklers = 0;
+  g.s.inventory.sprinklers = { basic: 0, improved: 0, advanced: 0 };
   for (const slot of [0, 1, 2, 3, 4]) {
     g.setTool(slot, { toggle: false });
     log.length = 0;
@@ -119,15 +119,26 @@ function setup() {
     eq(g.tile(8, 16).object?.kind, 'sprinkler', 'sprinkler remains placed');
   }
   g.unequip();
-  ok(g.requestInteract(), 'empty hands picks up sprinkler');
+  const prompts = [];
+  g.on('sprinklerPrompt', (p) => prompts.push(p));
+  ok(g.requestInteract(), 'empty hands on upgradable basic sprinkler opens prompt');
+  eq(prompts.length, 1, 'sprinklerPrompt emitted');
+  ok(g.pickupSprinkler(8, 16), 'pickup removes sprinkler');
   eq(g.tile(8, 16).object, null, 'sprinkler picked up');
-  eq(g.s.inventory.sprinklers, 1, 'sprinkler returned to inventory');
+  eq(g.s.inventory.sprinklers.basic, 1, 'sprinkler returned to inventory');
+  // Max-tier advanced sprinkler picks up directly with no prompt.
+  g.tile(8, 16).object = { kind: 'sprinkler', tier: 'advanced', hp: 1, v: 0 };
+  prompts.length = 0;
+  ok(g.requestInteract(), 'empty hands immediately picks up max-tier sprinkler');
+  eq(prompts.length, 0, 'no upgrade prompt for max tier');
+  eq(g.tile(8, 16).object, null, 'advanced sprinkler picked up');
+  eq(g.s.inventory.sprinklers.advanced, 1, 'advanced sprinkler returned with tier intact');
 }
 
 // 4. Equippable sprinkler preview returns valid/invalid + reason, and renders ghost without error.
 {
   const { g } = setup();
-  g.s.inventory.sprinklers = 1;
+  g.s.inventory.sprinklers = { basic: 1, improved: 0, advanced: 0 };
   g.setHotbarSlot(8, 'sprinkler');
   g.setTool(8, { toggle: false });
   const valid = g.sprinklerPreview(8, 16);
@@ -144,17 +155,17 @@ function setup() {
   eq(outside.ok, false, 'unowned field tile is invalid');
   ok(outside.reason.includes('own'), 'unowned field reason mentions ownership');
 
-  g.s.inventory.sprinklers = 0;
+  g.s.inventory.sprinklers.basic = 0;
   const empty = g.sprinklerPreview(8, 16);
   eq(empty.ok, false, '0 inventory sprinkler is invalid');
-  ok(empty.reason.includes('No Sprinkler'), '0 inventory reason text shown');
+  ok(empty.reason.includes('No Basic Sprinkler'), '0 inventory reason text shown');
 
   // Renderer draws both valid and invalid ghost previews cleanly.
   g.s.player = { x: 8.5, y: 15.5, dir: 'down' };
   const c = new FakeCanvas(); c.width = 128; c.height = 128;
   drawWorldScene(c.getContext('2d'), g, data, theme, 1, [], { x: 4 * 16, y: 12 * 16, w: 128, h: 128 });
   const invalidPixels = new Uint8ClampedArray(c.data);
-  g.s.inventory.sprinklers = 1;
+  g.s.inventory.sprinklers.basic = 1;
   drawWorldScene(c.getContext('2d'), g, data, theme, 1, [], { x: 4 * 16, y: 12 * 16, w: 128, h: 128 });
   ok(invalidPixels.some((v, i) => v !== c.data[i]), 'valid and invalid ghost previews render differently');
 }

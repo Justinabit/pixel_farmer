@@ -11,7 +11,8 @@ import * as Economy from './systems/economy.js';
 import * as Growth from './systems/growth.js';
 import * as Journal from './systems/journal.js';
 import * as Requests from './systems/requests.js';
-import {itemSpriteHTML,inventoryGridHTML,inventoryGroups,inventoryDetailsHTML} from './item-ui.js';
+import * as Sprinklers from './systems/sprinklers.js';
+import {itemSpriteHTML,inventoryGridHTML,inventoryGroups,inventoryDetailsHTML,sprinklerGridHTML} from './item-ui.js';
 import {worldItemId} from './art/items.js';
 import { APP_VERSION } from './version.js';
 import { ZOOM_STEPS, isValidZoom } from './art/view.js';
@@ -149,7 +150,11 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       const emptyHands = g.isEmptyHands();
       const label = g.equippedLabel();
       hud.equipped.classList.toggle('hands-empty', emptyHands);
-      hud.equipped.innerHTML = `${emptyHands ? pixelIcon('hands') : pixelIcon(hotbarIconKind(g.resolveTool()))}<span>${esc(label)}</span>`;
+      const resolved = g.resolveTool();
+      const equipSprite = emptyHands
+        ? pixelIcon('hands')
+        : (resolved.itemId && itemSpriteHTML(g.data, resolved.itemId)) || pixelIcon(hotbarIconKind(resolved));
+      hud.equipped.innerHTML = `${equipSprite}<span>${esc(label)}</span>`;
       hud.equipped.title = emptyHands ? 'Empty hands (no tool equipped)' : `${label} equipped — click or press 0 for Hands`;
       hud.equipped.setAttribute('aria-label', emptyHands ? 'Equipped: Hands' : `Equipped: ${label}. Activate to switch to Hands.`);
       hud.equipped.setAttribute('aria-pressed', String(emptyHands));
@@ -180,6 +185,9 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     if (!slot.tool) return 'empty';
     if (slot.tool === 'wateringCan') return 'watering-can';
     if (slot.tool === 'energyDrink') return 'energy-drink';
+    if (slot.tool === 'sprinkler') {
+      return slot.sprinklerTier && slot.sprinklerTier !== 'basic' ? `sprinkler-${slot.sprinklerTier}` : 'sprinkler';
+    }
     if (slot.tool === 'fertilizer') return 'fertilizer';
     if (slot.tool === 'pickaxe') return 'pickaxe';
     if (slot.tool === 'seed') return 'seed';
@@ -292,6 +300,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       case 'sleep': return sleepHTML(g);
       case 'logout': return logoutHTML();
       case 'confirm': return confirmHTML(p);
+      case 'sprinklerPrompt': return sprinklerPromptHTML(g, p);
       default: return head('Panel') + '<p>Unknown panel.</p>';
     }
   }
@@ -392,13 +401,46 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <span class="row-num">${f.cost}g</span>
           <button class="btn small" data-action="buy-fert" data-tier="${tier}" data-qty="1">Buy 1</button>
           <button class="btn small" data-action="buy-fert" data-tier="${tier}" data-qty="5">Buy 5</button></div>`).join('');
-      const sp = data.items.sprinkler;
-      const sprinklerCount = s.inventory.sprinklers || 0;
-      body += `<h3>Sprinklers</h3>
-        <div class="row">${itemSpriteHTML(data,'sprinkler')}<div class="row-main"><b>${esc(sp.name)}</b><small>${esc(sp.note)}</small></div>
-        <span class="row-num">${sp.cost}g + ${sp.stoneCost} stone</span>
-        <button class="btn small ${s.level < sp.requiredLevel ? 'disabled' : ''}" data-action="buy-sprinkler">${s.level < sp.requiredLevel ? `Needs LV ${sp.requiredLevel}` : 'Buy'}</button></div>
-        <p class="hint-line">You have ${sprinklerCount} Sprinkler${sprinklerCount === 1 ? '' : 's'}. Put one in your hotbar (or click Equip in Inventory) to preview its reach and press E to place it. Unequip tools (Hands) and press E on a placed Sprinkler to pick it up.</p>`;
+      const totalSprinklers = Sprinklers.totalOwned(data, s);
+      body += `<h3>Sprinklers <span class="muted">buy new tiers or upgrade owned ones</span></h3>`;
+      for (const tierId of Sprinklers.tierOrder(data)) {
+        const sp = Sprinklers.getTierDef(data, tierId);
+        if (!sp) continue;
+        const iconId = tierId === 'basic' ? 'sprinkler' : `sprinkler:${tierId}`;
+        const owned = Sprinklers.countOwned(s, tierId);
+        const locked = s.level < sp.requiredLevel;
+        const missingBuy = Sprinklers.missingMaterials(s, data, sp.materials);
+        const canBuy = !locked && s.cash >= sp.cost && !missingBuy.length;
+        const buyCost = Sprinklers.formatCost(data, sp.cost, sp.materials);
+        let upgradeBtn = '';
+        let upgradeLine = '';
+        if (sp.upgradeFrom) {
+          const prevDef = Sprinklers.getTierDef(data, sp.upgradeFrom);
+          const havePrev = Sprinklers.countOwned(s, sp.upgradeFrom);
+          const upCost = Sprinklers.formatCost(data, sp.upgradeCost, sp.upgradeMaterials);
+          const missingUp = Sprinklers.missingMaterials(s, data, sp.upgradeMaterials);
+          const canUp = havePrev > 0 && !locked && s.cash >= sp.upgradeCost && !missingUp.length;
+          upgradeLine = ` · Upgrade from ${prevDef.shortName}: ${upCost}`;
+          if (havePrev > 0) {
+            upgradeBtn = `<button class="btn small ${canUp ? 'primary' : ''}" data-action="upgrade-sprinkler-inv" data-tier="${sp.upgradeFrom}" ${canUp ? '' : 'disabled'}>Upgrade 1</button>`;
+          }
+        }
+        body += `<div class="row sprinkler-row">
+          ${itemSpriteHTML(data, iconId)}
+          ${sprinklerGridHTML(data, tierId)}
+          <div class="row-main">
+            <b>Tier ${sp.tier}: ${esc(sp.name)}</b>
+            <small>${esc(sp.patternLabel)} · LV ${sp.requiredLevel} · owned ${owned}${esc(upgradeLine)}</small>
+            <small>${esc(sp.note)}</small>
+          </div>
+          <span class="row-num">${esc(buyCost)}</span>
+          <div class="row-actions">
+            <button class="btn small" data-action="buy-sprinkler" data-tier="${tierId}" ${canBuy ? '' : 'disabled'}>${locked ? `Needs LV ${sp.requiredLevel}` : 'Buy'}</button>
+            ${upgradeBtn}
+          </div>
+        </div>`;
+      }
+      body += `<p class="hint-line">You have ${totalSprinklers} sprinkler${totalSprinklers === 1 ? '' : 's'} in your bag. Equip one from your hotbar to preview its reach and press E to place it. With empty hands, press E on a placed sprinkler to pick it up or upgrade it in place.</p>`;
       body += `<h3>Tool upgrades <span class="muted">bigger areas, faster clearing</span></h3>`;
       for (const tool of Object.keys(data.items.toolUpgrades)) {
         const info = g.upgradeInfo(tool);
@@ -453,6 +495,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     return head('Farm Goals', `Phase ${Math.min(doneCount + 1, goals.length)} of ${goals.length} · from overgrown field to thriving farm`) + `
       <div class="panel-body">
         <p class="hint-line">Your farmhouse and tools are all you start with. Clear the overgrown land first, then till, plant and grow your way to a full valley farm.</p>
+        <p class="hint-line goals-tip"><b>Sprinkler upgrades:</b> Unlock Basic (4 tiles, LV 3), Improved (3x3, LV 5), and Advanced (5x5, LV 8) sprinklers at the Market. Upgrade owned sprinklers from Inventory, the Market, or directly in place with empty hands.</p>
         ${rows}
       </div>` + foot(`<button class="btn primary" data-action="close-panel">Back to work</button>`);
   }
@@ -508,7 +551,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         <small class="muted">${esc(c.blurb)}</small></div>`;
     }).join('');
     return head('Crop Journal', `Discovered ${p.discovered} / ${p.total} · Harvested ${p.harvested} / ${p.total}`) + `
-      <div class="panel-body"><p class="hint-line">Plant a crop to discover it; harvest it once to complete the entry. This log is kept through rebirth.</p>
+      <div class="panel-body"><p class="hint-line">Plant a crop to discover it; harvest it once to complete the entry. This log is kept through rebirth. Tip: save daily stamina by upgrading sprinklers (Basic, Improved, Advanced) as you level up.</p>
       <div class="card-grid">${cards}</div></div>` + foot(`<span class="muted">The journal grows with every new seed you discover.</span><button class="btn" data-action="close-panel">Close</button>`);
   }
 
@@ -663,6 +706,57 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         <button class="btn danger" data-action="confirm-logout">Logout</button>`);
   }
 
+  function sprinklerPromptHTML(g, p) {
+    const data = g.data;
+    const s = g.s;
+    const tileObj = g.tile(p.x, p.y)?.object;
+    const tier = Sprinklers.normalizeTier(data, tileObj?.kind === 'sprinkler' ? tileObj.tier : p.tier);
+    const cur = Sprinklers.getTierDef(data, tier);
+    const nextId = Sprinklers.nextTierId(data, tier);
+    const next = nextId ? Sprinklers.getTierDef(data, nextId) : null;
+    const curIcon = tier === 'basic' ? 'sprinkler' : `sprinkler:${tier}`;
+    let body = `<div class="panel-body">
+      <div class="sprinkler-prompt-compare">
+        <div class="sprinkler-prompt-box">
+          ${itemSpriteHTML(data, curIcon)}
+          ${sprinklerGridHTML(data, tier)}
+          <b>${esc(cur.name)}</b>
+          <small>Tier ${cur.tier} · ${esc(cur.patternLabel)}</small>
+        </div>`;
+    let upgradeBtn = '';
+    if (next) {
+      const nextIcon = `sprinkler:${nextId}`;
+      const costStr = Sprinklers.formatCost(data, next.upgradeCost, next.upgradeMaterials);
+      const locked = s.level < next.requiredLevel;
+      const missing = Sprinklers.missingMaterials(s, data, next.upgradeMaterials);
+      const canUp = !locked && s.cash >= next.upgradeCost && !missing.length;
+      const status = locked
+        ? `Unlocks at Level ${next.requiredLevel}`
+        : s.cash < next.upgradeCost
+          ? `Need ${formatMoney(next.upgradeCost)} (have ${formatMoney(s.cash)})`
+          : missing.length
+            ? `Missing ${missing.map((m) => `${m.need - m.have} ${m.name}`).join(', ')}`
+            : 'Ready to upgrade in place!';
+      body += `<div class="sprinkler-prompt-arrow" aria-hidden="true">-&gt;</div>
+        <div class="sprinkler-prompt-box next">
+          ${itemSpriteHTML(data, nextIcon)}
+          ${sprinklerGridHTML(data, nextId)}
+          <b>${esc(next.name)}</b>
+          <small>Tier ${next.tier} · ${esc(next.patternLabel)}</small>
+        </div>
+      </div>
+      <p class="hint-line"><b>Upgrade cost:</b> ${esc(costStr)} (LV ${next.requiredLevel}). ${esc(status)}</p>`;
+      upgradeBtn = `<button class="btn primary" data-action="upgrade-sprinkler-placed" data-x="${p.x}" data-y="${p.y}" ${canUp ? '' : 'disabled'}>Upgrade to ${esc(next.shortName)}</button>`;
+    } else {
+      body += `</div><p class="hint-line">This sprinkler is already at the highest tier.</p>`;
+    }
+    body += `</div>`;
+    return head(cur.name, `Tier ${cur.tier} · placed sprinkler`) + body + foot(`
+      <button class="btn" data-action="close-panel">Cancel</button>
+      <button class="btn" data-action="pickup-sprinkler" data-x="${p.x}" data-y="${p.y}">Pick up</button>
+      ${upgradeBtn}`);
+  }
+
   function confirmHTML(p) {
     return head(p.title || 'Please confirm', 'This action needs a yes or no') + `
       <div class="panel-body"><p class="warning">${esc(p.message || 'Are you sure?')}</p>
@@ -748,6 +842,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   function showLevelUp(info) { pushPanel('levelup', { info }); }
   function showDialogue(npc) { openPanel('dialogue', { npc }); }
   function showConfirm(payload) { confirmState = payload || null; openPanel('confirm', payload); }
+  function showSprinklerPrompt(payload) { openPanel('sprinklerPrompt', payload); }
   function showDay(info) { showBanner(`DAY ${info.day}  ·  ${info.season.toUpperCase()}${info.weather ? `  ·  ${info.weather.toUpperCase()}` : ''}`); }
 
   // ---- actions ------------------------------------------------------------
@@ -864,7 +959,12 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       case 'buy-seed': g.buySeed(d.id, Number(d.qty)); break;
       case 'buy-fert': g.buyFertilizer(d.tier, Number(d.qty)); break;
       case 'buy-energy-drink': g.buyEnergyDrink(Number(d.qty)); break;
-      case 'buy-sprinkler': g.buySprinkler(); break;
+      case 'buy-sprinkler': g.buySprinkler(d.tier || 'basic'); break;
+      case 'upgrade-sprinkler-inv': g.upgradeInventorySprinkler(d.tier || 'basic'); break;
+      case 'pickup-sprinkler': g.pickupSprinkler(Number(d.x), Number(d.y)); closePanel(); return;
+      case 'upgrade-sprinkler-placed':
+        if (g.upgradePlacedSprinkler(Number(d.x), Number(d.y))) closePanel();
+        return;
       case 'drink-energy': g.drinkEnergy(); break;
       case 'buy-upgrade': g.buyUpgrade(d.tool); break;
       case 'buy-compost-upgrade': g.buyCompostUpgrade(); break;
@@ -1080,7 +1180,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
 
   return {
     refresh, refreshClock, toast, showBanner, openPanel, closePanel, togglePanel,
-    pushPanel, handleEscape, isPanelOpen, showLevelUp, showDialogue, showConfirm, showDay,
+    pushPanel, handleEscape, isPanelOpen, showLevelUp, showDialogue, showConfirm, showSprinklerPrompt, showDay,
     renderPanels, refreshTheme: () => { if (stack.length) renderPanels(); }
   };
 }

@@ -81,6 +81,16 @@ export function createInput({ getGame, getUI, getRenderer, getSettings }) {
       const tile = r.screenToTile(e.clientX - rect.left, e.clientY - rect.top);
       if (tile) g.requestInteractAt(tile.x, tile.y);
     });
+    on(canvas, 'pointermove', (e) => {
+      const r = getRenderer();
+      if (!r || !r.setHoverTile) return;
+      if (!enabled || e.pointerType === 'touch') { r.setHoverTile(null); return; }
+      const rect = canvas.getBoundingClientRect();
+      r.setHoverTile(r.screenToTile(e.clientX - rect.left, e.clientY - rect.top));
+    });
+    on(canvas, 'pointerleave', () => {
+      getRenderer()?.setHoverTile?.(null);
+    });
   }
 
   function attachTouch(container) {

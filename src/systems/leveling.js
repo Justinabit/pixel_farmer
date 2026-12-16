@@ -30,6 +30,10 @@ export function unlocksAt(data, level, tier) {
   }
   const bin = data.items.compostUpgrade;
   if (bin.requiredLevel === level) upgrades.push({ type: 'Upgrade', name: bin.name });
+  for (const tierId of data.items.sprinklerOrder || Object.keys(data.items.sprinklers || {})) {
+    const sp = data.items.sprinklers?.[tierId];
+    if (sp && sp.requiredLevel === level) upgrades.push({ type: 'Sprinkler', name: sp.name });
+  }
   return [...crops, ...plots, ...upgrades];
 }
 

@@ -7,6 +7,7 @@ import { deepClone } from './util.js';
 import { generateWorld, worldSeedFor, spawnDailyForage } from './world.js';
 import { maxEnergy } from './systems/progression.js';
 import { defaultHotbar, sanitizeHotbar, hotbarSize } from './systems/hotbar.js';
+import * as Sprinklers from './systems/sprinklers.js';
 
 export function createNewState(data, meta = {}) {
   const c = data.config;
@@ -50,7 +51,7 @@ export function createNewState(data, meta = {}) {
       fertilizer: deepClone(c.startingFertilizer),
       forage: {},
       energyDrinks: 0,
-      sprinklers: 0
+      sprinklers: Sprinklers.emptyInventory(data)
     },
     resources: { wood: 0, stone: 0, fiber: 0 },
     compost: [],
@@ -110,7 +111,7 @@ export function sanitizeState(data, raw) {
     fertilizer,
     forage: { ...(raw.inventory?.forage || {}) },
     energyDrinks: Math.max(0, Number(raw.inventory?.energyDrinks) || 0),
-    sprinklers: Math.max(0, Number(raw.inventory?.sprinklers) || 0)
+    sprinklers: Sprinklers.sanitizeInventory(data, raw.inventory?.sprinklers)
   };
   out.resources = { ...base.resources, ...(raw.resources || {}) };
   out.journal = {
@@ -183,7 +184,7 @@ export function sanitizeState(data, raw) {
           kind: t.object.kind,
           hp: Number(t.object.hp) || 1,
           v: Number(t.object.v) || 0,
-          ...(t.object.kind === 'sprinkler' ? { tier: typeof t.object.tier === 'string' ? t.object.tier : 'basic' } : {})
+          ...(t.object.kind === 'sprinkler' ? { tier: Sprinklers.normalizeTier(data, t.object.tier) } : {})
         }
         : null
     }));

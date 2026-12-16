@@ -45,7 +45,7 @@ eq(g.resolveTool().tool, 'axe', 'slot 0 resolves to axe synchronously');
   dirty.hotbar = ['axe', 'unknown_sword', 'crop:turnip', 'wood', 'seed:nope', 'fertilizer:mega', 'energy-drink', 'watering-can', 'sprinkler', 'extra'];
   dirty.activeTool = 1; // points to unknown_sword -> sanitized to null
   const clean = sanitizeState(data, dirty);
-  eq(clean.hotbar, ['axe', null, null, null, null, null, 'energyDrink', 'wateringCan', 'sprinkler'],
+  eq(clean.hotbar, ['axe', null, null, null, null, null, 'energyDrink', 'wateringCan', 'sprinkler:basic'],
     'unknown/non-usable items become null, aliases normalize, length clamped to 9');
   eq(clean.activeTool, null, 'activeTool pointing to a removed/empty slot becomes empty hands (null)');
 }
@@ -82,7 +82,7 @@ ok(g.swapHotbarSlots(0, 2), 'swap slot 1 (axe) and slot 3 (hoe)');
 eq([g.s.hotbar[0], g.s.hotbar[2]], ['hoe', 'axe'], 'axe and hoe swapped');
 eq(g.s.activeTool, 2, 'activeTool follows the equipped item across swaps');
 ok(g.setHotbarSlot(5, 'sprinkler'), 'assign sprinkler to slot 6');
-eq(g.s.hotbar[5], 'sprinkler', 'sprinkler assigned');
+eq(g.s.hotbar[5], 'sprinkler:basic', 'sprinkler normalized to sprinkler:basic');
 ok(g.setHotbarSlot(7, 'fertilizer:quality'), 'assign quality fertilizer to slot 8');
 eq(g.s.hotbar[7], 'fertilizer:quality', 'quality fertilizer assigned');
 ok(!g.setHotbarSlot(1, 'crop:turnip'), 'non-usable harvested crop rejected');

@@ -96,7 +96,16 @@ export function createWorldFx({ data, getGame, onSound = () => {}, random = Math
     else if (e.kind === 'swing') f = { kind: 'swing', tool: e.tool, life: 0.3, maxLife: 0.3 };
     else if (e.text) f = { kind: e.kind || 'text', text: e.text, x: cx, y: y - 0.15,
       age: 0, life: data.config.fx.floatLife, maxLife: data.config.fx.floatLife };
-    else if (e.kind === 'fallingTree') {
+    else if (e.kind === 'sprinklerSpray') {
+      // Morning water-spray burst from a sprinkler; omitted under reduced motion.
+      if (reduced) return [];
+      const created = [...burst('water', x + 0.5, y + 0.35, 6, false)];
+      const targets = Array.isArray(e.tiles) ? e.tiles : [];
+      for (const pos of targets) {
+        created.push(...burst('water', pos.x + 0.5, pos.y + 0.5, 2, false));
+      }
+      return created;
+    } else if (e.kind === 'fallingTree') {
       if (reduced) return [];
       f = { kind: e.kind, x, y, variant: e.variant ?? 0, season: e.season,
         direction: fallDirection(x, y, p), age: 0, landed: false,

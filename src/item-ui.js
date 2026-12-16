@@ -1,10 +1,22 @@
 import {itemCatalog,itemAlias} from './art/items.js';
+import * as Sprinklers from './systems/sprinklers.js';
 import {esc} from './util.js';
 const catalogs=new WeakMap();
+export function sprinklerGridHTML(data,tier='basic'){
+ const def=Sprinklers.getTierDef(data,tier);
+ const offsets=new Set((def?.offsets||[]).map(([dx,dy])=>`${dx},${dy}`));
+ const cells=[];
+ for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++){
+  const cls=x===0&&y===0?'sp-cell sp-center':offsets.has(`${x},${y}`)?'sp-cell sp-wet':'sp-cell sp-dry';
+  cells.push(`<span class="${cls}"></span>`);
+ }
+ const label=def?`${def.name} coverage: ${def.patternLabel}`:'Sprinkler coverage';
+ return `<span class="sprinkler-grid tier-${esc(def?.id||'basic')}" role="img" aria-label="${esc(label)}">${cells.join('')}</span>`;
+}
 export function itemSpriteHTML(data,id){
  id=itemAlias(id);let map=catalogs.get(data);if(!map){map=new Map(itemCatalog(data).map(e=>[e.id,e]));catalogs.set(data,map);}
  const e=map.get(id);if(!e)return '';
- const fallback=e.kind==='seed'?'seed':e.kind==='crop'?'crop':e.kind==='upgrade'?(e.tool==='wateringCan'?'watering-can':e.tool||'fertilizer'):e.kind==='fertilizer'?'fertilizer':id==='wateringCan'?'watering-can':id==='energyDrink'?'energy-drink':e.kind==='resource'&&!['wood','stone','fiber'].includes(id)?'crop':id;
+ const fallback=e.kind==='seed'?'seed':e.kind==='crop'?'crop':e.kind==='upgrade'?(e.tool==='wateringCan'?'watering-can':e.tool||'fertilizer'):e.kind==='fertilizer'?'fertilizer':id==='wateringCan'?'watering-can':id==='energyDrink'?'energy-drink':id==='sprinkler:improved'?'sprinkler-improved':id==='sprinkler:advanced'?'sprinkler-advanced':e.kind==='resource'&&!['wood','stone','fiber'].includes(id)?'crop':id;
  return `<span class="item-sprite" style="--item-x:${-e.x}px;--item-y:${-e.y}px" aria-hidden="true"><span class="pixel-icon icon-${esc(fallback)}"></span></span>`;
 }
 function slotIndexOf(g,hotbarId){
@@ -23,7 +35,39 @@ export function inventoryGroups(g){
    description:up?.note||'Reusable farm tool. Equip, close inventory, then use E on the facing tile.',actions:[action(equipped?'Unequip':'Equip','inventory-equip',`data-index="${index}" data-hotbar-id="${tool}"`)]};
  }));
  if(s.compostUpgraded)groups[0].items.push({key:'compostUpgrade',icon:'compostUpgrade',name:data.items.compostUpgrade.name,quantity:1,description:data.items.compostUpgrade.note,actions:[]});
- if((s.inventory.sprinklers||0)>0)add('Sprinklers',[{key:'sprinkler',icon:'sprinkler',hotbarId:'sprinkler',name:data.items.sprinkler.name,quantity:s.inventory.sprinklers,equipped:activeId==='sprinkler',description:`${data.items.sprinkler.note} Buy it for ${data.items.sprinkler.cost}g + ${data.items.sprinkler.stoneCost} stone.`,actions:[action(activeId==='sprinkler'?'Unequip':'Equip','inventory-equip','data-hotbar-id="sprinkler"')]}]);
+ const sprinklerItems=[];
+ for(const tierId of Sprinklers.tierOrder(data)){
+  const qty=Sprinklers.countOwned(s,tierId);
+  if(qty<=0)continue;
+  const def=Sprinklers.getTierDef(data,tierId);
+  const hotbarId=`sprinkler:${tierId}`;
+  const icon=tierId==='basic'?'sprinkler':hotbarId;
+  const equipped=activeId===hotbarId;
+  const acts=[action(equipped?'Unequip':'Equip','inventory-equip',`data-hotbar-id="${hotbarId}"`)];
+  const nextId=Sprinklers.nextTierId(data,tierId);
+  let upgradeNote='Highest sprinkler tier.';
+  if(nextId){
+   const next=Sprinklers.getTierDef(data,nextId);
+   const costStr=Sprinklers.formatCost(data,next.upgradeCost,next.upgradeMaterials);
+   const canLv=s.level>=next.requiredLevel;
+   const canGold=s.cash>=next.upgradeCost;
+   const missing=Sprinklers.missingMaterials(s,data,next.upgradeMaterials);
+   const canUpgrade=canLv&&canGold&&!missing.length;
+   acts.push(action(`Upgrade to ${next.shortName}`,'upgrade-sprinkler-inv',`data-tier="${tierId}"`,!canUpgrade));
+   upgradeNote=canLv
+    ? `Upgrade to ${next.name} (${next.patternLabel}): ${costStr}.${canUpgrade?' Ready!':(!canGold?` Need ${next.upgradeCost}g.`:` Missing ${missing.map(m=>`${m.need-m.have} ${m.name}`).join(', ')}.`)}`
+    : `Upgrade to ${next.name} unlocks at LV ${next.requiredLevel} (${costStr}).`;
+  }
+  const buyCost=Sprinklers.formatCost(data,def.cost,def.materials);
+  sprinklerItems.push({
+   key:tierId==='basic'?'sprinkler':hotbarId,
+   icon,hotbarId,name:def.name,quantity:qty,equipped,
+   description:`Tier ${def.tier} · ${def.patternLabel}. ${def.note} Market price: ${buyCost} (LV ${def.requiredLevel}).`,
+   extraHTML:`<div class="sprinkler-detail-extra">${sprinklerGridHTML(data,tierId)}<div><b>${esc(def.patternLabel)}</b><small>${esc(upgradeNote)}</small></div></div>`,
+   actions:acts
+  });
+ }
+ if(sprinklerItems.length)add('Sprinklers',sprinklerItems);
  add('Seed packets',Object.entries(s.inventory.seeds).filter(([id,n])=>n>0&&data.cropsById[id]).map(([id,n])=>{
   const c=data.cropsById[id];return {key:`seed:${id}`,icon:`seed:${id}`,hotbarId:`seed:${id}`,name:`${c.name} seeds`,quantity:n,equipped:s.selectedSeed===id||activeId===`seed:${id}`,
    description:`${c.seasons.join(' / ')} · ${c.daysToMature} days${c.regrow ? ` · regrows every ${c.regrow} days` : ''} · Seed cost ${c.seedCost}g · ${c.blurb}`,

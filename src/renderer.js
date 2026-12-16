@@ -247,7 +247,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
       const obj = s.tiles[y * COLS + x]?.object;
       if (!obj) continue;
       const bx = x * TILE, by = y * TILE;
-      const parts = art.sprites.objectParts(obj.kind, obj.v ?? (x * 3 + y * 13), (obj.hp ?? 1) < 2, season.name);
+      const parts = art.sprites.objectParts(obj.kind, obj.v ?? (x * 3 + y * 13), (obj.hp ?? 1) < 2, season.name, obj.tier);
       const shake = reduced ? 0 : (shakeMap.get(`${x},${y}`) || 0);
       const sx = Math.round(Math.sin(shake * 42 + x) * 2 * shake);
       const sy = Math.round(Math.cos(shake * 36 + y) * shake);
@@ -453,17 +453,33 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
     label(sign.text, sign.cx, sign.cy, 8, C('--color-cream'), R('wood', 1));
   }
 
-  // ---- facing tile highlight & sprinkler placement ghost preview -----------
+  // ---- facing tile highlight & sprinkler previews --------------------------
   const f = targetTile;
   const preview = game.sprinklerPreview ? game.sprinklerPreview(f.x, f.y) : null;
+  const ht = opts.hoverTile;
+  const hoverPrev = (ht && game.sprinklerHoverPreview && !(preview && ht.x === f.x && ht.y === f.y))
+    ? game.sprinklerHoverPreview(ht.x, ht.y) : null;
+  if (hoverPrev) {
+    const tint = C(hoverPrev.tintToken || '--color-water-4');
+    const hFill = alphaOf(tint, 0.28);
+    const hEdge = alphaOf(tint, 0.88);
+    for (const tilePos of hoverPrev.tiles) {
+      px(tilePos.x * TILE, tilePos.y * TILE, TILE, TILE, hFill);
+      outline(tilePos.x * TILE, tilePos.y * TILE, TILE, TILE, hEdge, 1);
+    }
+    outline(hoverPrev.x * TILE, hoverPrev.y * TILE, TILE, TILE, C('--color-white'), 1);
+    label(`${hoverPrev.name} (${hoverPrev.tiles.length} tiles)`,
+      hoverPrev.x * TILE + TILE / 2, hoverPrev.y * TILE - 7, 7, C('--color-white'), C('--color-wood-1'));
+  }
+
   if (preview && f.x >= 0 && f.y >= 0 && f.x < COLS && f.y < ROWS) {
-    const fillColor = preview.ok ? alphaOf(C('--color-leaf'), 0.34) : alphaOf(C('--color-red'), 0.34);
-    const edgeColor = preview.ok ? alphaOf(C('--color-grass-5'), 0.92) : alphaOf(C('--color-roof-4'), 0.95);
+    const fillColor = preview.ok ? alphaOf(C('--color-leaf'), 0.32) : alphaOf(C('--color-red'), 0.34);
+    const edgeColor = preview.ok ? alphaOf(C(preview.tintToken || '--color-grass-5'), 0.94) : alphaOf(C('--color-roof-4'), 0.95);
     for (const tilePos of preview.tiles) {
       px(tilePos.x * TILE, tilePos.y * TILE, TILE, TILE, fillColor);
       outline(tilePos.x * TILE, tilePos.y * TILE, TILE, TILE, edgeColor, 1);
     }
-    const ghostParts = art.sprites.objectParts('sprinkler', 0, false, season.name);
+    const ghostParts = art.sprites.objectParts('sprinkler', 0, false, season.name, preview.tier);
     ctx.save();
     ctx.globalAlpha = preview.ok ? 0.78 : 0.55;
     ctx.drawImage(ghostParts.base, f.x * TILE + ghostParts.ox, f.y * TILE + ghostParts.oy,
@@ -472,14 +488,13 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
     px(f.x * TILE, f.y * TILE, TILE, TILE, preview.ok ? alphaOf(C('--color-leaf'), 0.22) : alphaOf(C('--color-red'), 0.28));
     outline(f.x * TILE, f.y * TILE, TILE, TILE, preview.ok ? C('--color-grass-5') : C('--color-roof-4'), 1);
     if (!preview.ok) {
-      // Non-color cue (X cross) so invalid placement is readable without color alone.
       for (let d = 3; d < TILE - 3; d += 2) {
         px(f.x * TILE + d, f.y * TILE + d, 2, 2, C('--color-white'));
         px(f.x * TILE + TILE - 2 - d, f.y * TILE + d, 2, 2, C('--color-white'));
       }
       label(preview.reason, f.x * TILE + TILE / 2, f.y * TILE - 7, 7, C('--color-white'), C('--color-roof-1'));
     } else {
-      label(`Place (${preview.tiles.length} tiles)`, f.x * TILE + TILE / 2, f.y * TILE - 7, 7, C('--color-white'), C('--color-grass-1'));
+      label(`Place ${preview.name} (${preview.tiles.length} tiles)`, f.x * TILE + TILE / 2, f.y * TILE - 7, 7, C('--color-white'), C('--color-grass-1'));
     }
   } else if (f.x >= 0 && f.y >= 0 && f.x < COLS && f.y < ROWS) {
     outline(f.x * TILE, f.y * TILE, TILE, TILE, alphaOf(C('--color-white'), 0.85), 1);
@@ -610,6 +625,7 @@ export function createRenderer(canvas, data, opts = {}) {
   let lastT = 0;
   let ambient = [];
   let minimapTimer = 0;
+  let hoverTile = null;
 
   const C = (token) => theme[token] || theme['--color-ink'];
   _rampC = C;
@@ -838,7 +854,7 @@ export function createRenderer(canvas, data, opts = {}) {
     drawWorldScene(ctx, game, data, theme, t, fx,
       { x: cam.x, y: cam.y, w: viewW, h: viewH },
       { reducedMotion: opts.reducedMotion, playerSheet: opts.playerSheet,
-        playerIdleSheet: opts.playerIdleSheet, playerToolSheet: opts.playerToolSheet, npcSheets: opts.npcSheets, itemAtlas:opts.itemAtlas });
+        playerIdleSheet: opts.playerIdleSheet, playerToolSheet: opts.playerToolSheet, npcSheets: opts.npcSheets, itemAtlas:opts.itemAtlas, hoverTile });
     if (!opts.reducedMotion) drawAmbient(t);
 
     dctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -902,6 +918,7 @@ export function createRenderer(canvas, data, opts = {}) {
   resize();
   return {
     resize, render, screenToTile, tileToScreen, drawMinimap, setZoom,
+    setHoverTile: (tile) => { hoverTile = tile && Number.isInteger(tile.x) && Number.isInteger(tile.y) ? tile : null; },
     refreshTheme: () => { theme = readTheme(); },
     setReducedMotion: (v) => { opts.reducedMotion = !!v; },
     get zoom() { return zoom; },

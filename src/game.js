@@ -421,10 +421,10 @@ export class Game {
 
   useTool(x, y) {
     if (this.toolAction && !this._applyingToolAction) return false;
-    const { tool, seedId, fertilizerTier } = this.resolveTool();
+    const { tool, seedId, fertilizerTier, sprinklerTier } = this.resolveTool();
     if (!tool) return false;
     if (tool === 'energyDrink') return this.drinkEnergy() > 0;
-    if (tool === 'sprinkler') return this.placeSprinklerAt(x, y);
+    if (tool === 'sprinkler') return this.placeSprinklerAt(x, y, sprinklerTier);
     const t = this.tile(x, y);
     if (t && t.object) return this.clearObject(x, y, tool);
     if (!this._applyingToolAction) this.emit('fx', { kind: 'swing', tool });
@@ -511,6 +511,12 @@ export class Game {
         this.emit('sound', 'error');
         return false;
       }
+      const tier = Sprinklers.normalizeTier(this.data, obj.tier);
+      if (Sprinklers.nextTierId(this.data, tier)) {
+        this.emit('sound', 'click');
+        this.emit('sprinklerPrompt', { x: f.x, y: f.y, tier });
+        return true;
+      }
       return this.pickupSprinkler(f.x, f.y);
     }
     if (obj) {
@@ -526,7 +532,7 @@ export class Game {
           return false;
         }
         if (equipped === 'energyDrink') return this.drinkEnergy() > 0;
-        if (equipped === 'sprinkler') return this.placeSprinklerAt(f.x, f.y);
+        if (equipped === 'sprinkler') return this.placeSprinklerAt(f.x, f.y, resolved.sprinklerTier);
         return this.clearObject(f.x, f.y, equipped);
       }
     }
@@ -869,63 +875,83 @@ export class Game {
 
   // ---- sprinklers ----------------------------------------------------------
   /** Validate sprinkler placement and return the reason + covered tiles. */
-  canPlaceSprinklerAt(x, y, tier = 'basic') {
-    const item = this.data.items.sprinkler;
-    const tiles = Sprinklers.coverageTiles(this.s, this.data, x, y, tier);
-    if (!item) return { ok: false, reason: 'Sprinklers are unavailable.', tiles };
+  canPlaceSprinklerAt(x, y, rawTier = 'basic') {
+    const tier = Sprinklers.normalizeTier(this.data, rawTier);
+    const item = Sprinklers.getTierDef(this.data, tier);
+    if (!item) return { ok: false, tier, reason: 'Sprinklers are unavailable.', tiles: [], maxTiles: 0 };
+    const maxTiles = item.offsets.length;
     const t = this.tile(x, y);
-    if (!t) return { ok: false, reason: 'Outside the map.', tiles: [] };
-    if ((this.s.inventory.sprinklers || 0) < 1) {
-      return { ok: false, reason: 'No Sprinkler left in inventory.', tiles };
-    }
+    if (!t) return { ok: false, tier, reason: 'Outside the map.', tiles: [], maxTiles };
     const plot = this.data.plotAt(x, y);
-    if (!plot || !this.s.expansions.includes(plot.id)) {
-      return { ok: false, reason: 'Must be inside a field you own.', tiles };
+    const owned = !!(plot && this.s.expansions.includes(plot.id));
+    const tiles = Sprinklers.coverageTiles(this.s, this.data, x, y, tier, { raw: !owned });
+    const count = Sprinklers.countOwned(this.s, tier);
+    if (count < 1) {
+      return { ok: false, tier, reason: `No ${item.name} left in inventory.`, tiles, maxTiles };
+    }
+    if (!owned) {
+      return { ok: false, tier, reason: 'Must be inside a field you own.', tiles, maxTiles };
     }
     const ch = this.terrainAt(x, y);
     if (ch !== 'G' && ch !== 'D') {
-      return { ok: false, reason: 'Must be on open grass or dirt.', tiles };
+      return { ok: false, tier, reason: 'Must be on open grass or dirt.', tiles, maxTiles };
     }
     if (this.data.isSolid(x, y)) {
-      return { ok: false, reason: 'Blocked by a structure.', tiles };
+      return { ok: false, tier, reason: 'Blocked by a structure.', tiles, maxTiles };
     }
     if (t.object) {
-      return { ok: false, reason: 'Tile is occupied.', tiles };
+      return { ok: false, tier, reason: 'Tile is occupied.', tiles, maxTiles };
     }
     if (t.crop) {
-      return { ok: false, reason: 'Cannot place on a planted crop.', tiles };
+      return { ok: false, tier, reason: 'Cannot place on a planted crop.', tiles, maxTiles };
     }
     if (t.tilled) {
-      return { ok: false, reason: 'Choose untilled soil.', tiles };
+      return { ok: false, tier, reason: 'Choose untilled soil.', tiles, maxTiles };
     }
-    return { ok: true, reason: '', tiles };
+    return { ok: true, tier, reason: '', tiles, maxTiles };
   }
 
   /** Ghost preview data when a sprinkler is equipped from the hotbar. */
   sprinklerPreview(x, y) {
     const resolved = this.resolveTool();
     if (resolved.tool !== 'sprinkler') return null;
-    const tier = resolved.sprinklerTier || 'basic';
-    return { x, y, tier, ...this.canPlaceSprinklerAt(x, y, tier) };
+    const tier = Sprinklers.normalizeTier(this.data, resolved.sprinklerTier);
+    const def = Sprinklers.getTierDef(this.data, tier);
+    return { x, y, name: def?.shortName || 'Sprinkler', fullName: def?.name || 'Sprinkler',
+      tintToken: def?.tintToken || '--color-leaf', ...this.canPlaceSprinklerAt(x, y, tier) };
+  }
+
+  /** Hover coverage preview for an already-placed sprinkler at (x, y). */
+  sprinklerHoverPreview(x, y) {
+    const obj = this.tile(x, y)?.object;
+    if (!obj || obj.kind !== 'sprinkler') return null;
+    const tier = Sprinklers.normalizeTier(this.data, obj.tier);
+    const def = Sprinklers.getTierDef(this.data, tier);
+    const tiles = Sprinklers.coverageTiles(this.s, this.data, x, y, tier);
+    return { x, y, tier, name: def?.name || 'Sprinkler',
+      tintToken: def?.tintToken || '--color-water-4', tiles };
   }
 
   /**
    * Place a sprinkler from inventory on an owned, empty tile. The tile must
    * be inside a field the player owns, with no object, crop or tilled soil.
    */
-  placeSprinklerAt(x, y, tier = 'basic') {
+  placeSprinklerAt(x, y, rawTier = 'basic') {
     if (this.toolAction && !this._applyingToolAction) return false;
+    const tier = Sprinklers.normalizeTier(this.data, rawTier);
     const check = this.canPlaceSprinklerAt(x, y, tier);
     if (!check.ok) {
       this.emit('toast', check.reason);
       this.emit('sound', 'error');
       return false;
     }
+    const def = Sprinklers.getTierDef(this.data, tier);
     const t = this.tile(x, y);
-    t.object = { kind: 'sprinkler', tier: typeof tier === 'string' ? tier : 'basic', hp: 1, v: 0 };
-    this.s.inventory.sprinklers -= 1;
+    t.object = { kind: 'sprinkler', tier, hp: 1, v: 0 };
+    const inv = this._sprinklerInv();
+    inv[tier] = Math.max(0, (inv[tier] || 0) - 1);
     this.emit('fx', { x, y, kind: 'water' });
-    this.emit('toast', `Sprinkler placed. It waters ${check.tiles.length} adjacent tilled tiles each morning.`);
+    this.emit('toast', `${def.name} placed. It waters up to ${check.tiles.length} tilled tiles each morning.`);
     this.emit('sound', 'water');
     this.emit('dirty');
     return true;
@@ -936,11 +962,14 @@ export class Game {
     if (this.toolAction && !this._applyingToolAction) return false;
     const t = this.tile(x, y);
     if (!t || !t.object || t.object.kind !== 'sprinkler') return false;
-    const tier = typeof t.object.tier === 'string' ? t.object.tier : 'basic';
+    const tier = Sprinklers.normalizeTier(this.data, t.object.tier);
+    const def = Sprinklers.getTierDef(this.data, tier);
     t.object = null;
-    this.s.inventory.sprinklers = (this.s.inventory.sprinklers || 0) + 1;
-    this.emit('fx', { x, y, kind: 'drop', itemId: 'sprinkler', quantity: 1, tier });
-    this.emit('toast', 'Sprinkler picked up.');
+    const inv = this._sprinklerInv();
+    inv[tier] = (inv[tier] || 0) + 1;
+    const itemId = tier === 'basic' ? 'sprinkler' : `sprinkler:${tier}`;
+    this.emit('fx', { x, y, kind: 'drop', itemId, quantity: 1, tier });
+    this.emit('toast', `${def ? def.name : 'Sprinkler'} picked up.`);
     this.emit('sound', 'click');
     this.emit('dirty');
     return true;
@@ -1075,8 +1104,9 @@ export class Game {
         if (t.tilled && !t.watered) { t.watered = true; weatherWatered++; }
       }
     }
-    // Sprinklers water their four adjacent tilled tiles every morning, free.
-    const sprinklerWatered = Sprinklers.water(this.s, this.data);
+    // Sprinklers water eligible tilled tiles within their tier's range, free.
+    const sprinklerResult = Sprinklers.waterDetailed(this.s, this.data);
+    const sprinklerWatered = sprinklerResult.watered;
     const spawned = spawnDailyForage(this.s, this.data, info.absoluteDay, this.config.forage?.perDay ?? 7);
 
     const parts = [];
@@ -1087,9 +1117,14 @@ export class Game {
     if (weatherWatered) parts.push(`${Weather.label(w).toLowerCase()} watered ${weatherWatered} tiles`);
     if (sprinklerWatered) parts.push(`sprinklers watered ${sprinklerWatered} tiles`);
     if (spawned) parts.push(`${spawned} wild plants appeared`);
-    this.emit('day', { info, growth, auto, weather: w });
+    this.emit('day', { info, growth, auto, weather: w, sprinklerWatered });
+    for (const src of sprinklerResult.sources) {
+      if (src.tiles.length > 0) {
+        this.emit('fx', { x: src.x, y: src.y, kind: 'sprinklerSpray', tier: src.tier, tiles: src.tiles });
+      }
+    }
     this.emit('toast', auto
-      ? `You fell asleep at 2:00. Day ${info.day}, ${info.season}. ${Weather.label(w)}.`
+      ? `You fell asleep at 2:00. Day ${info.day}, ${info.season}. ${Weather.label(w)}.${sprinklerWatered ? ` Sprinklers watered ${sprinklerWatered} tiles.` : ''}`
       : `Day ${info.day}, ${info.season} · ${Weather.label(w)}. ${parts.length ? parts.join(', ') + '.' : ''}`);
     if (info.seasonChanged) this.emit('toast', `Season changed to ${info.season}! Check crop preferences.`);
     this.emit('sound', 'save');
@@ -1219,28 +1254,106 @@ export class Game {
     return true;
   }
 
-  buySprinkler() {
-    const item = this.data.items.sprinkler;
+  /** Ensure inventory.sprinklers is a per-tier object. */
+  _sprinklerInv() {
+    if (!this.s.inventory.sprinklers || typeof this.s.inventory.sprinklers !== 'object') {
+      this.s.inventory.sprinklers = Sprinklers.sanitizeInventory(this.data, this.s.inventory.sprinklers);
+    }
+    return this.s.inventory.sprinklers;
+  }
+
+  buySprinkler(rawTier = 'basic') {
+    const tier = Sprinklers.normalizeTier(this.data, rawTier);
+    const item = Sprinklers.getTierDef(this.data, tier);
     if (!item) return false;
     if (this.s.level < item.requiredLevel) {
-      this.emit('toast', `The market sells Sprinklers from Level ${item.requiredLevel}.`);
+      this.emit('toast', `The market sells ${item.name}s from Level ${item.requiredLevel}.`);
       this.emit('sound', 'error');
       return false;
     }
     if (this.s.cash < item.cost) {
-      this.emit('toast', `Need ${formatMoney(item.cost)} for a Sprinkler.`);
+      this.emit('toast', `Need ${formatMoney(item.cost)} for a ${item.name}.`);
       this.emit('sound', 'error');
       return false;
     }
-    if ((this.s.resources.stone || 0) < item.stoneCost) {
-      this.emit('toast', `Need ${item.stoneCost} stone for a Sprinkler.`);
+    const missing = Sprinklers.missingMaterials(this.s, this.data, item.materials);
+    if (missing.length) {
+      const m = missing[0];
+      this.emit('toast', `Need ${m.need} ${m.name.toLowerCase()} for a ${item.name} (have ${m.have}).`);
       this.emit('sound', 'error');
       return false;
     }
     this.s.cash -= item.cost;
-    this.s.resources.stone -= item.stoneCost;
-    this.s.inventory.sprinklers = (this.s.inventory.sprinklers || 0) + 1;
-    this.emit('toast', 'Bought a Sprinkler. Equip it from your hotbar (or Inventory) to place it.');
+    Sprinklers.deductMaterials(this.s, item.materials);
+    const inv = this._sprinklerInv();
+    inv[tier] = (inv[tier] || 0) + 1;
+    this.emit('toast', `Bought a ${item.name}. Equip it from your hotbar (or Inventory) to place it.`);
+    this.emit('sound', 'sell');
+    this.emit('dirty');
+    return true;
+  }
+
+  _checkSprinklerUpgrade(fromTier) {
+    const current = Sprinklers.normalizeTier(this.data, fromTier);
+    const nextId = Sprinklers.nextTierId(this.data, current);
+    if (!nextId) return { ok: false, reason: 'Already at the highest sprinkler tier.' };
+    const next = Sprinklers.getTierDef(this.data, nextId);
+    if (this.s.level < next.requiredLevel) {
+      return { ok: false, reason: `${next.name} unlocks at Level ${next.requiredLevel}.`, nextId, next };
+    }
+    if (this.s.cash < next.upgradeCost) {
+      return { ok: false, reason: `Need ${formatMoney(next.upgradeCost)} to upgrade to ${next.name}.`, nextId, next };
+    }
+    const missing = Sprinklers.missingMaterials(this.s, this.data, next.upgradeMaterials);
+    if (missing.length) {
+      const m = missing[0];
+      return { ok: false, reason: `Need ${m.need} ${m.name.toLowerCase()} (have ${m.have}).`, nextId, next };
+    }
+    return { ok: true, current, nextId, next };
+  }
+
+  /** Upgrade one sprinkler in inventory to the next tier. */
+  upgradeInventorySprinkler(fromTier = 'basic') {
+    const current = Sprinklers.normalizeTier(this.data, fromTier);
+    const inv = this._sprinklerInv();
+    if ((inv[current] || 0) < 1) {
+      const def = Sprinklers.getTierDef(this.data, current);
+      this.emit('toast', `No ${def ? def.name : 'sprinkler'} in your inventory to upgrade.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    const check = this._checkSprinklerUpgrade(current);
+    if (!check.ok) {
+      this.emit('toast', check.reason);
+      this.emit('sound', 'error');
+      return false;
+    }
+    inv[current] -= 1;
+    this.s.cash -= check.next.upgradeCost;
+    Sprinklers.deductMaterials(this.s, check.next.upgradeMaterials);
+    inv[check.nextId] = (inv[check.nextId] || 0) + 1;
+    this.emit('toast', `Upgraded to ${check.next.name} (${check.next.patternLabel}).`);
+    this.emit('sound', 'sell');
+    this.emit('dirty');
+    return true;
+  }
+
+  /** Upgrade a placed sprinkler in place to the next tier. */
+  upgradePlacedSprinkler(x, y) {
+    if (this.toolAction && !this._applyingToolAction) return false;
+    const t = this.tile(x, y);
+    if (!t || !t.object || t.object.kind !== 'sprinkler') return false;
+    const check = this._checkSprinklerUpgrade(t.object.tier);
+    if (!check.ok) {
+      this.emit('toast', check.reason);
+      this.emit('sound', 'error');
+      return false;
+    }
+    this.s.cash -= check.next.upgradeCost;
+    Sprinklers.deductMaterials(this.s, check.next.upgradeMaterials);
+    t.object.tier = check.nextId;
+    this.emit('fx', { x, y, kind: 'water' });
+    this.emit('toast', `Upgraded to ${check.next.name} (${check.next.patternLabel}).`);
     this.emit('sound', 'sell');
     this.emit('dirty');
     return true;
@@ -1424,13 +1537,20 @@ export class Game {
     const t = this.tile(f.x, f.y);
     const obj = t?.object;
     if (obj?.kind === 'sprinkler') {
-      return tool === null ? 'E  Pick up Sprinkler' : 'Sprinkler — unequip tools to pick up';
+      const def = Sprinklers.getTierDef(this.data, obj.tier);
+      const name = def ? def.name : 'Sprinkler';
+      if (tool !== null) return `${name} — unequip tools to pick up`;
+      return Sprinklers.nextTierId(this.data, obj.tier)
+        ? `E  Pick up or upgrade ${name}`
+        : `E  Pick up ${name}`;
     }
     if (tool === 'sprinkler') {
+      const def = Sprinklers.getTierDef(this.data, resolved.sprinklerTier);
+      const name = def ? def.name : 'Sprinkler';
       const preview = this.canPlaceSprinklerAt(f.x, f.y, resolved.sprinklerTier);
       return preview.ok
-        ? `E  Place Sprinkler (waters ${preview.tiles.length} tiles)`
-        : `Cannot place Sprinkler: ${preview.reason}`;
+        ? `E  Place ${name} (waters ${preview.tiles.length} tiles)`
+        : `Cannot place ${name}: ${preview.reason}`;
     }
     if (obj) {
       const names = this.data.items.objectNames;

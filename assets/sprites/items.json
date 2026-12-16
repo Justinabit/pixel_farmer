@@ -380,7 +380,21 @@
       "y": 192,
       "w": 32,
       "h": 32,
-      "name": "Sprinkler"
+      "name": "Basic Sprinkler"
+    },
+    "sprinkler:improved": {
+      "x": 192,
+      "y": 192,
+      "w": 32,
+      "h": 32,
+      "name": "Improved Sprinkler"
+    },
+    "sprinkler:advanced": {
+      "x": 224,
+      "y": 192,
+      "w": 32,
+      "h": 32,
+      "name": "Advanced Sprinkler"
     }
   }
 }
