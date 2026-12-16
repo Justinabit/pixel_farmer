@@ -13,13 +13,22 @@ export function itemCatalog(data){
  for(const [tier,f]of Object.entries(data.items.fertilizers))add(`fertilizer:${tier}`,f.name,'fertilizer',{tier});
  for(const [id,r]of Object.entries(data.items.resources))add(id,r.name,'resource');
  add('energyDrink',data.items.energyDrink.name,'drink');
- add('sprinkler',data.items.sprinkler.name,'placeable');
+ add('sprinkler',data.items.sprinklers?.basic?.name||data.items.sprinkler.name,'placeable',{tier:'basic'});
+ for(const tierId of (data.items.sprinklerOrder||[])){
+  if(tierId==='basic')continue;
+  const sp=data.items.sprinklers?.[tierId];
+  if(sp)add(`sprinkler:${tierId}`,sp.name,'placeable',{tier:tierId});
+ }
  return entries.map((e,i)=>({...e,x:i%ITEM_COLS*32,y:Math.floor(i/ITEM_COLS)*32,w:32,h:32}));
 }
-export function itemAlias(id){return ({'watering-can':'wateringCan','energy-drink':'energyDrink'})[id]||id;}
+export function itemAlias(id){return ({'watering-can':'wateringCan','energy-drink':'energyDrink','sprinkler:basic':'sprinkler','sprinkler-basic':'sprinkler','sprinkler-improved':'sprinkler:improved','sprinkler-advanced':'sprinkler:advanced'})[id]||id;}
 export function worldItemId(game,tool){
- if(tool==='seed')return `seed:${game.s.selectedSeed}`;
- if(tool==='fertilizer')return `fertilizer:${game.s.selectedFertilizer}`;
+ if(!tool)return null;
+ const resolved=game.resolveTool?game.resolveTool():null;
+ if(tool==='seed')return `seed:${(resolved?.tool==='seed'&&resolved.seedId)||game.s.selectedSeed}`;
+ if(tool==='fertilizer')return `fertilizer:${(resolved?.tool==='fertilizer'&&resolved.fertilizerTier)||game.s.selectedFertilizer}`;
+ if(tool==='sprinkler'){const tier=resolved?.sprinklerTier||'basic';return tier==='basic'?'sprinkler':`sprinkler:${tier}`;}
+ if(tool==='energyDrink')return 'energyDrink';
  const tier=game.s.upgrades[tool]||0;return tier?`upgrade:${tool}:${tier}`:tool;
 }
 export function dropItemId(data,id){return data.cropsById[id]?`crop:${id}`:id;}
@@ -148,13 +157,44 @@ export function createItemArt(data,C){
     px(4,10,24,18,ink);px(5,11,22,15,R('wood',2));for(let y=12;y<27;y+=5){px(5,y,22,1,R('wood',0));px(6,y+1,20,1,R('wood',4));}
     px(3,7,26,5,ink);px(4,8,24,2,R('wood',4));leaf(16,7,-5,-3);leaf(17,7,5,-4);px(21,19,5,6,C('--color-gold'));px(20,21,7,2,C('--color-gold'));
    }else if(id==='sprinkler'){
-    // Ground plate, upright pipe, sprinkler head and four water jets.
-    px(8,27,16,3,ink);px(9,27,14,1,R('stone',3));px(10,27,4,1,R('stone',4));
-    px(15,12,2,16,ink);px(15,12,1,15,R('water',4));px(16,12,1,15,R('stone',3));
-    px(11,9,10,3,ink);px(12,9,8,1,R('water',5));px(15,5,2,4,ink);px(15,5,1,2,R('water',4));
-    px(7,13,2,1,R('water',4));px(23,13,2,1,R('water',4));
-    px(5,17,1,2,R('water',5));px(26,17,1,2,R('water',5));
-    px(9,21,1,1,R('water',4));px(22,21,1,1,R('water',4));
+    // Tier 1 (Basic, cross): narrow base plate, single straight post, T-bar head.
+    px(8,26,16,4,ink);px(9,27,14,2,R('stone',3));px(10,27,5,1,R('stone',4));
+    px(14,12,4,15,ink);px(15,12,1,14,R('water',4));px(16,12,1,14,R('stone',3));
+    px(10,9,12,4,ink);px(11,10,10,2,R('water',5));px(14,5,4,4,ink);px(15,6,2,3,R('water',4));
+    px(6,13,2,2,R('water',4));px(24,13,2,2,R('water',4));
+    px(4,18,2,2,R('water',5));px(26,18,2,2,R('water',5));
+   }else if(id==='sprinkler:improved'){
+    // Tier 2 (Improved, 3x3): stepped pedestal, flanged wood-copper column, 4-nozzle cross-arm head + 2 pips.
+    px(5,26,22,4,ink);px(6,27,20,2,R('wood',1));px(7,27,7,1,R('wood',3));
+    px(8,23,16,4,ink);px(9,24,14,2,R('stone',2));px(10,24,5,1,R('stone',4));
+    px(12,11,8,13,ink);px(13,12,6,11,R('wood',3));px(13,12,2,11,R('wood',4));
+    px(11,16,10,3,ink);px(12,17,8,1,C('--color-gold'));
+    px(5,8,22,5,ink);px(6,9,20,3,R('water',3));px(6,9,20,1,R('water',5));
+    px(3,6,4,5,ink);px(4,7,2,3,R('wood',4));
+    px(25,6,4,5,ink);px(26,7,2,3,R('wood',4));
+    px(13,3,6,5,ink);px(14,4,4,3,C('--color-gold'));px(15,4,2,1,C('--color-cream'));
+    px(2,14,2,2,R('water',5));px(28,14,2,2,R('water',5));
+    px(3,19,2,2,R('water',4));px(27,19,2,2,R('water',4));
+    px(9,4,2,2,R('water',4));px(21,4,2,2,R('water',4));
+    for(let i=0;i<2;i++){const x=21+i*5;px(x,25,3,5,ink);px(x-1,26,5,3,ink);px(x,26,3,3,C('--color-gold'));px(x,26,1,1,C('--color-cream'));}
+   }else if(id==='sprinkler:advanced'){
+    // Tier 3 (Advanced, 5x5): wide tripod pedestal, stout ringed barrel, crowned multi-ring turret + 3 pips.
+    px(3,25,6,5,ink);px(4,26,4,3,R('stone',3));px(4,26,2,1,R('stone',4));
+    px(23,25,6,5,ink);px(24,26,4,3,R('stone',3));px(24,26,2,1,R('stone',4));
+    px(12,26,8,4,ink);px(13,27,6,2,R('stone',4));
+    px(7,22,18,4,ink);px(8,23,16,2,R('stone',2));px(9,23,6,1,R('stone',4));
+    px(10,12,12,11,ink);px(11,13,10,9,R('stone',2));px(11,13,3,9,R('stone',4));
+    px(9,14,14,3,ink);px(10,15,12,1,C('--color-gold'));
+    px(9,19,14,3,ink);px(10,20,12,1,C('--color-gold'));
+    // Crowned 3-prong turret + frost crystal cap.
+    px(4,7,24,6,ink);px(5,8,22,4,C('--color-gold'));px(5,8,22,1,C('--color-cream'));
+    px(4,3,5,5,ink);px(5,4,3,4,C('--color-gold'));px(5,4,1,2,C('--color-cream'));
+    px(23,3,5,5,ink);px(24,4,3,4,C('--color-gold'));px(24,4,1,2,C('--color-cream'));
+    px(12,2,8,6,ink);px(13,3,6,4,C('--color-frost'));px(14,3,2,2,C('--color-white'));
+    px(1,11,2,2,R('water',5));px(29,11,2,2,R('water',5));
+    px(1,16,2,2,R('water',4));px(29,16,2,2,R('water',4));
+    px(2,21,2,2,R('water',5));px(28,21,2,2,R('water',5));
+    for(let i=0;i<3;i++){const x=16+i*5;px(x,25,3,5,ink);px(x-1,26,5,3,ink);px(x,26,3,3,C('--color-gold'));px(x,26,1,1,C('--color-cream'));}
    }
   });
  }

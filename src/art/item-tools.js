@@ -8,7 +8,8 @@ export function createItemToolArt(items){
  function pose(id,tool,dir='down',phase=0){
   const key=`${id}|${dir}|${phase}`;if(cache.has(key))return cache.get(key);
   const source=items.icon(id);if(!source)return null;
-  const packet=tool==='seed'||tool==='fertilizer',can=tool==='wateringCan';
+  const t=String(tool||'');
+  const packet=t==='seed'||t.startsWith('seed:')||t==='fertilizer'||t.startsWith('fertilizer:')||t==='sprinkler'||t.startsWith('sprinkler:')||t==='energyDrink',can=t==='wateringCan';
   const grip=packet?[16,6]:can?[14,4]:[10,22];
   const v=(VECTORS[dir]||VECTORS.down)[phase];
   const angle=packet?0:can?(dir==='up'?-Math.PI/2:(dir==='left'?-.18:.18)*(phase===2?2:1)):Math.atan2(v[1],v[0])-Math.atan2(-16,10);

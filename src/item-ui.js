@@ -1,25 +1,75 @@
 import {itemCatalog,itemAlias} from './art/items.js';
+import * as Sprinklers from './systems/sprinklers.js';
 import {esc} from './util.js';
 const catalogs=new WeakMap();
+export function sprinklerGridHTML(data,tier='basic'){
+ const def=Sprinklers.getTierDef(data,tier);
+ const offsets=new Set((def?.offsets||[]).map(([dx,dy])=>`${dx},${dy}`));
+ const cells=[];
+ for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++){
+  const cls=x===0&&y===0?'sp-cell sp-center':offsets.has(`${x},${y}`)?'sp-cell sp-wet':'sp-cell sp-dry';
+  cells.push(`<span class="${cls}"></span>`);
+ }
+ const label=def?`${def.name} coverage: ${def.patternLabel}`:'Sprinkler coverage';
+ return `<span class="sprinkler-grid tier-${esc(def?.id||'basic')}" role="img" aria-label="${esc(label)}">${cells.join('')}</span>`;
+}
 export function itemSpriteHTML(data,id){
  id=itemAlias(id);let map=catalogs.get(data);if(!map){map=new Map(itemCatalog(data).map(e=>[e.id,e]));catalogs.set(data,map);}
  const e=map.get(id);if(!e)return '';
- const fallback=e.kind==='seed'?'seed':e.kind==='crop'?'crop':e.kind==='upgrade'?(e.tool==='wateringCan'?'watering-can':e.tool||'fertilizer'):e.kind==='fertilizer'?'fertilizer':id==='wateringCan'?'watering-can':id==='energyDrink'?'energy-drink':e.kind==='resource'&&!['wood','stone','fiber'].includes(id)?'crop':id;
+ const fallback=e.kind==='seed'?'seed':e.kind==='crop'?'crop':e.kind==='upgrade'?(e.tool==='wateringCan'?'watering-can':e.tool||'fertilizer'):e.kind==='fertilizer'?'fertilizer':id==='wateringCan'?'watering-can':id==='energyDrink'?'energy-drink':id==='sprinkler:improved'?'sprinkler-improved':id==='sprinkler:advanced'?'sprinkler-advanced':e.kind==='resource'&&!['wood','stone','fiber'].includes(id)?'crop':id;
  return `<span class="item-sprite" style="--item-x:${-e.x}px;--item-y:${-e.y}px" aria-hidden="true"><span class="pixel-icon icon-${esc(fallback)}"></span></span>`;
+}
+function slotIndexOf(g,hotbarId){
+ if(!hotbarId||!Array.isArray(g.s.hotbar))return -1;
+ return g.s.hotbar.indexOf(hotbarId);
 }
 export function inventoryGroups(g){
  const {s,data}=g;const groups=[];
  const add=(name,items)=>groups.push({name,items});
  const action=(label,action,attrs='',disabled=false)=>({label,action,attrs,disabled});
+ const activeId=s.activeTool===null||s.activeTool===undefined?null:s.hotbar?.[s.activeTool]??null;
  add('Tools',data.config.hotbar.map((tool,index)=>{
   const tier=s.upgrades[tool]||0,up=data.items.toolUpgrades[tool]?.[tier-1];
-  return {key:`tool:${tool}`,icon:tier?`upgrade:${tool}:${tier}`:tool,name:up?.name||data.items.toolLabels[tool],quantity:1,equipped:s.activeTool===index,
-   description:up?.note||'Reusable farm tool. Equip, close inventory, then use E on the facing tile.',actions:[action('Equip','inventory-equip',`data-index="${index}"`)]};
+  const equipped=activeId===tool;
+  return {key:`tool:${tool}`,icon:tier?`upgrade:${tool}:${tier}`:tool,hotbarId:tool,name:up?.name||data.items.toolLabels[tool],quantity:1,equipped,
+   description:up?.note||'Reusable farm tool. Equip, close inventory, then use E on the facing tile.',actions:[action(equipped?'Unequip':'Equip','inventory-equip',`data-index="${index}" data-hotbar-id="${tool}"`)]};
  }));
  if(s.compostUpgraded)groups[0].items.push({key:'compostUpgrade',icon:'compostUpgrade',name:data.items.compostUpgrade.name,quantity:1,description:data.items.compostUpgrade.note,actions:[]});
- if((s.inventory.sprinklers||0)>0)add('Sprinklers',[{key:'sprinkler',icon:'sprinkler',name:data.items.sprinkler.name,quantity:s.inventory.sprinklers,description:`${data.items.sprinkler.note} Buy it for ${data.items.sprinkler.cost}g + ${data.items.sprinkler.stoneCost} stone.`,actions:[action('Select to place','select-sprinkler')]}]);
+ const sprinklerItems=[];
+ for(const tierId of Sprinklers.tierOrder(data)){
+  const qty=Sprinklers.countOwned(s,tierId);
+  if(qty<=0)continue;
+  const def=Sprinklers.getTierDef(data,tierId);
+  const hotbarId=`sprinkler:${tierId}`;
+  const icon=tierId==='basic'?'sprinkler':hotbarId;
+  const equipped=activeId===hotbarId;
+  const acts=[action(equipped?'Unequip':'Equip','inventory-equip',`data-hotbar-id="${hotbarId}"`)];
+  const nextId=Sprinklers.nextTierId(data,tierId);
+  let upgradeNote='Highest sprinkler tier.';
+  if(nextId){
+   const next=Sprinklers.getTierDef(data,nextId);
+   const costStr=Sprinklers.formatCost(data,next.upgradeCost,next.upgradeMaterials);
+   const canLv=s.level>=next.requiredLevel;
+   const canGold=s.cash>=next.upgradeCost;
+   const missing=Sprinklers.missingMaterials(s,data,next.upgradeMaterials);
+   const canUpgrade=canLv&&canGold&&!missing.length;
+   acts.push(action(`Upgrade to ${next.shortName}`,'upgrade-sprinkler-inv',`data-tier="${tierId}"`,!canUpgrade));
+   upgradeNote=canLv
+    ? `Upgrade to ${next.name} (${next.patternLabel}): ${costStr}.${canUpgrade?' Ready!':(!canGold?` Need ${next.upgradeCost}g.`:` Missing ${missing.map(m=>`${m.need-m.have} ${m.name}`).join(', ')}.`)}`
+    : `Upgrade to ${next.name} unlocks at LV ${next.requiredLevel} (${costStr}).`;
+  }
+  const buyCost=Sprinklers.formatCost(data,def.cost,def.materials);
+  sprinklerItems.push({
+   key:tierId==='basic'?'sprinkler':hotbarId,
+   icon,hotbarId,name:def.name,quantity:qty,equipped,
+   description:`Tier ${def.tier} · ${def.patternLabel}. ${def.note} Market price: ${buyCost} (LV ${def.requiredLevel}).`,
+   extraHTML:`<div class="sprinkler-detail-extra">${sprinklerGridHTML(data,tierId)}<div><b>${esc(def.patternLabel)}</b><small>${esc(upgradeNote)}</small></div></div>`,
+   actions:acts
+  });
+ }
+ if(sprinklerItems.length)add('Sprinklers',sprinklerItems);
  add('Seed packets',Object.entries(s.inventory.seeds).filter(([id,n])=>n>0&&data.cropsById[id]).map(([id,n])=>{
-  const c=data.cropsById[id];return {key:`seed:${id}`,icon:`seed:${id}`,name:`${c.name} seeds`,quantity:n,equipped:s.selectedSeed===id,
+  const c=data.cropsById[id];return {key:`seed:${id}`,icon:`seed:${id}`,hotbarId:`seed:${id}`,name:`${c.name} seeds`,quantity:n,equipped:s.selectedSeed===id||activeId===`seed:${id}`,
    description:`${c.seasons.join(' / ')} · ${c.daysToMature} days${c.regrow ? ` · regrows every ${c.regrow} days` : ''} · Seed cost ${c.seedCost}g · ${c.blurb}`,
    actions:[action('Select seeds','select-seed',`data-id="${id}"`)]};
  }));
@@ -29,16 +79,64 @@ export function inventoryGroups(g){
  }));
  add('Resources',['wood','stone','fiber'].map(id=>({key:id,icon:id,name:data.items.resources[id].name,quantity:s.resources[id]||0,description:`Gathered by clearing the land. Market base price ${data.items.resources[id].price}g each.`,actions:[action('Sell 1','sell-resource',`data-id="${id}" data-qty="1"`,!(s.resources[id]>0))]})));
  add('Forage',Object.entries(s.inventory.forage).filter(([id,n])=>n>0&&data.items.resources[id]).map(([id,n])=>({key:id,icon:id,name:data.items.resources[id].name,quantity:n,description:`Foraged in the wild. Base price ${data.items.resources[id].price}g each.`,actions:[action('Sell 1','sell-resource',`data-id="${id}" data-qty="1"`)]})));
- add('Fertilizer',Object.entries(data.items.fertilizers).map(([tier,f])=>({key:`fertilizer:${tier}`,icon:`fertilizer:${tier}`,name:f.name,quantity:s.inventory.fertilizer[tier]||0,equipped:s.selectedFertilizer===tier,description:`${f.note} Apply with the fertilizer tool after selecting.`,actions:[action('Select fertilizer','select-fert',`data-tier="${tier}"`)]})));
- add('Drinks',[{key:'energyDrink',icon:'energyDrink',name:data.items.energyDrink.name,quantity:s.inventory.energyDrinks||0,description:`Restores up to ${data.items.energyDrink.energy} energy, capped at your maximum. ${s.energyDrinkPurchases||0}/${data.items.energyDrink.maxPerDay} bought today.`,actions:[action('Drink','drink-energy','',!(s.inventory.energyDrinks>0)||s.stamina>=g.maxEnergy())]}]);
+ add('Fertilizer',Object.entries(data.items.fertilizers).map(([tier,f])=>({key:`fertilizer:${tier}`,icon:`fertilizer:${tier}`,hotbarId:`fertilizer:${tier}`,name:f.name,quantity:s.inventory.fertilizer[tier]||0,equipped:s.selectedFertilizer===tier||activeId===`fertilizer:${tier}`,description:`${f.note} Apply with the fertilizer tool after selecting.`,actions:[action('Select fertilizer','select-fert',`data-tier="${tier}"`)]})));
+ add('Drinks',[{key:'energyDrink',icon:'energyDrink',hotbarId:'energyDrink',name:data.items.energyDrink.name,quantity:s.inventory.energyDrinks||0,equipped:activeId==='energyDrink',description:`Restores up to ${data.items.energyDrink.energy} energy, capped at your maximum. ${s.energyDrinkPurchases||0}/${data.items.energyDrink.maxPerDay} bought today.`,actions:[action('Drink','drink-energy','',!(s.inventory.energyDrinks>0)||s.stamina>=g.maxEnergy())]}]);
  return groups;
 }
-export function inventoryDetailsHTML(g,item){
- if(!item)return '<p>No items.</p>';
- return `<div class="inventory-detail-title">${itemSpriteHTML(g.data,item.icon)}<div><h3>${esc(item.name)}</h3><span>Quantity ${item.quantity}${item.equipped?' · Selected for use':''}</span></div></div><p id="inventory-description">${esc(item.description)}</p><div class="inventory-actions">${item.actions.map(a=>`<button class="btn small" data-action="${a.action}" ${a.attrs} ${a.disabled?'disabled':''}>${esc(a.label)}</button>`).join('')}</div>`;
+function slotFallbackIcon(slot){
+ if(!slot.iconId)return '<span class="pixel-icon icon-empty" aria-hidden="true"></span>';
+ return `<span class="pixel-icon icon-${esc(slot.iconId.replace(/[^a-z0-9-]/gi,'-').toLowerCase())}" aria-hidden="true"></span>`;
 }
-export function inventoryGridHTML(g,selectedKey){
+export function inventoryHotbarStripHTML(g,opts={}){
+ const slots=g.getHotbar();
+ const pickingFor=opts.pickingFor||null;
+ return `<section class="inventory-hotbar-strip" aria-label="Hotbar slots">
+  <div class="inventory-hotbar-head">
+   <h3>${pickingFor?'Pick a hotbar slot (1-9)':'Hotbar (1-9) — drag or click to rearrange'}</h3>
+   <div class="inventory-hotbar-tools">
+    ${pickingFor?'<button class="btn small" type="button" data-action="cancel-hotbar-pick">Cancel</button>':''}
+    <button class="btn small" type="button" data-action="reset-hotbar">Reset default</button>
+   </div>
+  </div>
+  <div class="hotbar-picker" role="group" aria-label="Hotbar slot list">
+   ${slots.map(slot=>{
+    const sprite=(slot.iconId&&itemSpriteHTML(g.data,slot.iconId))||slotFallbackIcon(slot);
+    const isActive=g.s.activeTool===slot.index;
+    const isSwapSource=opts.swapSource===slot.index;
+    const cls=['picker-slot',slot.empty?'empty':'',slot.depleted?'depleted':'',isActive?'active':'',isSwapSource?'edit-selected':''].filter(Boolean).join(' ');
+    const act=pickingFor?'assign-hotbar-slot':'inventory-hotbar-click';
+    return `<div class="picker-slot-wrap">
+     <button class="${cls}" type="button" data-action="${act}" data-slot-index="${slot.index}" ${pickingFor?`data-hotbar-id="${esc(pickingFor)}"`:''} data-drop-slot="${slot.index}" ${slot.empty?'':'draggable="true"'} title="Slot ${slot.index+1}: ${esc(slot.fullLabel)}${slot.depleted?' (empty stock)':''}" aria-label="Slot ${slot.index+1}: ${esc(slot.fullLabel)}${slot.count!==null?`, quantity ${slot.count}`:''}${slot.depleted?', out of stock':''}">
+      <span class="slot-num">${slot.index+1}</span>
+      ${sprite}
+      <span class="slot-label">${esc(slot.empty?'Empty':slot.label)}</span>
+      ${slot.count!==null?`<span class="slot-count">${slot.count}</span>`:''}
+     </button>
+     ${slot.empty?'':`<button class="picker-clear" type="button" data-action="clear-hotbar-slot" data-slot-index="${slot.index}" title="Clear slot ${slot.index+1}" aria-label="Clear slot ${slot.index+1}">x</button>`}
+    </div>`;
+   }).join('')}
+  </div>
+ </section>`;
+}
+export function inventoryDetailsHTML(g,item,opts={}){
+ if(!item)return '<p>No items.</p>';
+ const slotIdx=item.hotbarId?slotIndexOf(g,item.hotbarId):-1;
+ const hasFree=Array.isArray(g.s.hotbar)&&g.s.hotbar.some(s=>!s);
+ const hotbarButtons=[];
+ if(item.hotbarId){
+  const picking=opts.pickingFor===item.hotbarId;
+  hotbarButtons.push(`<button class="btn small${picking?' primary':''}" type="button" data-action="toggle-hotbar-pick" data-hotbar-id="${esc(item.hotbarId)}">${picking?'Pick a slot below':'Put in hotbar'}</button>`);
+  if(slotIdx<0){
+   hotbarButtons.push(`<button class="btn small" type="button" data-action="assign-next-free" data-hotbar-id="${esc(item.hotbarId)}" ${hasFree?'':'disabled'}>Next free slot</button>`);
+  }else{
+   hotbarButtons.push(`<button class="btn small" type="button" data-action="clear-hotbar-slot" data-slot-index="${slotIdx}">Remove from slot ${slotIdx+1}</button>`);
+  }
+ }
+ const meta=[`Quantity ${item.quantity}`,item.equipped?'Selected for use':'',slotIdx>=0?`Hotbar slot ${slotIdx+1}`:''].filter(Boolean).join(' · ');
+ return `<div class="inventory-detail-title">${itemSpriteHTML(g.data,item.icon)}<div><h3>${esc(item.name)}</h3><span>${esc(meta)}</span></div></div><p id="inventory-description">${esc(item.description)}</p><div class="inventory-actions">${item.actions.map(a=>`<button class="btn small" type="button" data-action="${a.action}" ${a.attrs} ${a.disabled?'disabled':''}>${esc(a.label)}</button>`).join('')}${hotbarButtons.join('')}</div>${item.extraHTML||''}`;
+}
+export function inventoryGridHTML(g,selectedKey,opts={}){
  const groups=inventoryGroups(g),all=groups.flatMap(group=>group.items),selected=all.find(i=>i.key===selectedKey)||all[0];
- const html=`<p class="hint-line">Hover to preview; click, focus or tap to pin details and actions. Use Tab or arrow keys to browse; Enter or Space selects. Quantities are at the lower right.</p><section class="inventory-details" id="inventory-details" aria-label="Item details" aria-live="polite">${inventoryDetailsHTML(g,selected)}</section>${groups.map((group,i)=>`<section class="inventory-group" aria-labelledby="inventory-group-${i}"><h3 id="inventory-group-${i}">${group.name}</h3><div class="inventory-grid" role="group" aria-label="${group.name}">${group.items.length?group.items.map(item=>`<button class="inventory-slot ${selected?.key===item.key?'inspected':''} ${item.equipped?'equipped':''}" type="button" data-action="inspect-item" data-inventory-key="${item.key}" aria-label="${esc(item.name)}, quantity ${item.quantity}${item.equipped?', selected for use':''}" aria-pressed="${selected?.key===item.key}" aria-controls="inventory-details">${itemSpriteHTML(g.data,item.icon)}<span class="inventory-quantity" aria-hidden="true">${item.quantity}</span>${item.equipped?'<span class="inventory-equipped" aria-hidden="true">*</span>':''}</button>`).join(''):'<p class="empty">None yet.</p>'}</div></section>`).join('')}`;
+ const html=`<p class="hint-line">Hover to preview; click, focus or tap to pin details and actions. Drag usable items onto the hotbar strip below, or use Put in hotbar to pick a slot.</p><section class="inventory-details" id="inventory-details" aria-label="Item details" aria-live="polite">${inventoryDetailsHTML(g,selected,opts)}</section>${inventoryHotbarStripHTML(g,opts)}${groups.map((group,i)=>`<section class="inventory-group" aria-labelledby="inventory-group-${i}"><h3 id="inventory-group-${i}">${group.name}</h3><div class="inventory-grid" role="group" aria-label="${group.name}">${group.items.length?group.items.map(item=>{const hs=item.hotbarId?slotIndexOf(g,item.hotbarId):-1;return `<button class="inventory-slot ${selected?.key===item.key?'inspected':''} ${item.equipped?'equipped':''}" type="button" data-action="inspect-item" data-inventory-key="${item.key}" ${item.hotbarId?`draggable="true" data-hotbar-id="${esc(item.hotbarId)}"`:''} aria-label="${esc(item.name)}, quantity ${item.quantity}${item.equipped?', selected for use':''}${hs>=0?`, in hotbar slot ${hs+1}`:''}" aria-pressed="${selected?.key===item.key}" aria-controls="inventory-details">${itemSpriteHTML(g.data,item.icon)}${hs>=0?`<span class="inventory-hotbar-badge" aria-hidden="true">${hs+1}</span>`:''}<span class="inventory-quantity" aria-hidden="true">${item.quantity}</span>${item.equipped?'<span class="inventory-equipped" aria-hidden="true">*</span>':''}</button>`;}).join(''):'<p class="empty">None yet.</p>'}</div></section>`).join('')}`;
  return {html,selectedKey:selected?.key};
 }

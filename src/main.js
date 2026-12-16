@@ -10,6 +10,7 @@ import { createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { createUI } from './ui.js';
 import { createScreens } from './screens.js';
+import { createPwa } from './pwa.js';
 import { loadFarmerSheet } from './art/sheets.js';
 import { loadItemAtlas } from './art/item-atlas.js';
 import { loadNpcSheets } from './art/npcs.js';
@@ -27,6 +28,7 @@ let homepage = null;
 let renderer = null;
 let input = null;
 let ui = null;
+let pwa = null;
 let screens = null;
 let game = null;
 let sheet = null;
@@ -44,43 +46,144 @@ let lastTs = 0;
 let acc = 0;
 let hudTimer = 0;
 let running = false;
+let crashed = false;
+let lastStorageWarnAt = 0;
+let persistRequested = false;
+const reducedMotionMq = typeof window !== 'undefined' && window.matchMedia
+  ? window.matchMedia('(prefers-reduced-motion: reduce)')
+  : null;
+
+function isReducedMotion() {
+  return !!settings?.reducedMotion || !!reducedMotionMq?.matches;
+}
+
+function showCrashScreen(err) {
+  if (crashed) return;
+  crashed = true;
+  stopLoop();
+  try { homepage?.setRunning?.(false); } catch {}
+  try { audio?.suspend?.(); } catch {}
+  try { input?.reset?.(); input?.setEnabled?.(false); } catch {}
+  const msg = err instanceof Error ? err.message : String(err?.message || err || 'Unknown error');
+  console.error('[PixelFarmer] fatal error (last save preserved):', err);
+  const screen = document.getElementById('crash-screen');
+  const detail = document.getElementById('crash-detail');
+  if (detail) detail.textContent = msg.slice(0, 320);
+  if (screen) {
+    screen.classList.remove('hidden');
+    document.getElementById('btn-crash-reload')?.focus?.({ preventScroll: true });
+  }
+}
 
 // ---- visual feedback -------------------------------------------------------
 function addFx(e) { feedback?.add(e); }
 function updateFx(dt) { feedback?.update(dt); }
 
+function warnStorage(message, force = false) {
+  if (!message) return;
+  const now = Date.now();
+  screens?.showStorageWarning?.(message);
+  if (force || now - lastStorageWarnAt >= 30000) {
+    lastStorageWarnAt = now;
+    ui?.toast?.(message, 'warn');
+  }
+}
+
+function ensurePersistentStorage() {
+  if (persistRequested) return;
+  persistRequested = true;
+  Save.requestPersistentStorage().catch(() => {});
+}
+
 // ---- persistence -----------------------------------------------------------
 function saveNow(silent = true, message = '') {
-  if (!game || !currentUser) return false;
-  const ok = Save.writeSlot(currentUser, currentSlot, game.toJSON());
-  if (ok && !silent) ui.toast('Game saved.');
-  if (ok && message) ui.toast(message);
-  return ok;
+  if (crashed || !game || !currentUser) return false;
+  const res = Save.writeSlotResult(currentUser, currentSlot, game.toJSON());
+  if (!res.ok) {
+    warnStorage(res.message, !silent);
+    return false;
+  }
+  screens?.showStorageWarning?.('');
+  ensurePersistentStorage();
+  if (!silent) ui.toast('Game saved.');
+  if (message) ui.toast(message);
+  return true;
+}
+
+function applyTextSize(size) {
+  const key = Save.isValidTextSize(size) ? size : 'normal';
+  document.documentElement.dataset.textSize = key;
+  renderer?.setTextScale?.(Save.TEXT_SIZE_SCALE[key] || 1);
+}
+
+function applyMobileSettings() {
+  document.body.classList.toggle('touch-joystick', settings.touchMode === 'joystick');
+  document.body.classList.toggle('left-handed', !!settings.leftHanded);
+  ui?.syncLayoutUI?.();
+}
+
+function handleViewportChange(force = false) {
+  homepage?.resize();
+  renderer?.resize?.(force);
+  ui?.syncLayoutUI?.();
 }
 
 function onSettingsChange() {
   Save.saveSettings(settings);
-  document.body.classList.toggle('reduced-motion', !!settings.reducedMotion);
-  renderer?.setReducedMotion?.(settings.reducedMotion);
-  feedback?.setReducedMotion(settings.reducedMotion);
-  game?.setReducedMotion(settings.reducedMotion);
+  const reduced = isReducedMotion();
+  document.body.classList.toggle('reduced-motion', reduced);
+  applyTextSize(settings.textSize);
+  applyMobileSettings();
+  renderer?.setReducedMotion?.(reduced);
+  renderer?.setQuality?.(settings.renderQuality);
+  feedback?.setReducedMotion(reduced);
+  feedback?.setQuality?.(settings.renderQuality);
+  game?.setReducedMotion(reduced);
   // Zoom applies immediately: the renderer re-measures and re-scales in place.
   renderer?.setZoom?.(settings.zoom);
+  renderer?.resize?.(true);
   homepage?.refresh();
 }
 
-function onLogout() {
+function leaveActiveGame() {
   saveNow(true);
+  ui?.showSaveReminderIfNeeded?.(false);
   while (ui.isPanelOpen()) ui.closePanel();
   audio?.stopAmbient();
-  Auth.logout();
   stopLoop();
   feedback?.clear();
   feedback = null;
   game = null;
   fx = [];
+  input.reset?.();
   input.setEnabled(true);
+}
+
+function onOpenSlots() {
+  leaveActiveGame();
+  screens.showMenu();
+}
+
+function onLogout() {
+  leaveActiveGame();
+  Auth.logout();
   screens.showAuth();
+}
+
+function onPlayGuest(username) {
+  const recent = Save.mostRecentSlot(username);
+  const slot = recent >= 0 ? recent : 0;
+  const raw = recent >= 0 ? Save.readSlot(username, slot) : null;
+  startGame(username, slot, raw);
+}
+
+async function onImportSave(importedState) {
+  if (!currentUser) return;
+  const clean = sanitizeState(data, { ...importedState, username: currentUser, slot: currentSlot, updatedAt: Date.now() });
+  const res = Save.writeSlotResult(currentUser, currentSlot, clean);
+  if (!res.ok) warnStorage(res.message, true);
+  else screens?.showStorageWarning?.('');
+  await startGame(currentUser, currentSlot, clean, { imported: true });
 }
 
 // ---- game lifecycle --------------------------------------------------------
@@ -94,12 +197,13 @@ function wireGame(g) {
   g.on('panel', (name) => ui.openPanel(name));
   g.on('dialogue', (d) => ui.showDialogue(d.npc));
   g.on('confirm', (d) => ui.showConfirm(d));
+  g.on('sprinklerPrompt', (d) => ui.showSprinklerPrompt(d));
   g.on('levelup', (info) => ui.showLevelUp(info));
   g.on('day', (d) => { feedback?.clear(); ui.showDay({ ...d.info, weather: d.weather }); });
   g.on('rebirth', () => { feedback?.clear(); ui.refresh(); });
 }
 
-async function startGame(username, slot, rawState) {
+async function startGame(username, slot, rawState, opts = {}) {
   // The sheet load starts at boot; wait for it before the first game frame so
   // the farmer never pops in from the fallback. It always resolves.
   const loadedSheet = sheet ? await sheet.catch(() => null) : null;
@@ -107,17 +211,23 @@ async function startGame(username, slot, rawState) {
   const loadedTools = toolSheet ? await toolSheet.catch(() => null) : null;
   const loadedItems = itemAtlas ? await itemAtlas : null;
   const loadedNpcs = npcSheets ? await npcSheets.catch(() => ({})) : {};
+  stopLoop();
   currentUser = username;
   currentSlot = slot;
   const state = rawState
     ? sanitizeState(data, rawState)
     : createNewState(data, { username, slot });
-  if (!rawState) Save.writeSlot(username, slot, state);
+  if (!rawState) {
+    const res = Save.writeSlotResult(username, slot, state);
+    if (!res.ok) warnStorage(res.message, true);
+  }
+  ensurePersistentStorage();
 
+  const reduced = isReducedMotion();
   game = new Game(data, state);
-  game.setReducedMotion(settings.reducedMotion);
+  game.setReducedMotion(reduced);
   feedback = createWorldFx({ data, getGame: () => game,
-    onSound: (name) => audio.play(name), reducedMotion: settings.reducedMotion });
+    onSound: (name) => audio.play(name), reducedMotion: reduced, quality: settings.renderQuality });
   fx = feedback.items;
   wireGame(game);
 
@@ -125,13 +235,15 @@ async function startGame(username, slot, rawState) {
     const minimap = document.getElementById('minimap');
     renderer = createRenderer(document.getElementById('game-canvas'), data, {
       minimap,
-      reducedMotion: !!settings.reducedMotion,
+      reducedMotion: reduced,
+      quality: settings.renderQuality,
       playerSheet: loadedSheet,
       playerIdleSheet: loadedIdle,
       playerToolSheet: loadedTools,
       npcSheets: loadedNpcs,
       itemAtlas: loadedItems,
-      zoom: settings.zoom
+      zoom: settings.zoom,
+      textScale: Save.TEXT_SIZE_SCALE[settings.textSize] || 1
     });
     input.attachCanvas(document.getElementById('game-canvas'));
   }
@@ -140,38 +252,45 @@ async function startGame(username, slot, rawState) {
   renderer.setZoom?.(settings.zoom);
   renderer.resize(true);
   ui.refresh();
+  ui.showSaveReminderIfNeeded(!document.hidden);
   ui.showDay({ day: state.time.day, season: game.seasonName(), weather: state.weather });
-  ui.toast(rawState
-    ? `Welcome back to your farm. Today's weather: ${game.weatherLabel()}.`
-    : 'Your farm is overgrown! Phase 1: clear space with your tools (1-7), then till and plant. Press G for Farm Goals.');
-  startLoop();
+  ui.toast(opts.imported
+    ? `Save imported into Slot ${slot + 1}.`
+    : rawState
+      ? `Welcome back to your farm. Today's weather: ${game.weatherLabel()}.`
+      : 'Your farm is overgrown! Phase 1: clear space with your tools (1-9), then till and plant. Press G for Farm Goals.');
+  if (!document.hidden) startLoop();
 }
 
 // ---- fixed-timestep loop ---------------------------------------------------
 function frame(ts) {
-  if (!running || !game) return;
-  const dt = Math.min(0.25, (ts - lastTs) / 1000 || 0);
-  lastTs = ts;
-  acc += dt;
-  let steps = 0;
-  while (acc >= STEP && steps < 8) {
-    // Re-read each step: the impact itself may open a level-up panel.
-    if (!ui.isPanelOpen()) {
-      game.tick(STEP); // includes the tool timeline; no wall-clock timers
-      if (!ui.isPanelOpen()) input.tick(STEP);
-      if (!ui.isPanelOpen()) updateFx(STEP);
+  if (!running || !game || crashed) return;
+  try {
+    const dt = Math.min(0.25, (ts - lastTs) / 1000 || 0);
+    lastTs = ts;
+    acc += dt;
+    let steps = 0;
+    while (acc >= STEP && steps < 8) {
+      // Re-read each step: the impact itself may open a level-up panel.
+      if (!ui.isPanelOpen()) {
+        game.tick(STEP); // includes the tool timeline; no wall-clock timers
+        if (!ui.isPanelOpen()) input.tick(STEP);
+        if (!ui.isPanelOpen()) updateFx(STEP);
+      }
+      acc -= STEP;
+      steps++;
     }
-    acc -= STEP;
-    steps++;
+    hudTimer += dt;
+    if (hudTimer >= 0.2) { hudTimer = 0; ui.refreshClock(); }
+    renderer.render(game, ts / 1000, fx);
+    raf = requestAnimationFrame(frame);
+  } catch (err) {
+    showCrashScreen(err);
   }
-  hudTimer += dt;
-  if (hudTimer >= 0.2) { hudTimer = 0; ui.refreshClock(); }
-  renderer.render(game, ts / 1000, fx);
-  raf = requestAnimationFrame(frame);
 }
 
 function startLoop() {
-  if (running) return;
+  if (running || crashed) return;
   running = true;
   lastTs = performance.now();
   acc = 0;
@@ -193,17 +312,40 @@ async function boot() {
   toolSheet = loadFarmerSheet({ layout: FARMER_TOOLS_SHEET });
   npcSheets = loadNpcSheets();
   itemAtlas = loadItemAtlas(data).then(atlas=>{document.body.classList.toggle('item-atlas-ready',!!atlas.ready);return atlas;});
-  document.body.classList.toggle('reduced-motion', !!settings.reducedMotion);
+  document.body.classList.toggle('reduced-motion', isReducedMotion());
+  reducedMotionMq?.addEventListener?.('change', () => {
+    const reduced = isReducedMotion();
+    document.body.classList.toggle('reduced-motion', reduced);
+    renderer?.setReducedMotion?.(reduced);
+    feedback?.setReducedMotion?.(reduced);
+    game?.setReducedMotion?.(reduced);
+    homepage?.refresh?.();
+  });
+  applyTextSize(settings.textSize);
+  applyMobileSettings();
 
   audio = createAudio(settings);
   homepage = createHomepage(document.getElementById('home-canvas'), settings);
+
+  pwa = createPwa({
+    onBeforeReload: () => saveNow(true),
+    onToast: (msg) => ui?.toast?.(msg)
+  });
+
+  const storageCheck = Save.isStorageAvailable();
+  if (storageCheck.ok) ensurePersistentStorage();
 
   ui = createUI({
     getGame: () => game,
     settings,
     audio,
+    pwa,
     onSave: (silent) => saveNow(silent),
     onLogout,
+    onOpenSlots,
+    onImportSave,
+    getSlotInfo: () => ({ username: currentUser || Auth.GUEST_USER, slot: currentSlot }),
+    isGuest: () => Auth.isGuest(),
     onSettingsChange,
     setInputEnabled: (v) => input?.setEnabled(v)
   });
@@ -215,35 +357,91 @@ async function boot() {
     getSettings: () => settings
   });
   input.attachTouch(document.getElementById('touch-controls'));
+  input.attachJoystick(document.getElementById('touch-joystick-zone'), document.getElementById('game-canvas'));
+  input.attachGameGuards(document.getElementById('screen-game'));
 
   screens = createScreens({
     onStartGame: startGame,
+    onPlayGuest,
     onLeaveGame: stopLoop,
     setHomepageRunning: (v) => homepage.setRunning(v),
-    seasons: data.config.time.seasons
+    seasons: data.config.time.seasons,
+    getData: () => data
   });
 
   screens.showAuth();
+  if (!storageCheck.ok) screens.showStorageWarning(storageCheck.message);
+  ui.syncLayoutUI();
+  pwa.syncDOM();
+  pwa.registerServiceWorker();
 
-  window.addEventListener('resize', () => {
-    homepage.resize();
-    renderer?.resize();
+  // Unlock Web Audio on the first user gesture (required on iOS Safari & Android Chrome)
+  // and re-unlock after OS interruptions when returning from background.
+  const unlockAudio = () => {
+    if (!document.hidden) audio?.unlock?.();
+  };
+  document.addEventListener('pointerdown', unlockAudio, { passive: true, capture: true });
+  document.addEventListener('touchstart', unlockAudio, { passive: true, capture: true });
+  document.addEventListener('keydown', unlockAudio, { passive: true, capture: true });
+
+  window.addEventListener('resize', () => handleViewportChange(false));
+  window.addEventListener('orientationchange', () => {
+    handleViewportChange(true);
+    requestAnimationFrame(() => handleViewportChange(true));
+    setTimeout(() => handleViewportChange(true), 180);
   });
+  window.visualViewport?.addEventListener('resize', () => handleViewportChange(true));
+  document.addEventListener('fullscreenchange', () => handleViewportChange(true));
+  document.addEventListener('webkitfullscreenchange', () => handleViewportChange(true));
   if (window.ResizeObserver) {
-    const ro = new window.ResizeObserver(() => renderer?.resize());
+    const ro = new window.ResizeObserver(() => handleViewportChange(false));
     ro.observe(document.getElementById('stage'));
   }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(true); });
+
+  function pauseForBackground() {
+    saveNow(true);
+    input?.reset?.();
+    stopLoop();
+    audio?.suspend?.();
+    homepage?.setRunning(false);
+  }
+  function resumeFromBackground() {
+    if (document.hidden || crashed) return;
+    if (game) {
+      audio?.resume?.();
+      startLoop();
+      renderer?.resize?.(false);
+    } else {
+      homepage?.setRunning(true);
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pauseForBackground();
+    else resumeFromBackground();
+  });
+  window.addEventListener('pagehide', pauseForBackground);
   window.addEventListener('beforeunload', () => saveNow(true));
+  window.addEventListener('blur', () => input?.reset?.());
 }
 
-boot().catch((err) => {
-  console.error('[PixelFarmer] startup failed', err);
-  const card = document.querySelector('.auth-card');
-  if (card) {
-    const p = document.createElement('p');
-    p.className = 'field-error visible';
-    p.textContent = `Could not start: ${err.message}`;
-    card.appendChild(p);
-  }
-});
+function installGlobalErrorHandlers() {
+  document.getElementById('btn-crash-reload')?.addEventListener('click', () => window.location.reload());
+  document.getElementById('btn-crash-copy')?.addEventListener('click', () => {
+    const detail = document.getElementById('crash-detail')?.textContent || 'Unknown error';
+    Save.copyTextToClipboard(`Pixel Farmer error: ${detail}`).then((ok) => {
+      const btn = document.getElementById('btn-crash-copy');
+      if (btn) btn.textContent = ok ? 'Copied details' : 'Copy unavailable';
+    });
+  });
+  window.addEventListener('error', (event) => {
+    const msg = String(event?.message || '');
+    if (msg.includes('ResizeObserver loop')) return;
+    if (event?.error || msg) showCrashScreen(event.error || msg);
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    if (event?.reason) showCrashScreen(event.reason);
+  });
+}
+
+installGlobalErrorHandlers();
+boot().catch(showCrashScreen);

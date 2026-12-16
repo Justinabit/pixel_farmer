@@ -44,10 +44,11 @@ export function advanceBallistic(f, dt) {
   return f.resting ? remaining : 0;
 }
 
-export function createWorldFx({ data, getGame, onSound = () => {}, random = Math.random, reducedMotion = false }) {
+export function createWorldFx({ data, getGame, onSound = () => {}, random = Math.random, reducedMotion = false, quality = 'normal' }) {
   const items = [];
   const tile = data.config.world.tile;
-  let reduced = !!reducedMotion, lastPlayer = null, stepDistance = 0, foot = 0, pickupCooldown = 0;
+  let reduced = !!reducedMotion, lowQuality = quality === 'low';
+  let lastPlayer = null, stepDistance = 0, foot = 0, pickupCooldown = 0;
   const player = () => getGame()?.s.player;
   const resetSteps = () => {
     const p = player(); lastPlayer = p ? { x: p.x, y: p.y } : null; stepDistance = 0; foot = 0;
@@ -55,9 +56,12 @@ export function createWorldFx({ data, getGame, onSound = () => {}, random = Math
   resetSteps();
 
   function insert(f) {
-    const type = category(f), cap = FX_LIMITS[type];
+    const type = category(f);
+    const totalCap = lowQuality ? Math.floor(FX_LIMITS.total / 2) : FX_LIMITS.total;
+    const rawCap = FX_LIMITS[type];
+    const cap = rawCap && type === 'particles' && lowQuality ? Math.min(48, rawCap) : rawCap;
     if (cap && items.filter(a => category(a) === type).length >= cap) return null;
-    if (items.length >= FX_LIMITS.total) {
+    if (items.length >= totalCap) {
       const i = items.findIndex(a => priority(a) < priority(f));
       if (i < 0) return null;
       items.splice(i, 1); // only cosmetic effects can be discarded
@@ -67,7 +71,9 @@ export function createWorldFx({ data, getGame, onSound = () => {}, random = Math
 
   function burst(kind, x, y, count, shake = true) {
     const created = [];
-    count = Math.min(FX_LIMITS.particles, Math.max(0, Math.floor(count)));
+    if (lowQuality && kind === 'dust') return created;
+    const scaled = lowQuality ? Math.max(1, Math.ceil(count * 0.45)) : count;
+    count = Math.min(lowQuality ? 48 : FX_LIMITS.particles, Math.max(0, Math.floor(scaled)));
     for (let i = 0; i < count; i++) {
       const leaf = kind === 'leaf', dust = kind === 'dust';
       const life = leaf ? 2 + random() * 0.3 : dust ? 0.35 : data.config.fx.particleLife;
@@ -96,7 +102,16 @@ export function createWorldFx({ data, getGame, onSound = () => {}, random = Math
     else if (e.kind === 'swing') f = { kind: 'swing', tool: e.tool, life: 0.3, maxLife: 0.3 };
     else if (e.text) f = { kind: e.kind || 'text', text: e.text, x: cx, y: y - 0.15,
       age: 0, life: data.config.fx.floatLife, maxLife: data.config.fx.floatLife };
-    else if (e.kind === 'fallingTree') {
+    else if (e.kind === 'sprinklerSpray') {
+      // Morning water-spray burst from a sprinkler; omitted under reduced motion.
+      if (reduced) return [];
+      const created = [...burst('water', x + 0.5, y + 0.35, 6, false)];
+      const targets = Array.isArray(e.tiles) ? e.tiles : [];
+      for (const pos of targets) {
+        created.push(...burst('water', pos.x + 0.5, pos.y + 0.5, 2, false));
+      }
+      return created;
+    } else if (e.kind === 'fallingTree') {
       if (reduced) return [];
       f = { kind: e.kind, x, y, variant: e.variant ?? 0, season: e.season,
         direction: fallDirection(x, y, p), age: 0, landed: false,
@@ -206,5 +221,12 @@ export function createWorldFx({ data, getGame, onSound = () => {}, random = Math
     }
     reduced = next;
   }
-  return { items, add, update, clear, setReducedMotion, get reducedMotion() { return reduced; } };
+  function setQuality(value) {
+    lowQuality = value === 'low';
+  }
+  return {
+    items, add, update, clear, setReducedMotion, setQuality,
+    get reducedMotion() { return reduced; },
+    get quality() { return lowQuality ? 'low' : 'normal'; }
+  };
 }

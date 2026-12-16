@@ -27,6 +27,7 @@ import {
 } from './art/sheets.js';
 import {
   defaultZoom, isValidZoom, deviceScale, artViewport,
+  effectiveDpr, isPhoneViewport,
   screenToTile as projectScreenToTile,
   tileToScreen as projectTileToScreen,
   cameraTarget
@@ -41,7 +42,7 @@ import * as Growth from './systems/growth.js';
 import * as Time from './systems/time.js';
 import * as Economy from './systems/economy.js';
 
-const FONT = '"Pixelify Sans", "Courier New", monospace';
+const FONT = '"Pixelify Sans", "Pixelify Sans Fallback", "Trebuchet MS", Verdana, "DejaVu Sans", sans-serif';
 
 // The ramp lookup is rebound once per scene draw. Drawing helpers can then
 // ask for a material shade without carrying a theme object through every call.
@@ -51,10 +52,21 @@ const R = (material, index) => (_rampC ? ramp(_rampC, material, index) : '');
 // Art caches are keyed by the state object, never stored on it, so the save
 // format stays byte-for-byte unchanged. A theme change creates a fresh cache.
 const SCENE_ART = new WeakMap();
+const THEME_KEYS = new WeakMap();
+function themeKeyOf(theme) {
+  if (theme && typeof theme === 'object') {
+    const hit = THEME_KEYS.get(theme);
+    if (hit !== undefined) return hit;
+    const key = Object.values(theme).join('|');
+    THEME_KEYS.set(theme, key);
+    return key;
+  }
+  return '';
+}
 function getSceneArt(game, data, theme, C) {
   let byTheme = SCENE_ART.get(game.s);
   if (!byTheme) { byTheme = new Map(); SCENE_ART.set(game.s, byTheme); }
-  const themeKey = Object.values(theme).join('|');
+  const themeKey = themeKeyOf(theme);
   let art = byTheme.get(themeKey);
   if (!art) {
     const buildings = createBuildingArt(data, theme, C);
@@ -98,6 +110,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   const WORLD_H = ROWS * TILE;
   const s = game.s;
   const reduced = !!opts.reducedMotion;
+  const lowQuality = opts.quality === 'low';
 
   const C = (token) => theme[token] || theme['--color-ink'];
   _rampC = C;
@@ -110,13 +123,23 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
     px(x, y, w, tt, color); px(x, y + h - tt, w, tt, color);
     px(x, y, tt, h, color); px(x + w - tt, y, tt, h, color);
   };
+  const textQueue = Array.isArray(opts.textQueue) ? opts.textQueue : null;
   const label = (text, cx, cy, size, color, bg) => {
-    ctx.font = `${size}px ${FONT}`;
+    if (textQueue) {
+      textQueue.push({ text, wx: cx, wy: cy, kind: 'sign', color, bg: bg || C('--color-wood-1'), alpha: 1 });
+      return;
+    }
+    const drawSize = Math.max(9, size);
+    ctx.font = `700 ${drawSize}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     if (bg) {
-      const w = ctx.measureText(text).width + 6;
-      px(cx - w / 2, cy - size / 2 - 2, w, size + 3, bg);
+      const w = ctx.measureText(text).width + 8;
+      px(cx - w / 2 - 1, cy - drawSize / 2 - 3, w + 2, drawSize + 6, C(OUTLINE_TOKEN));
+      px(cx - w / 2, cy - drawSize / 2 - 2, w, drawSize + 4, bg);
+    } else {
+      ctx.fillStyle = C(OUTLINE_TOKEN);
+      for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.fillText(text, cx + ox, cy + oy);
     }
     ctx.fillStyle = color;
     ctx.fillText(text, cx, cy);
@@ -182,24 +205,24 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   art.terrain.drawStatic(ctx, view);
   art.terrain.drawAnimated(ctx, view, t, reduced);
   art.scenery.draw(ctx, view);
-  if (phase.alpha < 0.42) drawCloudShadows(ctx, C, view, t, s.weather === 'rain');
+  if (phase.alpha < 0.42 && !lowQuality) drawCloudShadows(ctx, C, view, reduced ? 0 : t, s.weather === 'rain');
 
   // ---- plot borders / locked fields ---------------------------------------
   // The dark wilds tint and the border sit under objects and trees; the price
   // sign is deferred until after the entity pass so it always stays readable.
   const lockedSigns = [];
+  const lockedTint = alphaOf(C(OUTLINE_TOKEN), 0.22);
   for (const plot of data.plots) {
     const bx = plot.x * TILE, by = plot.y * TILE;
     const bw = plot.w * TILE, bh = plot.h * TILE;
     if (s.expansions.includes(plot.id)) {
       outline(bx, by, bw, bh, alphaOf(C('--color-cream'), 0.28), 1);
     } else {
-      // Locked field: dark wilds + a sign with the price.
-      for (let y = plot.y; y < plot.y + plot.h; y++) {
-        for (let x = plot.x; x < plot.x + plot.w; x++) {
-          if (x < x0 || x >= x1 || y < y0 || y >= y1) continue;
-          px(x * TILE, y * TILE, TILE, TILE, alphaOf(C(OUTLINE_TOKEN), 0.22));
-        }
+      // Single clipped rect instead of hundreds of per-tile fills.
+      const lx0 = Math.max(plot.x, x0), ly0 = Math.max(plot.y, y0);
+      const lx1 = Math.min(plot.x + plot.w, x1), ly1 = Math.min(plot.y + plot.h, y1);
+      if (lx1 > lx0 && ly1 > ly0) {
+        px(lx0 * TILE, ly0 * TILE, (lx1 - lx0) * TILE, (ly1 - ly0) * TILE, lockedTint);
       }
       outline(bx, by, bw, bh, alphaOf(R('wood', 1), 0.9), 1);
       const cost = Economy.expansionCost(data, s, plot);
@@ -247,7 +270,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
       const obj = s.tiles[y * COLS + x]?.object;
       if (!obj) continue;
       const bx = x * TILE, by = y * TILE;
-      const parts = art.sprites.objectParts(obj.kind, obj.v ?? (x * 3 + y * 13), (obj.hp ?? 1) < 2, season.name);
+      const parts = art.sprites.objectParts(obj.kind, obj.v ?? (x * 3 + y * 13), (obj.hp ?? 1) < 2, season.name, obj.tier);
       const shake = reduced ? 0 : (shakeMap.get(`${x},${y}`) || 0);
       const sx = Math.round(Math.sin(shake * 42 + x) * 2 * shake);
       const sy = Math.round(Math.cos(shake * 36 + y) * shake);
@@ -394,6 +417,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
       const drawTool = () => {
         const tool=swing?.tool||heldTool;if(!tool)return;
         const spr=art.itemTools.pose(worldItemId(game,tool),tool,p.dir,swing?swingFrame():0);
+        if(!spr)return;
         const hand=toolBodyPose(tool,p.dir,0).hand;
         ctx.drawImage(spr,bx+hand.x+handOffset.x-32,by+hand.y+handOffset.y-32,spr.width,spr.height);
       };
@@ -452,9 +476,50 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
     label(sign.text, sign.cx, sign.cy, 8, C('--color-cream'), R('wood', 1));
   }
 
-  // ---- facing tile highlight ----------------------------------------------
+  // ---- facing tile highlight & sprinkler previews --------------------------
   const f = targetTile;
-  if (f.x >= 0 && f.y >= 0 && f.x < COLS && f.y < ROWS) {
+  const preview = game.sprinklerPreview ? game.sprinklerPreview(f.x, f.y) : null;
+  const ht = opts.hoverTile;
+  const hoverPrev = (ht && game.sprinklerHoverPreview && !(preview && ht.x === f.x && ht.y === f.y))
+    ? game.sprinklerHoverPreview(ht.x, ht.y) : null;
+  if (hoverPrev) {
+    const tint = C(hoverPrev.tintToken || '--color-water-4');
+    const hFill = alphaOf(tint, 0.28);
+    const hEdge = alphaOf(tint, 0.88);
+    for (const tilePos of hoverPrev.tiles) {
+      px(tilePos.x * TILE, tilePos.y * TILE, TILE, TILE, hFill);
+      outline(tilePos.x * TILE, tilePos.y * TILE, TILE, TILE, hEdge, 1);
+    }
+    outline(hoverPrev.x * TILE, hoverPrev.y * TILE, TILE, TILE, C('--color-white'), 1);
+    label(`${hoverPrev.name} (${hoverPrev.tiles.length} tiles)`,
+      hoverPrev.x * TILE + TILE / 2, hoverPrev.y * TILE - 7, 7, C('--color-white'), C('--color-wood-1'));
+  }
+
+  if (preview && f.x >= 0 && f.y >= 0 && f.x < COLS && f.y < ROWS) {
+    const fillColor = preview.ok ? alphaOf(C('--color-leaf'), 0.32) : alphaOf(C('--color-red'), 0.34);
+    const edgeColor = preview.ok ? alphaOf(C(preview.tintToken || '--color-grass-5'), 0.94) : alphaOf(C('--color-roof-4'), 0.95);
+    for (const tilePos of preview.tiles) {
+      px(tilePos.x * TILE, tilePos.y * TILE, TILE, TILE, fillColor);
+      outline(tilePos.x * TILE, tilePos.y * TILE, TILE, TILE, edgeColor, 1);
+    }
+    const ghostParts = art.sprites.objectParts('sprinkler', 0, false, season.name, preview.tier);
+    ctx.save();
+    ctx.globalAlpha = preview.ok ? 0.78 : 0.55;
+    ctx.drawImage(ghostParts.base, f.x * TILE + ghostParts.ox, f.y * TILE + ghostParts.oy,
+      ghostParts.base.width, ghostParts.base.height);
+    ctx.restore();
+    px(f.x * TILE, f.y * TILE, TILE, TILE, preview.ok ? alphaOf(C('--color-leaf'), 0.22) : alphaOf(C('--color-red'), 0.28));
+    outline(f.x * TILE, f.y * TILE, TILE, TILE, preview.ok ? C('--color-grass-5') : C('--color-roof-4'), 1);
+    if (!preview.ok) {
+      for (let d = 3; d < TILE - 3; d += 2) {
+        px(f.x * TILE + d, f.y * TILE + d, 2, 2, C('--color-white'));
+        px(f.x * TILE + TILE - 2 - d, f.y * TILE + d, 2, 2, C('--color-white'));
+      }
+      label(preview.reason, f.x * TILE + TILE / 2, f.y * TILE - 7, 7, C('--color-white'), C('--color-roof-1'));
+    } else {
+      label(`Place ${preview.name} (${preview.tiles.length} tiles)`, f.x * TILE + TILE / 2, f.y * TILE - 7, 7, C('--color-white'), C('--color-grass-1'));
+    }
+  } else if (f.x >= 0 && f.y >= 0 && f.x < COLS && f.y < ROWS) {
     outline(f.x * TILE, f.y * TILE, TILE, TILE, alphaOf(C('--color-white'), 0.85), 1);
   }
 
@@ -463,10 +528,10 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
     px(view.x - TILE, view.y - TILE, view.w + TILE * 2, view.h + TILE * 2,
       alphaOf(C(overlay.tint), overlay.alpha));
   }
-  drawLighting(ctx, art, data, C, phase, t, reduced);
+  drawLighting(ctx, art, data, C, phase, t, reduced, view, lowQuality);
 
   // ---- particles + floating text -------------------------------------------
-  drawFx(ctx, px, fx, TILE, C, t, p, art.effects, reduced, art.items, opts.itemAtlas, data);
+  drawFx(ctx, px, fx, TILE, C, t, p, art.effects, reduced, art.items, opts.itemAtlas, data, textQueue);
 
   ctx.restore();
 }
@@ -490,7 +555,7 @@ function drawCloudShadows(ctx, C, view, t, rain) {
 }
 
 // ---- particles & floating text ----------------------------------------------
-function drawFx(ctx, px, fx, TILE, C, t, p, effects, reduced, items, atlas, data) {
+function drawFx(ctx, px, fx, TILE, C, t, p, effects, reduced, items, atlas, data, textQueue = null) {
   for (const f of fx) {
     const a = clamp(f.life / (f.maxLife || 1), 0, 1);
     if (f.kind === 'cursor') {
@@ -507,8 +572,15 @@ function drawFx(ctx, px, fx, TILE, C, t, p, effects, reduced, items, atlas, data
       const col = f.kind === 'cash' ? C('--color-gold')
         : f.kind === 'xp' ? C('--color-white')
           : f.kind === 'energy' ? C('--color-sprout') : C('--color-cream');
-      const size = f.kind === 'cash' || f.kind === 'energy' ? 8 : 7;
-      ctxFontText(px, f.text, ax, ay, size, col, a, C(OUTLINE_TOKEN));
+      // Stay at full opacity for the first 70% of floatLife, then fade smoothly.
+      const fadeWindow = Math.max(0.25, (f.maxLife || 1) * 0.3);
+      const textAlpha = clamp(f.life / fadeWindow, 0, 1);
+      if (textQueue) {
+        textQueue.push({ text: f.text, wx: ax, wy: ay, kind: 'float', fxKind: f.kind, color: col, alpha: textAlpha });
+        continue;
+      }
+      const size = f.kind === 'cash' || f.kind === 'energy' ? 10 : 9;
+      ctxFontText(px, f.text, ax, ay, size, col, textAlpha, C(OUTLINE_TOKEN));
       continue;
     }
     const height = reduced ? 0 : (f.z || 0);
@@ -544,11 +616,13 @@ let _ctx = null;
 function ctxFontText(px, text, x, y, size, color, a, shadow) {
   if (!_ctx) return;
   x = Math.round(x); y = Math.round(y);
-  _ctx.font = `${size}px ${FONT}`;
+  _ctx.font = `700 ${size}px ${FONT}`;
   _ctx.textAlign = 'center';
   _ctx.textBaseline = 'middle';
-  _ctx.fillStyle = alphaOf(shadow, a * 0.85);
-  _ctx.fillText(text, x + 1, y + 1);
+  _ctx.fillStyle = alphaOf(shadow, a * 0.92);
+  for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) {
+    _ctx.fillText(text, x + ox, y + oy);
+  }
   _ctx.globalAlpha = a;
   _ctx.fillStyle = color;
   _ctx.fillText(text, x, y);
@@ -583,17 +657,26 @@ export function createRenderer(canvas, data, opts = {}) {
   let lastT = 0;
   let ambient = [];
   let minimapTimer = 0;
+  let hoverTile = null;
+  let textScale = Number(opts.textScale) > 0 ? Number(opts.textScale) : 1;
+  let quality = opts.quality === 'low' ? 'low' : 'normal';
+  let minimapCache = null;
+  let minimapCacheKey = '';
+  let minimapCacheAt = 0;
 
   const C = (token) => theme[token] || theme['--color-ink'];
   _rampC = C;
 
   function resize(force = false) {
     const rect = canvas.parentElement.getBoundingClientRect();
-    const nw = Math.max(320, Math.round(rect.width || 960));
-    const nh = Math.max(240, Math.round(rect.height || 560));
-    // Real device pixels, capped at 3 (4x+ phone DPRs would balloon the
-    // backing store). The integer scale is derived from this value.
-    const ndpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 3));
+    // Skip transient 0x0 frames (e.g. hidden screen or mid-rotation) once sized.
+    if (cssW > 0 && cssH > 0 && (rect.width < 1 || rect.height < 1)) return;
+    const nw = Math.max(160, Math.round(rect.width || 960));
+    const nh = Math.max(120, Math.round(rect.height || 560));
+    // Cap DPR and total backing-store pixels sensibly on phones and in Low quality.
+    const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    const phone = isPhoneViewport(nw, nh, coarse);
+    const ndpr = effectiveDpr(window.devicePixelRatio || 1, nw, nh, { phone, quality });
     theme = readTheme();
     if (!force && nw === cssW && nh === cssH && ndpr === dpr) return;
     cssW = nw;
@@ -679,7 +762,11 @@ export function createRenderer(canvas, data, opts = {}) {
     else if (season === 'Spring') kind = 'petal';
     else if (season === 'Autumn') kind = 'leaf';
 
-    const want = kind === 'rain' ? 96 : kind === 'snow' ? 64 : kind === 'firefly' ? 26 : 16;
+    const low = quality === 'low';
+    const want = kind === 'rain' ? (low ? 32 : 96)
+      : kind === 'snow' ? (low ? 24 : 64)
+        : kind === 'firefly' ? (low ? 10 : 26)
+          : (low ? 6 : 16);
     if (kind !== ambientKind || ambientSeed !== s.worldSeed || ambient.length !== want) {
       ambientKind = kind;
       ambientSeed = s.worldSeed;
@@ -808,57 +895,140 @@ export function createRenderer(canvas, data, opts = {}) {
     ctx.fillStyle = R('grass', 1);
     ctx.fillRect(0, 0, viewW, viewH);
 
+    const textQueue = [];
     drawWorldScene(ctx, game, data, theme, t, fx,
       { x: cam.x, y: cam.y, w: viewW, h: viewH },
-      { reducedMotion: opts.reducedMotion, playerSheet: opts.playerSheet,
-        playerIdleSheet: opts.playerIdleSheet, playerToolSheet: opts.playerToolSheet, npcSheets: opts.npcSheets, itemAtlas:opts.itemAtlas });
+      { reducedMotion: opts.reducedMotion, quality, playerSheet: opts.playerSheet,
+        playerIdleSheet: opts.playerIdleSheet, playerToolSheet: opts.playerToolSheet, npcSheets: opts.npcSheets, itemAtlas:opts.itemAtlas, hoverTile, textQueue });
     if (!opts.reducedMotion) drawAmbient(t);
 
     dctx.setTransform(1, 0, 0, 1, 0, 0);
     dctx.imageSmoothingEnabled = false;
-    dctx.fillStyle = R('wood', 1);
-    dctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (viewW * scale < canvas.width || viewH * scale < canvas.height) {
+      dctx.fillStyle = R('wood', 1);
+      dctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
     dctx.drawImage(offscreen, 0, 0, viewW, viewH, 0, 0, viewW * scale, viewH * scale);
 
-    // minimap at ~4 Hz
+    // Draw world signs, sprinkler preview labels, and floating text in native
+    // CSS-pixel space after blitting so they stay crisp, legible at 2x/3x/4x
+    // zoom, never darkened by night tint, and scaled with the Text size setting.
+    if (textQueue.length) {
+      dctx.save();
+      dctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      dctx.textAlign = 'center';
+      dctx.textBaseline = 'middle';
+      const ink = C(OUTLINE_TOKEN);
+      for (const item of textQueue) {
+        if (item.alpha <= 0.01) continue;
+        const baseCss = item.kind === 'float'
+          ? (item.fxKind === 'cash' || item.fxKind === 'energy' ? 16 : 15)
+          : 13;
+        const fontPx = Math.round(clamp(baseCss * textScale, 12, 24));
+        dctx.font = `700 ${fontPx}px ${FONT}`;
+        let sx = Math.round((item.wx - cam.x) * scale / dpr);
+        const sy = Math.round((item.wy - cam.y) * scale / dpr);
+        const metrics = dctx.measureText(item.text);
+        const padX = item.kind === 'sign' ? 8 : 5;
+        const padY = item.kind === 'sign' ? 4 : 2;
+        const boxW = Math.ceil(metrics.width) + padX * 2;
+        const boxH = fontPx + padY * 2;
+        if (sy + boxH < 0 || sy - boxH > cssH) continue;
+        sx = clamp(sx, Math.ceil(boxW / 2) + 6, Math.max(Math.ceil(boxW / 2) + 6, cssW - Math.ceil(boxW / 2) - 6));
+        dctx.globalAlpha = item.alpha;
+        if (item.kind === 'sign') {
+          const bx = Math.round(sx - boxW / 2);
+          const by = Math.round(sy - boxH / 2);
+          dctx.fillStyle = ink;
+          dctx.fillRect(bx - 2, by - 2, boxW + 4, boxH + 4);
+          dctx.fillStyle = item.bg || R('wood', 1);
+          dctx.fillRect(bx, by, boxW, boxH);
+          dctx.fillStyle = item.color;
+          dctx.fillText(item.text, sx, sy + 0.5);
+        } else {
+          // Dark pill backing + thick outline so floating text reads cleanly
+          // over snow, bright grass, dirt, and night sky alike.
+          dctx.fillStyle = alphaOf(ink, 0.72);
+          dctx.fillRect(Math.round(sx - boxW / 2), Math.round(sy - boxH / 2), boxW, boxH);
+          if (typeof dctx.strokeText === 'function') {
+            dctx.lineWidth = 3;
+            dctx.lineJoin = 'round';
+            dctx.strokeStyle = ink;
+            dctx.strokeText(item.text, sx, sy + 0.5);
+          }
+          dctx.fillStyle = item.color;
+          dctx.fillText(item.text, sx, sy + 0.5);
+        }
+      }
+      dctx.restore();
+    }
+
+    // minimap at ~4 Hz (or ~1.5 Hz on low quality; skipped while hidden)
     minimapTimer += dt;
-    if (opts.minimap && minimapTimer > 0.22) {
+    const minimapInterval = quality === 'low' ? 0.6 : 0.22;
+    if (opts.minimap && minimapTimer > minimapInterval && !opts.minimap.classList?.contains('hidden')) {
       minimapTimer = 0;
-      drawMinimap(game, opts.minimap);
+      drawMinimap(game, opts.minimap, t);
     }
   }
 
-  function drawMinimap(game, mc) {
+  function paintMinimapBase(game, bctx, w, h, sx, sy) {
+    const s = game.s;
+    const water = R('water', 2), sand = C('--color-sand'), soil = R('soil', 2);
+    const grass = R('grass', 2), tree = R('grass', 1), rock = R('stone', 2);
+    bctx.imageSmoothingEnabled = false;
+    bctx.fillStyle = C(OUTLINE_TOKEN);
+    bctx.fillRect(0, 0, w, h);
+    for (let y = 0; y < ROWS; y++) {
+      const py = Math.floor(y * sy);
+      const ph = Math.ceil(sy);
+      for (let x = 0; x < COLS; x++) {
+        const ch = s.terrain[y * COLS + x];
+        bctx.fillStyle = ch === 'W' ? water : ch === 'S' ? sand : (ch === 'P' || ch === 'D') ? soil : grass;
+        const px0 = Math.floor(x * sx);
+        const pw = Math.ceil(sx);
+        bctx.fillRect(px0, py, pw, ph);
+        const obj = s.tiles[y * COLS + x]?.object;
+        if (obj && obj.kind === 'tree') {
+          bctx.fillStyle = tree;
+          bctx.fillRect(px0, py, pw, ph);
+        } else if (obj && obj.kind === 'rock') {
+          bctx.fillStyle = rock;
+          bctx.fillRect(px0, py, pw, ph);
+        }
+      }
+    }
+    for (const st of data.structures) {
+      bctx.fillStyle = st.id === 'house' ? R('roof', 2) : R('wood', 2);
+      bctx.fillRect(Math.floor(st.x * sx), Math.floor(st.y * sy), Math.ceil(st.w * sx), Math.ceil(st.h * sy));
+    }
+  }
+
+  function drawMinimap(game, mc, now = 0) {
     const mctx = mc.getContext && mc.getContext('2d');
     if (!mctx) return;
     const w = mc.width, h = mc.height;
     const s = game.s;
     const sx = w / COLS, sy = h / ROWS;
-    mctx.imageSmoothingEnabled = false;
-    mctx.fillStyle = C(OUTLINE_TOKEN);
-    mctx.fillRect(0, 0, w, h);
-    for (let y = 0; y < ROWS; y++) {
-      for (let x = 0; x < COLS; x++) {
-        const ch = s.terrain[y * COLS + x];
-        mctx.fillStyle = ch === 'W' ? R('water', 2)
-          : ch === 'S' ? C('--color-sand')
-            : ch === 'P' ? R('soil', 2)
-              : ch === 'D' ? R('soil', 2)
-                : R('grass', 2);
-        mctx.fillRect(Math.floor(x * sx), Math.floor(y * sy), Math.ceil(sx), Math.ceil(sy));
-        const obj = s.tiles[y * COLS + x]?.object;
-        if (obj && obj.kind === 'tree') {
-          mctx.fillStyle = R('grass', 1);
-          mctx.fillRect(Math.floor(x * sx), Math.floor(y * sy), Math.ceil(sx), Math.ceil(sy));
-        } else if (obj && obj.kind === 'rock') {
-          mctx.fillStyle = R('stone', 2);
-          mctx.fillRect(Math.floor(x * sx), Math.floor(y * sy), Math.ceil(sx), Math.ceil(sy));
+    const canCache = typeof document !== 'undefined' && typeof mctx.drawImage === 'function';
+    if (canCache) {
+      const key = `${w}x${h}|${s.worldSeed}|${s.time.day}|${s.expansions.length}|${themeKeyOf(theme)}`;
+      const stale = !minimapCache || minimapCacheKey !== key || (now > 0 && now - minimapCacheAt > 1.5);
+      if (stale) {
+        if (!minimapCache) minimapCache = document.createElement('canvas');
+        if (minimapCache.width !== w || minimapCache.height !== h) {
+          minimapCache.width = w;
+          minimapCache.height = h;
         }
+        const bctx = minimapCache.getContext('2d');
+        if (bctx) paintMinimapBase(game, bctx, w, h, sx, sy);
+        minimapCacheKey = key;
+        minimapCacheAt = now;
       }
-    }
-    for (const st of data.structures) {
-      mctx.fillStyle = st.id === 'house' ? R('roof', 2) : R('wood', 2);
-      mctx.fillRect(Math.floor(st.x * sx), Math.floor(st.y * sy), Math.ceil(st.w * sx), Math.ceil(st.h * sy));
+      mctx.imageSmoothingEnabled = false;
+      mctx.drawImage(minimapCache, 0, 0);
+    } else {
+      paintMinimapBase(game, mctx, w, h, sx, sy);
     }
     // player + view box
     mctx.fillStyle = C('--color-white');
@@ -872,13 +1042,25 @@ export function createRenderer(canvas, data, opts = {}) {
     mctx.fillRect(Math.floor(s.player.x * sx) - 1, Math.floor(s.player.y * sy) - 1, 3, 3);
   }
 
+  function setQuality(value) {
+    const next = value === 'low' ? 'low' : 'normal';
+    if (next === quality) return;
+    quality = next;
+    ambient = [];
+    minimapCacheKey = '';
+    resize(true);
+  }
+
   resize();
   return {
-    resize, render, screenToTile, tileToScreen, drawMinimap, setZoom,
-    refreshTheme: () => { theme = readTheme(); },
+    resize, render, screenToTile, tileToScreen, drawMinimap, setZoom, setQuality,
+    setHoverTile: (tile) => { hoverTile = tile && Number.isInteger(tile.x) && Number.isInteger(tile.y) ? tile : null; },
+    setTextScale: (s) => { const n = Number(s); if (Number.isFinite(n) && n > 0) textScale = n; },
+    refreshTheme: () => { theme = readTheme(); minimapCacheKey = ''; },
     setReducedMotion: (v) => { opts.reducedMotion = !!v; },
     get zoom() { return zoom; },
     get scale() { return scale; },
+    get quality() { return quality; },
     get viewport() { return { w: viewW, h: viewH, cssW, cssH, dpr, scale }; },
     get camera() { return { ...cam }; }
   };

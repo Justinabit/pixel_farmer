@@ -250,28 +250,76 @@ export function createArtSprites(data, theme, C) {
     }
   }
 
-  function drawSprinkler(px, variant) {
+  function drawSprinkler(px, variant, tier = 'basic') {
+    const side = variant % 2 ? 1 : -1;
+    if (tier === 'improved') {
+      // Tier 2 (3x3): wider stepped pedestal, thick copper-wood column, 4-nozzle cross-arm head.
+      softShadow(px, 1, 14, 14, alphaOf(ink, 0.18));
+      px(3, 12, 10, 3, ink);
+      px(4, 12, 8, 2, R('wood', 1));
+      px(4, 11, 8, 2, R('stone', 0));
+      px(5, 11, 6, 1, R('wood', 3));
+      px(6, 5, 4, 7, ink);
+      px(7, 5, 2, 6, R('wood', 3));
+      px(7, 5, 1, 6, R('wood', 4));
+      px(6, 8, 4, 1, C('--color-gold')); // center collar band
+      // Forked 4-way cross head (wide horizontal bar + angled outer nozzle horns).
+      px(3, 4, 10, 3, ink);
+      px(4, 4, 8, 2, R('water', 3));
+      px(4, 4, 8, 1, R('water', 5));
+      px(2, 3, 2, 2, ink); px(2, 3, 1, 1, R('wood', 4));
+      px(12, 3, 2, 2, ink); px(13, 3, 1, 1, R('wood', 4));
+      px(7, 1, 2, 3, ink); px(7, 1, 1, 2, C('--color-gold'));
+      // Four diagonal droplets signaling 3x3 reach.
+      px(1, 2, 1, 1, R('water', 5)); px(14, 2, 1, 1, R('water', 5));
+      px(8 + side * 6, 8, 1, 1, R('water', 4)); px(8 - side * 6, 8, 1, 1, R('water', 5));
+      return;
+    }
+    if (tier === 'advanced') {
+      // Tier 3 (5x5): wide tripod pedestal, stout ringed barrel, crowned multi-ring gold turret.
+      softShadow(px, 1, 14, 14, alphaOf(ink, 0.22));
+      // Three-legged tripod feet.
+      px(2, 12, 3, 3, ink); px(3, 12, 1, 2, R('stone', 3));
+      px(11, 12, 3, 3, ink); px(12, 12, 1, 2, R('stone', 3));
+      px(6, 13, 4, 2, ink); px(7, 13, 2, 1, R('stone', 4));
+      px(4, 11, 8, 2, ink); px(5, 11, 6, 1, R('stone', 3));
+      // Stout tiered column with double gold rings.
+      px(5, 6, 6, 5, ink);
+      px(6, 6, 4, 5, R('stone', 2));
+      px(6, 6, 2, 5, R('stone', 4));
+      px(5, 7, 6, 1, C('--color-gold'));
+      px(5, 10, 6, 1, C('--color-gold'));
+      // Crowned turret head (3 prongs + bright frost/water diamond cap).
+      px(2, 3, 12, 3, ink);
+      px(3, 4, 10, 1, C('--color-gold'));
+      px(3, 3, 10, 1, C('--color-cream'));
+      px(2, 1, 2, 2, ink); px(2, 1, 1, 2, C('--color-gold'));
+      px(12, 1, 2, 2, ink); px(13, 1, 1, 2, C('--color-gold'));
+      px(6, 0, 4, 3, ink); px(7, 0, 2, 2, C('--color-frost')); px(7, 0, 1, 1, C('--color-white'));
+      // Wide twin spray arcs signaling 5x5 reach.
+      px(0, 2, 1, 1, R('water', 5)); px(15, 2, 1, 1, R('water', 5));
+      px(0, 6, 1, 1, R('water', 4)); px(15, 6, 1, 1, R('water', 4));
+      px(8 + side * 7, 9, 1, 1, R('water', 5)); px(8 - side * 7, 9, 1, 1, R('water', 4));
+      return;
+    }
+    // Tier 1 (Basic, cross): narrow base plate, single straight post, T-bar head.
     softShadow(px, 2, 13, 12, alphaOf(ink, 0.16));
-    // Base plate and upright pipe.
     px(4, 12, 9, 3, R('stone', 0));
     px(5, 12, 7, 2, R('stone', 2));
     px(6, 12, 2, 1, R('stone', 4));
     px(8, 5, 2, 8, R('stone', 0));
     px(8, 5, 1, 7, R('water', 4));
     px(9, 5, 1, 7, R('stone', 3));
-    // Sprinkler head and nozzle.
     px(6, 3, 6, 3, R('stone', 0));
     px(7, 3, 4, 2, R('water', 5));
     px(8, 1, 2, 2, R('water', 4));
-    // Droplets, mirrored by variant so the three placements differ slightly.
-    const side = variant % 2 ? 1 : -1;
     px(8 + side * 5, 6, 1, 1, R('water', 4));
     px(8 - side * 5, 6, 1, 1, R('water', 5));
     px(8 + side * 6, 9, 1, 1, R('water', 5));
     px(8 - side * 6, 9, 1, 1, R('water', 4));
   }
 
-  function objectParts(kind, rawVariant = 0, damaged = false, seasonName = 'Spring') {
+  function objectParts(kind, rawVariant = 0, damaged = false, seasonName = 'Spring', tier = 'basic') {
     const variant = ((Math.floor(rawVariant) % 3) + 3) % 3;
     const seasonal = seasonPalette(seasonName, C);
     if (kind === 'tree') {
@@ -281,7 +329,9 @@ export function createArtSprites(data, theme, C) {
       const canopy = cache.get(`${key}|canopy`, 32, 34, (px) => drawTreeCanopy(px, species, seasonName, seasonal, variant));
       return { base, canopy, ox: -8, oy: -32 };
     }
-    const key = `object|${kind}|${variant}|${damaged ? 1 : 0}|${seasonName}`;
+    const key = kind === 'sprinkler'
+      ? `object|sprinkler|${tier}|${variant}|${seasonName}`
+      : `object|${kind}|${variant}|${damaged ? 1 : 0}|${seasonName}`;
     const base = cache.get(key, 16, 16, (px) => {
       if (kind === 'rock') drawRock(px, variant, damaged);
       else if (kind === 'bush' || kind === 'berryBush') drawBush(px, variant, kind, seasonName, seasonal);
@@ -289,7 +339,7 @@ export function createArtSprites(data, theme, C) {
       else if (kind === 'stump') drawStump(px, variant, damaged, seasonName);
       else if (kind === 'branch') drawBranch(px, variant);
       else if (kind === 'flower' || kind === 'herb') drawForage(px, kind, variant, seasonal);
-      else if (kind === 'sprinkler') drawSprinkler(px, variant);
+      else if (kind === 'sprinkler') drawSprinkler(px, variant, tier);
       else { px(3, 8, 10, 6, R('stone', 0)); px(4, 9, 8, 4, R('stone', 2)); }
     });
     return { base, canopy: null, ox: 0, oy: 0 };

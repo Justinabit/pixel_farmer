@@ -11,12 +11,83 @@ import * as Economy from './systems/economy.js';
 import * as Growth from './systems/growth.js';
 import * as Journal from './systems/journal.js';
 import * as Requests from './systems/requests.js';
-import {itemSpriteHTML,inventoryGridHTML,inventoryGroups,inventoryDetailsHTML} from './item-ui.js';
+import * as Sprinklers from './systems/sprinklers.js';
+import {itemSpriteHTML,inventoryGridHTML,inventoryGroups,inventoryDetailsHTML,sprinklerGridHTML} from './item-ui.js';
 import {worldItemId} from './art/items.js';
 import { APP_VERSION } from './version.js';
 import { ZOOM_STEPS, isValidZoom } from './art/view.js';
+import {
+  isValidTextSize, isValidTouchMode, isValidMinimapMode, isValidRenderQuality, resolveMinimapVisible,
+  getLastStorageError, hasSeenLocalSaveReminder, markLocalSaveReminderSeen,
+  serializeSave, validateSaveText, saveExportFilename, downloadTextFile, copyTextToClipboard
+} from './save.js';
+import { sanitizeState } from './state.js';
 
 const TOKEN_SET = new Set(THEME_TOKENS);
+
+const TEXT_SIZE_OPTIONS = [
+  ['normal', 'Normal'],
+  ['large', 'Large'],
+  ['xlarge', 'Extra large']
+];
+
+const TOUCH_MODE_OPTIONS = [
+  ['dpad', 'D-pad'],
+  ['joystick', 'Floating joystick']
+];
+
+const MINIMAP_OPTIONS = [
+  ['auto', 'Auto'],
+  ['on', 'Show'],
+  ['off', 'Hide']
+];
+const QUALITY_OPTIONS = [
+  ['normal', 'Normal'],
+  ['low', 'Low']
+];
+
+export function isFullscreenSupported() {
+  return typeof document !== 'undefined' && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+}
+export function isFullscreenActive() {
+  return typeof document !== 'undefined' && !!(document.fullscreenElement || document.webkitFullscreenElement);
+}
+
+/** Touch movement mode buttons for settings (exported so it can be tested). */
+export function touchModeControlsHTML(settings = {}) {
+  const current = isValidTouchMode(settings.touchMode) ? settings.touchMode : 'dpad';
+  return `<div class="zoom-group" role="group" aria-label="Touch controls">${TOUCH_MODE_OPTIONS.map(([id, label]) => {
+    const active = current === id;
+    return `<button class="btn small${active ? ' primary' : ''}" type="button" data-action="set-touch-mode" data-mode="${id}" aria-pressed="${active ? 'true' : 'false'}">${label}</button>`;
+  }).join('')}</div>`;
+}
+
+/** Minimap visibility mode buttons for settings. */
+export function minimapControlsHTML(settings = {}) {
+  const current = isValidMinimapMode(settings.minimap) ? settings.minimap : 'auto';
+  return `<div class="zoom-group" role="group" aria-label="Minimap">${MINIMAP_OPTIONS.map(([id, label]) => {
+    const active = current === id;
+    return `<button class="btn small${active ? ' primary' : ''}" type="button" data-action="set-minimap" data-mode="${id}" aria-pressed="${active ? 'true' : 'false'}">${label}</button>`;
+  }).join('')}</div>`;
+}
+
+/** Render quality buttons for settings (Normal vs Low FX/DPR). */
+export function qualityControlsHTML(settings = {}) {
+  const current = isValidRenderQuality(settings.renderQuality) ? settings.renderQuality : 'normal';
+  return `<div class="zoom-group" role="group" aria-label="Render quality">${QUALITY_OPTIONS.map(([id, label]) => {
+    const active = current === id;
+    return `<button class="btn small${active ? ' primary' : ''}" type="button" data-action="set-quality" data-quality="${id}" aria-pressed="${active ? 'true' : 'false'}">${label}</button>`;
+  }).join('')}</div>`;
+}
+
+/** Text size buttons for pause menu & settings (exported so it can be tested). */
+export function textSizeControlsHTML(settings = {}) {
+  const current = isValidTextSize(settings.textSize) ? settings.textSize : 'normal';
+  return `<div class="zoom-group text-size-group" role="group" aria-label="Text size">${TEXT_SIZE_OPTIONS.map(([id, label]) => {
+    const active = current === id;
+    return `<button class="btn small${active ? ' primary' : ''}" type="button" data-action="set-text-size" data-size="${id}" aria-pressed="${active ? 'true' : 'false'}">${label}</button>`;
+  }).join('')}</div>`;
+}
 
 /** Zoom buttons for the settings panel (exported so it can be tested). */
 export function zoomControlsHTML(settings = {}) {
@@ -28,26 +99,55 @@ export function zoomControlsHTML(settings = {}) {
 const token = (t) => (TOKEN_SET.has(t) ? t : '--color-ink');
 const swatch = (t) => `<span class="swatch" style="background:var(${token(t)})"></span>`;
 
-export function createUI({ getGame, settings, audio, onSave, onLogout, onSettingsChange, setInputEnabled }) {
+export function createUI({
+  getGame, settings, audio, pwa, onSave, onLogout, onOpenSlots, onImportSave,
+  getSlotInfo, isGuest, onSettingsChange, setInputEnabled
+}) {
   const $ = (id) => document.getElementById(id);
   const panelLayer = $('panel-layer');
   const toastLayer = $('toast-layer');
   const hotbar = $('hotbar');
+  const hotbarBar = $('hotbar-bar') || hotbar;
+  const hotbarEditBar = $('hotbar-edit-bar');
+  const hotbarEditStatus = $('hotbar-edit-status');
+  const hotbarEditClear = $('hotbar-edit-clear');
+  const hotbarEditBtn = $('hotbar-edit-btn');
+  const hotbarPrevBtn = $('hotbar-prev');
+  const hotbarNextBtn = $('hotbar-next');
+  const minimapEl = $('minimap');
+  const hudSoundBtn = $('hud-sound-btn');
+  const hudMapBtn = $('hud-map-btn');
+  const hudFsBtn = $('hud-fs-btn');
+  const rotateHint = $('rotate-hint');
+  const saveReminderFloat = $('save-reminder-toast');
+  const touchHandsBtn = $('touch-hands');
   const hud = {
     date: $('hud-date'), time: $('hud-time'), cash: $('hud-cash'),
     level: $('hud-level'), xpFill: $('hud-xp-fill'), xpText: $('hud-xp-text'),
     stamina: $('hud-stamina'), multiplier: $('hud-multiplier'),
     hint: $('hud-hint'), trend: $('hud-trend'),
     banner: $('day-banner'),
-    weather: $('hud-weather'), resources: $('hud-resources'), goal: $('hud-goal')
+    weather: $('hud-weather'), resources: $('hud-resources'), goal: $('hud-goal'),
+    equipped: $('hud-equipped')
   };
 
   let stack = [];
   let tab = 'sell';
   let inventorySelection = null;
-  let inventoryOpener = null;
+  let panelOpener = null;
+  let lastPanelName = '';
+  let hotbarPickItem = null;
+  let inventorySwapSource = null;
+  let hotbarEditMode = false;
+  let hotbarEditSource = null;
+  let longPressTimer = null;
+  let longPressStart = null;
+  let suppressNextHotbarClick = false;
+  let dragPayload = null;
   let rebirthStep = 0;
   let dialogueLine = 0;
+  let backupStatus = { text: '', error: false };
+  let pendingImport = null;
   let confirmState = null;
   let bannerTimer = null;
   let lastHotbarActive = null;
@@ -94,8 +194,9 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const g = getGame();
     if (!g) return;
     const s = g.s;
-    hud.date.innerHTML = `${pixelIcon('calendar')}<span>Day ${s.time.day} · ${esc(g.seasonName())} · ${Time.dayPhase(s).name}</span>`;
-    hud.time.innerHTML = `${pixelIcon('clock')}<span>${formatClock(s.time.minutes)}</span>`;
+    const clock = formatClock(s.time.minutes);
+    hud.date.innerHTML = `${pixelIcon('calendar')}<span class="hud-date-full">Day ${s.time.day} · ${esc(g.seasonName())} · ${Time.dayPhase(s).name}</span><span class="hud-date-short">D${s.time.day} ${clock}</span>`;
+    hud.time.innerHTML = `${pixelIcon('clock')}<span>${clock}</span>`;
     hud.hint.textContent = g.hint();
     hud.trend.textContent = `Market today: ${g.trendText()}  |  prices shift each day`;
     if (hud.weather) {
@@ -130,6 +231,17 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       hud.stamina.textContent = 'Energy: unlimited';
     }
     hud.multiplier.textContent = `Sales x${g.multiplier().toFixed(2)}`;
+    if (hud.equipped) {
+      const emptyHands = g.isEmptyHands();
+      const label = g.equippedLabel();
+      hud.equipped.classList.toggle('hands-empty', emptyHands);
+      const resolved = g.resolveTool();
+      const equipSprite = pixelIcon(emptyHands ? 'hands' : hotbarIconKind(resolved));
+      hud.equipped.innerHTML = `${equipSprite}<span>${esc(label)}</span>`;
+      hud.equipped.title = emptyHands ? 'Empty hands (no tool equipped)' : `${label} equipped — click or press 0 for Hands`;
+      hud.equipped.setAttribute('aria-label', emptyHands ? 'Equipped: Hands' : `Equipped: ${label}. Activate to switch to Hands.`);
+      hud.equipped.setAttribute('aria-pressed', String(emptyHands));
+    }
     if (hud.resources) {
       hud.resources.innerHTML = [
         ['wood', s.resources.wood || 0], ['stone', s.resources.stone || 0], ['fiber', s.resources.fiber || 0],
@@ -139,6 +251,61 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const soundButton = panelLayer.querySelector('[data-action="toggle-mute"]');
     if (soundButton) soundButton.textContent = settings.muted ? 'Sound: Off' : 'Sound: On';
     renderHotbar();
+    syncLayoutUI();
+  }
+
+  function updateHotbarArrows() {
+    if (!hotbar || !hotbarPrevBtn || !hotbarNextBtn) return;
+    const maxScroll = Math.max(0, hotbar.scrollWidth - hotbar.clientWidth);
+    const hasOverflow = maxScroll > 2;
+    hotbarBar?.classList?.toggle('has-overflow', hasOverflow);
+    hotbarPrevBtn.disabled = !hasOverflow || hotbar.scrollLeft <= 2;
+    hotbarNextBtn.disabled = !hasOverflow || hotbar.scrollLeft >= maxScroll - 2;
+  }
+
+  function pageHotbar(dir) {
+    if (!hotbar) return;
+    const first = hotbar.querySelector('.slot');
+    const gap = parseFloat(getComputedStyle(hotbar).columnGap || getComputedStyle(hotbar).gap || '4') || 4;
+    const step = first ? (first.getBoundingClientRect().width + gap) * 4 : Math.max(160, hotbar.clientWidth * 0.75);
+    const behavior = settings.reducedMotion ? 'auto' : 'smooth';
+    hotbar.scrollBy?.({ left: dir * step, behavior });
+    if (!hotbar.scrollBy) hotbar.scrollLeft += dir * step;
+    setTimeout(updateHotbarArrows, settings.reducedMotion ? 0 : 260);
+    updateHotbarArrows();
+  }
+
+  function syncLayoutUI() {
+    const visible = resolveMinimapVisible(settings.minimap);
+    if (minimapEl) minimapEl.classList.toggle('hidden', !visible);
+    if (hudSoundBtn) {
+      const muted = !!settings.muted;
+      hudSoundBtn.setAttribute('aria-pressed', String(!muted));
+      hudSoundBtn.classList.toggle('primary', false);
+      hudSoundBtn.title = muted ? 'Unmute sound' : 'Mute sound';
+      hudSoundBtn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
+      const icon = hudSoundBtn.querySelector('.pixel-icon');
+      if (icon) {
+        icon.classList.toggle('icon-sound-on', !muted);
+        icon.classList.toggle('icon-sound-off', muted);
+      }
+    }
+    if (hudMapBtn) {
+      hudMapBtn.setAttribute('aria-pressed', String(visible));
+      hudMapBtn.classList.toggle('primary', visible);
+      hudMapBtn.title = visible ? 'Hide minimap' : 'Show minimap';
+      hudMapBtn.setAttribute('aria-label', visible ? 'Hide minimap' : 'Show minimap');
+    }
+    if (hudFsBtn) {
+      const supported = isFullscreenSupported();
+      hudFsBtn.classList.toggle('hidden', !supported);
+      const active = supported && isFullscreenActive();
+      hudFsBtn.setAttribute('aria-pressed', String(active));
+      hudFsBtn.classList.toggle('primary', active);
+      hudFsBtn.title = active ? 'Exit fullscreen' : 'Enter fullscreen';
+      hudFsBtn.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Enter fullscreen');
+    }
+    updateHotbarArrows();
   }
 
   function iconToken(slot, data) {
@@ -155,6 +322,10 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   function hotbarIconKind(slot) {
     if (!slot.tool) return 'empty';
     if (slot.tool === 'wateringCan') return 'watering-can';
+    if (slot.tool === 'energyDrink') return 'energy-drink';
+    if (slot.tool === 'sprinkler') {
+      return slot.sprinklerTier && slot.sprinklerTier !== 'basic' ? `sprinkler-${slot.sprinklerTier}` : 'sprinkler';
+    }
     if (slot.tool === 'fertilizer') return 'fertilizer';
     if (slot.tool === 'pickaxe') return 'pickaxe';
     if (slot.tool === 'seed') return 'seed';
@@ -167,16 +338,51 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const slots = g.getHotbar();
     const activeIndex = g.s.activeTool;
     const savedScrollLeft = hotbar.scrollLeft;
-    hotbar.innerHTML = slots.map((slot) => `
-      <button class="slot ${slot.index === g.s.activeTool ? 'active' : ''} ${slot.tool ? '' : 'empty'}"
-              data-action="set-tool" data-index="${slot.index}" title="${esc(slot.label)}">
+    if (hotbarEditSource !== null && !slots[hotbarEditSource]) hotbarEditSource = null;
+    hotbar.classList.toggle('editing', hotbarEditMode);
+    if (hotbarEditBar) hotbarEditBar.classList.toggle('hidden', !hotbarEditMode);
+    if (hotbarEditBtn) {
+      hotbarEditBtn.setAttribute('aria-pressed', String(hotbarEditMode));
+      hotbarEditBtn.classList.toggle('primary', hotbarEditMode);
+      hotbarEditBtn.textContent = hotbarEditMode ? 'Done' : 'Edit';
+    }
+    if (hotbarEditStatus) {
+      if (hotbarEditSource !== null) {
+        const src = slots[hotbarEditSource];
+        hotbarEditStatus.textContent = `Slot ${hotbarEditSource + 1} (${src?.empty ? 'Empty' : src?.fullLabel}) selected — tap another slot to move or swap.`;
+      } else {
+        hotbarEditStatus.textContent = 'Edit hotbar: tap two slots to move or swap.';
+      }
+    }
+    if (hotbarEditClear) {
+      const src = hotbarEditSource !== null ? slots[hotbarEditSource] : null;
+      hotbarEditClear.disabled = !src || src.empty;
+    }
+    if (touchHandsBtn) {
+      const isEmptyHands = activeIndex === null || activeIndex === undefined;
+      touchHandsBtn.classList.toggle('active', isEmptyHands);
+      touchHandsBtn.setAttribute('aria-pressed', String(isEmptyHands));
+    }
+    hotbar.innerHTML = slots.map((slot) => {
+      const isActive = slot.index === activeIndex && !slot.empty;
+      const isEditSel = hotbarEditMode && hotbarEditSource === slot.index;
+      const cls = ['slot', isActive ? 'active' : '', slot.empty ? 'empty' : '', slot.depleted ? 'depleted' : '', isEditSel ? 'edit-selected' : ''].filter(Boolean).join(' ');
+      const title = `${slot.index + 1}: ${slot.fullLabel}${slot.depleted ? ' (0 left)' : ''}${isActive ? ' — click again to unequip' : ''}`;
+      const aria = `Slot ${slot.index + 1}, ${slot.fullLabel}${slot.count !== null ? `, ${slot.count} left` : ''}${slot.depleted ? ', out of stock' : ''}${isActive ? ', equipped' : ''}`;
+      const icon = (slot.iconId && itemSpriteHTML(g.data, slot.iconId)) || pixelIcon(hotbarIconKind(slot));
+      return `
+      <button class="${cls}" type="button"
+              data-action="hotbar-slot" data-index="${slot.index}" data-drop-slot="${slot.index}"
+              ${slot.empty ? '' : 'draggable="true"'}
+              title="${esc(title)}" aria-label="${esc(aria)}" aria-pressed="${isActive ? 'true' : 'false'}">
         <span class="slot-num">${slot.index + 1}</span>
-        ${itemSpriteHTML(g.data,slot.tool==='seed'?`seed:${slot.seedId||g.s.selectedSeed}`:worldItemId(g,slot.tool))||pixelIcon(hotbarIconKind(slot))}
-        <span class="slot-label">${esc(slot.label)}</span>
+        ${icon}
+        <span class="slot-label"><span class="slot-label-full">${esc(slot.label)}</span><span class="slot-label-compact">${esc(slot.compactLabel || slot.label)}</span></span>
         ${slot.count !== null ? `<span class="slot-count">${slot.count}</span>` : ''}
-      </button>`).join('');
+      </button>`;
+    }).join('');
     hotbar.scrollLeft = savedScrollLeft;
-    if (lastHotbarActive !== activeIndex) {
+    if (lastHotbarActive !== activeIndex && !hotbarEditMode) {
       const active = hotbar.querySelector('.slot.active');
       if (active) {
         const barRect = hotbar.getBoundingClientRect();
@@ -190,12 +396,15 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       }
       lastHotbarActive = activeIndex;
     }
+    updateHotbarArrows();
   }
 
   function toast(text, kind = '') {
     if (!text) return;
+    while (toastLayer.children.length >= 4) toastLayer.firstElementChild.remove();
     const el = document.createElement('div');
     el.className = `toast ${kind}`;
+    el.setAttribute('role', kind === 'warn' ? 'alert' : 'status');
     el.textContent = text;
     toastLayer.appendChild(el);
     setTimeout(() => el.remove(), 2900);
@@ -226,26 +435,30 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       case 'goals': return goalsHTML(g);
       case 'dialogue': return dialogueHTML(g, p.npc);
       case 'pause': return pauseHTML(g);
+      case 'backup': return backupHTML(g);
       case 'settings': return settingsHTML();
       case 'levelup': return levelupHTML(p.info);
       case 'rebirth': return rebirthHTML(g);
       case 'sleep': return sleepHTML(g);
       case 'logout': return logoutHTML();
       case 'confirm': return confirmHTML(p);
+      case 'sprinklerPrompt': return sprinklerPromptHTML(g, p);
       default: return head('Panel') + '<p>Unknown panel.</p>';
     }
   }
 
   function inventoryHTML(g) {
-    const view=inventoryGridHTML(g,inventorySelection);inventorySelection=view.selectedKey;
+    const view=inventoryGridHTML(g,inventorySelection,{pickingFor:hotbarPickItem,swapSource:inventorySwapSource});inventorySelection=view.selectedKey;
     return head('Inventory',`Day ${g.s.time.day}, ${g.seasonName()} · ${formatMoney(g.s.cash)} in your pocket`)+
       `<div class="panel-body inventory-body">${view.html}</div>`+foot(`<button class="btn" data-action="open-panel" data-panel="market">Market</button><button class="btn" data-action="open-panel" data-panel="compost">Compost bin</button><button class="btn" data-action="open-panel" data-panel="journal">Crop Journal</button>`);
   }
   function inspectItem(key,preview=false){
     const g=getGame(),item=g&&inventoryGroups(g).flatMap(group=>group.items).find(i=>i.key===key);
     if(!item)return;
-    if(!preview)inventorySelection=key;
-    const details=panelLayer.querySelector('.inventory-details');if(details)details.innerHTML=inventoryDetailsHTML(g,item);
+    const prevPick=hotbarPickItem;
+    if(!preview){inventorySelection=key;if(hotbarPickItem&&hotbarPickItem!==item.hotbarId){hotbarPickItem=null;}}
+    if(!preview&&prevPick!==hotbarPickItem){renderPanels();return;}
+    const details=panelLayer.querySelector('.inventory-details');if(details)details.innerHTML=inventoryDetailsHTML(g,item,{pickingFor:hotbarPickItem,swapSource:inventorySwapSource});
     for(const slot of panelLayer.querySelectorAll('.inventory-slot')){
       slot.classList.toggle('inspected',slot.dataset.inventoryKey===key);slot.setAttribute('aria-pressed',String(slot.dataset.inventoryKey===inventorySelection));
     }
@@ -330,13 +543,46 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <span class="row-num">${f.cost}g</span>
           <button class="btn small" data-action="buy-fert" data-tier="${tier}" data-qty="1">Buy 1</button>
           <button class="btn small" data-action="buy-fert" data-tier="${tier}" data-qty="5">Buy 5</button></div>`).join('');
-      const sp = data.items.sprinkler;
-      const sprinklerCount = s.inventory.sprinklers || 0;
-      body += `<h3>Sprinklers</h3>
-        <div class="row">${itemSpriteHTML(data,'sprinkler')}<div class="row-main"><b>${esc(sp.name)}</b><small>${esc(sp.note)}</small></div>
-        <span class="row-num">${sp.cost}g + ${sp.stoneCost} stone</span>
-        <button class="btn small ${s.level < sp.requiredLevel ? 'disabled' : ''}" data-action="buy-sprinkler">${s.level < sp.requiredLevel ? `Needs LV ${sp.requiredLevel}` : 'Buy'}</button></div>
-        <p class="hint-line">You have ${sprinklerCount} Sprinkler${sprinklerCount === 1 ? '' : 's'}. Select one in your inventory, then press E on an owned empty tile to place it. Walk up to a placed Sprinkler and press E to pick it up.</p>`;
+      const totalSprinklers = Sprinklers.totalOwned(data, s);
+      body += `<h3>Sprinklers <span class="muted">buy new tiers or upgrade owned ones</span></h3>`;
+      for (const tierId of Sprinklers.tierOrder(data)) {
+        const sp = Sprinklers.getTierDef(data, tierId);
+        if (!sp) continue;
+        const iconId = tierId === 'basic' ? 'sprinkler' : `sprinkler:${tierId}`;
+        const owned = Sprinklers.countOwned(s, tierId);
+        const locked = s.level < sp.requiredLevel;
+        const missingBuy = Sprinklers.missingMaterials(s, data, sp.materials);
+        const canBuy = !locked && s.cash >= sp.cost && !missingBuy.length;
+        const buyCost = Sprinklers.formatCost(data, sp.cost, sp.materials);
+        let upgradeBtn = '';
+        let upgradeLine = '';
+        if (sp.upgradeFrom) {
+          const prevDef = Sprinklers.getTierDef(data, sp.upgradeFrom);
+          const havePrev = Sprinklers.countOwned(s, sp.upgradeFrom);
+          const upCost = Sprinklers.formatCost(data, sp.upgradeCost, sp.upgradeMaterials);
+          const missingUp = Sprinklers.missingMaterials(s, data, sp.upgradeMaterials);
+          const canUp = havePrev > 0 && !locked && s.cash >= sp.upgradeCost && !missingUp.length;
+          upgradeLine = ` · Upgrade from ${prevDef.shortName}: ${upCost}`;
+          if (havePrev > 0) {
+            upgradeBtn = `<button class="btn small ${canUp ? 'primary' : ''}" data-action="upgrade-sprinkler-inv" data-tier="${sp.upgradeFrom}" ${canUp ? '' : 'disabled'}>Upgrade 1</button>`;
+          }
+        }
+        body += `<div class="row sprinkler-row">
+          ${itemSpriteHTML(data, iconId)}
+          ${sprinklerGridHTML(data, tierId)}
+          <div class="row-main">
+            <b>Tier ${sp.tier}: ${esc(sp.name)}</b>
+            <small>${esc(sp.patternLabel)} · LV ${sp.requiredLevel} · owned ${owned}${esc(upgradeLine)}</small>
+            <small>${esc(sp.note)}</small>
+          </div>
+          <span class="row-num">${esc(buyCost)}</span>
+          <div class="row-actions">
+            <button class="btn small" data-action="buy-sprinkler" data-tier="${tierId}" ${canBuy ? '' : 'disabled'}>${locked ? `Needs LV ${sp.requiredLevel}` : 'Buy'}</button>
+            ${upgradeBtn}
+          </div>
+        </div>`;
+      }
+      body += `<p class="hint-line">You have ${totalSprinklers} sprinkler${totalSprinklers === 1 ? '' : 's'} in your bag. Equip one from your hotbar to preview its reach and press E to place it. With empty hands, press E on a placed sprinkler to pick it up or upgrade it in place.</p>`;
       body += `<h3>Tool upgrades <span class="muted">bigger areas, faster clearing</span></h3>`;
       for (const tool of Object.keys(data.items.toolUpgrades)) {
         const info = g.upgradeInfo(tool);
@@ -391,6 +637,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     return head('Farm Goals', `Phase ${Math.min(doneCount + 1, goals.length)} of ${goals.length} · from overgrown field to thriving farm`) + `
       <div class="panel-body">
         <p class="hint-line">Your farmhouse and tools are all you start with. Clear the overgrown land first, then till, plant and grow your way to a full valley farm.</p>
+        <p class="hint-line goals-tip"><b>Sprinkler upgrades:</b> Unlock Basic (4 tiles, LV 3), Improved (3x3, LV 5), and Advanced (5x5, LV 8) sprinklers at the Market. Upgrade owned sprinklers from Inventory, the Market, or directly in place with empty hands.</p>
         ${rows}
       </div>` + foot(`<button class="btn primary" data-action="close-panel">Back to work</button>`);
   }
@@ -446,7 +693,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         <small class="muted">${esc(c.blurb)}</small></div>`;
     }).join('');
     return head('Crop Journal', `Discovered ${p.discovered} / ${p.total} · Harvested ${p.harvested} / ${p.total}`) + `
-      <div class="panel-body"><p class="hint-line">Plant a crop to discover it; harvest it once to complete the entry. This log is kept through rebirth.</p>
+      <div class="panel-body"><p class="hint-line">Plant a crop to discover it; harvest it once to complete the entry. This log is kept through rebirth. Tip: save daily stamina by upgrading sprinklers (Basic, Improved, Advanced) as you level up.</p>
       <div class="card-grid">${cards}</div></div>` + foot(`<span class="muted">The journal grows with every new seed you discover.</span><button class="btn" data-action="close-panel">Close</button>`);
   }
 
@@ -492,21 +739,102 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
 
   function pauseHTML(g) {
     const s = g.s;
-    return head('Paused', `Day ${s.time.day}, ${g.seasonName()} · ${formatClock(s.time.minutes)}`) + `
+    const need = Leveling.xpToNext(g.data, s.level);
+    const gv = g.goalView();
+    const mapVisible = resolveMinimapVisible(settings.minimap);
+    const fsBtn = isFullscreenSupported()
+      ? `<button class="btn" type="button" data-action="toggle-fullscreen">${isFullscreenActive() ? 'Exit fullscreen' : 'Fullscreen'}</button>`
+      : '';
+    const installBtn = `<button class="btn ${pwa?.canInstall?.() ? '' : 'hidden'}" type="button" data-pwa-install data-action="install-app">Install app</button>`;
+    const iosHint = `<div class="install-hint ${pwa?.shouldShowIosHint?.() ? '' : 'hidden'}" data-ios-install-hint><p>Install: tap Share, then Add to Home Screen.</p><button class="btn small" type="button" data-action="dismiss-ios-install" aria-label="Dismiss install tip">Hide</button></div>`;
+    const storageErr = getLastStorageError();
+    const storageWarn = storageErr ? `<div class="storage-warn" role="alert">${esc(storageErr.message)}</div>` : '';
+    const saveReminder = !hasSeenLocalSaveReminder()
+      ? `<div class="save-reminder" role="note" data-save-reminder><p>Saves live only in this browser on this device. Use Backup / Import anytime to keep a copy.</p><button class="btn small" type="button" data-action="dismiss-save-reminder">Got it</button></div>`
+      : '';
+    const guest = !!isGuest?.();
+    const info = getSlotInfo?.() || { slot: 0 };
+    return head('Paused', `Day ${s.time.day}, ${g.seasonName()} · Slot ${info.slot + 1} · ${formatClock(s.time.minutes)}`) + `
       <div class="panel-body">
-        <div class="menu-buttons">
-          <button class="btn primary" data-action="close-panel">Resume</button>
-          <button class="btn" data-action="save">Save now</button>
-          <button class="btn" data-action="toggle-mute">Sound: ${settings.muted ? 'Off' : 'On'}</button>
-          <button class="btn" data-action="open-panel" data-panel="settings">Settings</button>
-          <button class="btn" data-action="open-panel" data-panel="journal">Crop Journal</button>
-          <button class="btn" data-action="open-panel" data-panel="requests">Requests</button>
-          <button class="btn" data-action="open-panel" data-panel="rebirth">Rebirth</button>
-          <button class="btn" data-action="open-panel" data-panel="logout">Logout</button>
+        ${storageWarn}
+        ${saveReminder}
+        <div class="pause-summary" aria-label="Farm summary">
+          <div class="pill-row">
+            <span class="pill">${pixelIcon('gold')} ${formatMoney(s.cash)}</span>
+            <span class="pill">${pixelIcon('xp')} LV ${s.level} (${Math.floor(s.xp)}/${need})</span>
+            <span class="pill">${esc(g.weatherLabel())}</span>
+            <span class="pill">Sales x${g.multiplier().toFixed(2)}</span>
+            <span class="pill">Equipped: ${esc(g.equippedLabel())}</span>
+          </div>
+          <div class="pill-row">
+            <span class="pill">Wood ${s.resources.wood || 0}</span>
+            <span class="pill">Stone ${s.resources.stone || 0}</span>
+            <span class="pill">Fiber ${s.resources.fiber || 0}</span>
+            <span class="pill">Drinks ${s.inventory.energyDrinks || 0}</span>
+          </div>
+          ${gv.current ? `<p class="hint-line pause-goal"><b>Goal:</b> ${esc(gv.current.desc)} (${gv.current.have}/${gv.current.target})</p>` : ''}
         </div>
+        <div class="menu-buttons">
+          <button class="btn primary" type="button" data-action="close-panel">Resume</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="inventory">Inventory</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="goals">Goals</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="sleep">Sleep</button>
+          <button class="btn" type="button" data-action="save">Save now</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="backup">Backup / Import</button>
+          <button class="btn" type="button" data-action="open-slots">Save slots</button>
+          <button class="btn" type="button" data-action="toggle-mute">Sound: ${settings.muted ? 'Off' : 'On'}</button>
+          <button class="btn" type="button" data-action="toggle-minimap">${mapVisible ? 'Hide map' : 'Show map'}</button>
+          ${fsBtn}
+          ${installBtn}
+          <button class="btn" type="button" data-action="open-panel" data-panel="settings">Settings</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="journal">Crop Journal</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="requests">Requests</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="rebirth">Rebirth</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="logout">${guest ? 'Exit to title' : 'Logout'}</button>
+        </div>
+        <div class="setting pause-text-size"><span>Text size</span>${textSizeControlsHTML(settings)}</div>
+        ${iosHint}
         <h3>Controls</h3>
-        <p class="hint-line">WASD / arrows move · E or Space interact (clear, plant, talk, forage) · Q drink Energy Drink · 1-9 hotbar (1 Axe, 2 Pickaxe, 3 Hoe, 4 Watering Can, 5 Scythe, 6 Seeds, 7 Fertilizer) · I inventory · G goals · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click a nearby tile to face and interact with it.</p>
-      </div>` + foot(`<span class="muted">Pixel Farmer v${APP_VERSION} · progress autosaves on sleep and every few minutes.</span>`);
+        <p class="hint-line">WASD / arrows move · E or Space interact (clear, plant, talk, forage) · Q drink Energy Drink · 1-9 equip hotbar slot (press again, 0, or Backspace for empty hands) · I inventory (assign/drag hotbar slots) · G goals · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click or tap a nearby tile to face and interact with it.</p>
+      </div>` + foot(`<span class="muted">Pixel Farmer v${APP_VERSION} · autosaves on pause, tab hide, sleep, and exit.</span>`);
+  }
+
+  function backupHTML(g) {
+    const info = getSlotInfo?.() || { username: 'guest', slot: 0 };
+    const storageErr = getLastStorageError();
+    const seasons = g.data?.config?.time?.seasons || [];
+    const statusCls = backupStatus.text ? (backupStatus.error ? 'field-error visible' : 'field-error visible done') : 'field-error';
+    const confirmBlock = pendingImport ? `
+      <div class="save-reminder" role="alert">
+        <p>Replace <b>Slot ${info.slot + 1}</b> with <b>Day ${pendingImport.summary.day}, ${esc(seasons[pendingImport.summary.season]?.name || 'Spring')} · LV ${pendingImport.summary.level} · ${formatMoney(pendingImport.summary.cash)}</b>?</p>
+        <div class="backup-btn-row">
+          <button class="btn small primary" type="button" data-action="confirm-import-save">Replace</button>
+          <button class="btn small" type="button" data-action="cancel-import-save">Cancel</button>
+        </div>
+      </div>` : '';
+    return head('Backup & Import', `Slot ${info.slot + 1} · saves live in this browser`) + `
+      <div class="panel-body">
+        ${storageErr ? `<div class="storage-warn" role="alert">${esc(storageErr.message)}</div>` : ''}
+        <p class="hint-line">Your farm saves live only in this browser on this device. Export a backup before clearing site data or switching devices.</p>
+        <h3>Export current farm</h3>
+        <div class="backup-btn-row">
+          <button class="btn primary" type="button" data-action="export-save-file">Download save file</button>
+          <button class="btn" type="button" data-action="export-save-copy">Copy save text</button>
+        </div>
+        <h3>Import into Slot ${info.slot + 1}</h3>
+        <div class="backup-btn-row">
+          <label class="btn file-btn">Choose save file (.json)<input id="import-save-file" type="file" accept=".json,application/json" class="sr-only" /></label>
+        </div>
+        <label class="field"><span>Or paste exported save text</span>
+          <textarea id="import-save-text" class="textarea-input" rows="4" placeholder="Paste Pixel Farmer save JSON here..."></textarea>
+        </label>
+        <div class="backup-btn-row">
+          <button class="btn" type="button" data-action="validate-import-text">Validate &amp; import</button>
+        </div>
+        ${confirmBlock}
+        <p class="${statusCls}" role="status">${esc(backupStatus.text || '')}</p>
+      </div>` + foot(`<button class="btn" type="button" data-action="open-panel" data-panel="pause">Back to menu</button>
+        <button class="btn primary" type="button" data-action="close-panel">Resume</button>`);
   }
 
   function settingsHTML() {
@@ -518,10 +846,16 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <input type="checkbox" data-input="ambient" ${settings.ambient ? 'checked' : ''} /></label>
         <label class="setting"><span>Reduced motion</span>
           <input type="checkbox" data-input="reducedMotion" ${settings.reducedMotion ? 'checked' : ''} /></label>
+        <div class="setting"><span>Text size</span>${textSizeControlsHTML(settings)}</div>
         <div class="setting"><span>Zoom</span>${zoomControlsHTML(settings)}</div>
-        <p class="hint-line">Zoom redraws the farm at 2x, 3x or 4x and applies immediately. Every art pixel covers a whole number of screen pixels, so the map stays crisp and clicks land on the tile you see. Reduced motion also follows your system prefers-reduced-motion setting and pauses the animated farm homepage.</p>
-      </div>` + foot(`<button class="btn" data-action="open-panel" data-panel="pause">Back to menu</button>
-        <button class="btn primary" data-action="close-panel">Done</button>`);
+        <div class="setting"><span>Touch controls</span>${touchModeControlsHTML(settings)}</div>
+        <label class="setting"><span>Left-handed touch layout</span>
+          <input type="checkbox" data-input="leftHanded" ${settings.leftHanded ? 'checked' : ''} /></label>
+        <div class="setting"><span>Minimap</span>${minimapControlsHTML(settings)}</div>
+        <div class="setting"><span>Render quality</span>${qualityControlsHTML(settings)}</div>
+        <p class="hint-line">Low quality trims weather/ambient particles and lowers canvas scaling to save battery on older phones. Floating joystick appears wherever your thumb drags on the movement side of the screen (quick taps still interact with tiles).</p>
+      </div>` + foot(`<button class="btn" type="button" data-action="open-panel" data-panel="pause">Back to menu</button>
+        <button class="btn primary" type="button" data-action="close-panel">Done</button>`);
   }
 
   function levelupHTML(info) {
@@ -532,7 +866,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const energyLine = info.energyIncrease
       ? `<div class="rebirth-figure energy-levelup"><span>Maximum energy</span><b>+${info.energyIncrease} · now ${info.maxEnergy}</b></div>`
       : '';
-    return `<div class="panel-head"><div><h2>LEVEL ${level}</h2><p class="panel-sub">${info.levels.length > 1 ? `Gained ${info.levels.length} levels` : 'A new level!'}</p></div></div>
+    return `<div class="panel-head"><div><h2 id="active-panel-title">LEVEL ${level}</h2><p class="panel-sub">${info.levels.length > 1 ? `Gained ${info.levels.length} levels` : 'A new level!'}</p></div></div>
       <div class="panel-body">${energyLine}<p class="hint-line">Newly unlocked:</p><ul class="unlock-list">${unlocks}</ul></div>` +
       foot('<button class="btn primary" data-action="close-panel">Back to the farm</button>');
   }
@@ -593,11 +927,65 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   }
 
   function logoutHTML() {
-    return head('Logout', 'Save first?') + `
-      <div class="panel-body"><p class="hint-line">Your farm is saved locally in this browser under your account. You can log back in and continue from the save menu.</p></div>` +
-      foot(`<button class="btn" data-action="close-panel">Stay</button>
-        <button class="btn" data-action="save">Save now</button>
-        <button class="btn danger" data-action="confirm-logout">Logout</button>`);
+    const guest = !!isGuest?.();
+    return head(guest ? 'Exit to title' : 'Logout', 'Save first?') + `
+      <div class="panel-body"><p class="hint-line">${guest
+        ? 'Your guest farm is saved locally in this browser. Tap Play as guest anytime to continue, or export a backup before clearing site data.'
+        : 'Your farm is saved locally in this browser under your account. You can log back in and continue from the save menu.'}</p></div>` +
+      foot(`<button class="btn" type="button" data-action="close-panel">Stay</button>
+        <button class="btn" type="button" data-action="save">Save now</button>
+        <button class="btn danger" type="button" data-action="confirm-logout">${guest ? 'Exit to title' : 'Logout'}</button>`);
+  }
+
+  function sprinklerPromptHTML(g, p) {
+    const data = g.data;
+    const s = g.s;
+    const tileObj = g.tile(p.x, p.y)?.object;
+    const tier = Sprinklers.normalizeTier(data, tileObj?.kind === 'sprinkler' ? tileObj.tier : p.tier);
+    const cur = Sprinklers.getTierDef(data, tier);
+    const nextId = Sprinklers.nextTierId(data, tier);
+    const next = nextId ? Sprinklers.getTierDef(data, nextId) : null;
+    const curIcon = tier === 'basic' ? 'sprinkler' : `sprinkler:${tier}`;
+    let body = `<div class="panel-body">
+      <div class="sprinkler-prompt-compare">
+        <div class="sprinkler-prompt-box">
+          ${itemSpriteHTML(data, curIcon)}
+          ${sprinklerGridHTML(data, tier)}
+          <b>${esc(cur.name)}</b>
+          <small>Tier ${cur.tier} · ${esc(cur.patternLabel)}</small>
+        </div>`;
+    let upgradeBtn = '';
+    if (next) {
+      const nextIcon = `sprinkler:${nextId}`;
+      const costStr = Sprinklers.formatCost(data, next.upgradeCost, next.upgradeMaterials);
+      const locked = s.level < next.requiredLevel;
+      const missing = Sprinklers.missingMaterials(s, data, next.upgradeMaterials);
+      const canUp = !locked && s.cash >= next.upgradeCost && !missing.length;
+      const status = locked
+        ? `Unlocks at Level ${next.requiredLevel}`
+        : s.cash < next.upgradeCost
+          ? `Need ${formatMoney(next.upgradeCost)} (have ${formatMoney(s.cash)})`
+          : missing.length
+            ? `Missing ${missing.map((m) => `${m.need - m.have} ${m.name}`).join(', ')}`
+            : 'Ready to upgrade in place!';
+      body += `<div class="sprinkler-prompt-arrow" aria-hidden="true">-&gt;</div>
+        <div class="sprinkler-prompt-box next">
+          ${itemSpriteHTML(data, nextIcon)}
+          ${sprinklerGridHTML(data, nextId)}
+          <b>${esc(next.name)}</b>
+          <small>Tier ${next.tier} · ${esc(next.patternLabel)}</small>
+        </div>
+      </div>
+      <p class="hint-line"><b>Upgrade cost:</b> ${esc(costStr)} (LV ${next.requiredLevel}). ${esc(status)}</p>`;
+      upgradeBtn = `<button class="btn primary" data-action="upgrade-sprinkler-placed" data-x="${p.x}" data-y="${p.y}" ${canUp ? '' : 'disabled'}>Upgrade to ${esc(next.shortName)}</button>`;
+    } else {
+      body += `</div><p class="hint-line">This sprinkler is already at the highest tier.</p>`;
+    }
+    body += `</div>`;
+    return head(cur.name, `Tier ${cur.tier} · placed sprinkler`) + body + foot(`
+      <button class="btn" data-action="close-panel">Cancel</button>
+      <button class="btn" data-action="pickup-sprinkler" data-x="${p.x}" data-y="${p.y}">Pick up</button>
+      ${upgradeBtn}`);
   }
 
   function confirmHTML(p) {
@@ -608,56 +996,90 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         <button class="btn danger" data-action="confirm-yes">Yes, continue</button>`);
   }
 
+  const FOCUSABLE_SEL = 'button:not([disabled]):not(.hidden), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  function getFocusable(root) {
+    return [...root.querySelectorAll(FOCUSABLE_SEL)].filter((el) => {
+      if (el.closest('.hidden')) return false;
+      const r = el.getBoundingClientRect?.();
+      return !r || r.width > 0 || r.height > 0 || el.classList.contains('sr-only');
+    });
+  }
+  function restorePanelFocus() {
+    const opener = panelOpener;
+    panelOpener = null;
+    const target = opener?.isConnected && opener.matches?.('button,a,input,select,textarea,[tabindex]')
+      ? opener
+      : $('hud')?.querySelector('[data-panel="pause"]');
+    target?.focus?.({ preventScroll: true });
+  }
+
   // ---- panel stack --------------------------------------------------------
   function renderPanels() {
     const oldBody=panelLayer.querySelector('.inventory-body'),oldScroll=oldBody?.scrollTop||0;
     const active=document.activeElement,wasInventory=!!oldBody?.contains(active);
     const focusedAction=active?.dataset?.action;
+    const wasInPanel = panelLayer.contains(active);
     // Synchronize through every close/replace/push route, including Escape and
     // backdrop clicks. A covered dialogue remains active until removed.
     getGame()?.setDialogueNpc(stack.find(p => p.name === 'dialogue')?.npc?.id ?? null);
     if (!stack.length) {
+      const hadPanel = !!lastPanelName;
+      lastPanelName = '';
       panelLayer.innerHTML = '';
       panelLayer.classList.add('hidden');
       setInputEnabled?.(true);
+      if (hadPanel) restorePanelFocus();
       return;
     }
     panelLayer.classList.remove('hidden');
     setInputEnabled?.(false);
     const top = stack[stack.length - 1];
-    const wide = ['rebirth', 'journal', 'market'].includes(top.name);
+    const switchedPanel = top.name !== lastPanelName;
+    lastPanelName = top.name;
+    const wide = ['rebirth', 'journal', 'market', 'inventory'].includes(top.name);
     panelLayer.innerHTML = `<div class="panel-backdrop" data-action="close-panel"></div>
       <div class="panel ${wide ? 'wide' : ''} ${top.name === 'levelup' ? 'celebrate' : ''}" role="dialog" aria-modal="true" aria-labelledby="active-panel-title">
         ${panelHTML(top)}</div>`;
-    if(top.name==='inventory'&&!oldBody)panelLayer.querySelector('.inventory-slot')?.focus({preventScroll:true});
+    if(top.name==='inventory'&&!oldBody) {
+      panelLayer.querySelector('.inventory-slot')?.focus({preventScroll:true});
+      return;
+    }
     if(top.name==='inventory'&&oldBody){
       const body=panelLayer.querySelector('.inventory-body');body.scrollTop=oldScroll;
       if(wasInventory){
         const action=[...body.querySelectorAll('.inventory-actions button')].find(b=>b.dataset.action===focusedAction&&!b.disabled);
         const slot=[...body.querySelectorAll('.inventory-slot')].find(b=>b.dataset.inventoryKey===inventorySelection);
         (action||slot)?.focus({preventScroll:true});
+        return;
       }
+    }
+    if (switchedPanel || wasInPanel) {
+      const dlg = panelLayer.querySelector('.panel');
+      const items = dlg ? getFocusable(dlg) : [];
+      const preferred = items.find((el) => !el.classList.contains('btn-icon')) || items[0];
+      preferred?.focus?.({ preventScroll: true });
     }
   }
 
   function openPanel(name, extra = {}) {
     audio?.play('click');
-    if(name==='inventory'&&!panelLayer.querySelector('.inventory-body'))inventoryOpener=document.activeElement;
+    hotbarPickItem = null;
+    inventorySwapSource = null;
+    if (hotbarEditMode) { hotbarEditMode = false; hotbarEditSource = null; renderHotbar(); }
+    if (!stack.length) panelOpener = document.activeElement;
     if (name === 'market') tab = 'sell';
     if (name === 'rebirth') rebirthStep = 0;
     if (name === 'dialogue') dialogueLine = 0;
+    if (name === 'backup') { backupStatus = { text: '', error: false }; pendingImport = null; }
+    if (name === 'pause') onSave?.(true);
     stack = [{ name, ...extra }];
     renderPanels();
   }
   function closePanel() {
     if (!stack.length) return;
-    const wasInventory=stack.at(-1)?.name==='inventory';
+    if (stack.at(-1)?.name === 'inventory') { hotbarPickItem = null; inventorySwapSource = null; }
     stack.pop();
     renderPanels();
-    if(wasInventory){
-      const target=inventoryOpener?.isConnected&&inventoryOpener.matches('button,a,input,[tabindex]')?inventoryOpener:$('hud').querySelector('[data-panel="pause"]');
-      target?.focus({preventScroll:true});
-    }
   }
   function togglePanel(name) {
     if (stack.length && stack[stack.length - 1].name === name) closePanel();
@@ -671,12 +1093,17 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
 
   function handleEscape() {
     if (stack.length) closePanel();
-    else openPanel('pause');
+    else if (hotbarEditMode) {
+      hotbarEditMode = false;
+      hotbarEditSource = null;
+      renderHotbar();
+    } else openPanel('pause');
   }
 
   function showLevelUp(info) { pushPanel('levelup', { info }); }
   function showDialogue(npc) { openPanel('dialogue', { npc }); }
   function showConfirm(payload) { confirmState = payload || null; openPanel('confirm', payload); }
+  function showSprinklerPrompt(payload) { openPanel('sprinklerPrompt', payload); }
   function showDay(info) { showBanner(`DAY ${info.day}  ·  ${info.season.toUpperCase()}${info.weather ? `  ·  ${info.weather.toUpperCase()}` : ''}`); }
 
   // ---- actions ------------------------------------------------------------
@@ -688,22 +1115,119 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       case 'open-panel': openPanel(d.panel); return;
       case 'tab': tab = d.tab; audio?.play('click'); renderPanels(); return;
       case 'inspect-item': inspectItem(d.inventoryKey); return;
-      case 'inventory-equip': g.setTool(Number(d.index)); break;
+      case 'inventory-equip': {
+        const id = d.hotbarId;
+        if (id) {
+          const activeId = g.s.activeTool === null ? null : g.s.hotbar?.[g.s.activeTool] ?? null;
+          if (activeId === id) g.unequip();
+          else g.equipHotbarItem(id);
+        } else {
+          g.setTool(Number(d.index));
+        }
+        break;
+      }
+      case 'toggle-hotbar-pick':
+        hotbarPickItem = hotbarPickItem === d.hotbarId ? null : d.hotbarId;
+        inventorySwapSource = null;
+        audio?.play('click');
+        renderPanels();
+        if (hotbarPickItem) panelLayer.querySelector('.picker-slot')?.focus({ preventScroll: true });
+        return;
+      case 'cancel-hotbar-pick':
+        hotbarPickItem = null;
+        audio?.play('click');
+        renderPanels();
+        return;
+      case 'assign-hotbar-slot':
+        g.setHotbarSlot(Number(d.slotIndex), d.hotbarId || hotbarPickItem);
+        hotbarPickItem = null;
+        inventorySwapSource = null;
+        break;
+      case 'assign-next-free':
+        g.assignToNextFreeHotbarSlot(d.hotbarId);
+        hotbarPickItem = null;
+        break;
+      case 'clear-hotbar-slot':
+        g.clearHotbarSlot(Number(d.slotIndex));
+        if (inventorySwapSource === Number(d.slotIndex)) inventorySwapSource = null;
+        break;
+      case 'inventory-hotbar-click': {
+        const idx = Number(d.slotIndex);
+        if (inventorySwapSource === null) {
+          inventorySwapSource = idx;
+          audio?.play('click');
+          renderPanels();
+          return;
+        }
+        if (inventorySwapSource === idx) {
+          inventorySwapSource = null;
+          audio?.play('click');
+          renderPanels();
+          return;
+        }
+        g.swapHotbarSlots(inventorySwapSource, idx);
+        inventorySwapSource = null;
+        break;
+      }
+      case 'reset-hotbar':
+        g.resetHotbar();
+        hotbarPickItem = null;
+        inventorySwapSource = null;
+        hotbarEditSource = null;
+        break;
+      case 'hotbar-prev': pageHotbar(-1); return;
+      case 'hotbar-next': pageHotbar(1); return;
+      case 'toggle-hotbar-edit':
+        hotbarEditMode = !hotbarEditMode;
+        hotbarEditSource = null;
+        audio?.play('click');
+        renderHotbar();
+        return;
+      case 'hotbar-edit-clear':
+        if (hotbarEditSource !== null) {
+          g.clearHotbarSlot(hotbarEditSource);
+          hotbarEditSource = null;
+        }
+        renderHotbar();
+        return;
+      case 'hotbar-slot': {
+        const idx = Number(d.index);
+        if (hotbarEditMode) {
+          if (hotbarEditSource === null) {
+            hotbarEditSource = idx;
+            audio?.play('click');
+            renderHotbar();
+          } else if (hotbarEditSource === idx) {
+            hotbarEditSource = null;
+            audio?.play('click');
+            renderHotbar();
+          } else {
+            g.swapHotbarSlots(hotbarEditSource, idx);
+            hotbarEditSource = null;
+            refresh();
+          }
+          return;
+        }
+        g.setTool(idx);
+        refresh();
+        return;
+      }
       case 'set-tool': g.setTool(Number(d.index)); refresh(); return;
+      case 'unequip': g.unequip(); refresh(); return;
       case 'select-seed': g.setSelectedSeed(d.id); break;
       case 'select-fert': g.setSelectedFertilizer(d.tier); break;
-      case 'select-sprinkler':
-        g.setPlacingSprinkler(true);
-        closePanel();
-        toast('Sprinkler selected. Walk to an owned empty tile and press E to place it. Press 1-7 to cancel.');
-        return;
       case 'sell': g.sellCrop(d.id, Number(d.qty)); break;
       case 'sell-all': g.sellAll(); break;
       case 'sell-resource': g.sellResource(d.id, Number(d.qty)); break;
       case 'buy-seed': g.buySeed(d.id, Number(d.qty)); break;
       case 'buy-fert': g.buyFertilizer(d.tier, Number(d.qty)); break;
       case 'buy-energy-drink': g.buyEnergyDrink(Number(d.qty)); break;
-      case 'buy-sprinkler': g.buySprinkler(); break;
+      case 'buy-sprinkler': g.buySprinkler(d.tier || 'basic'); break;
+      case 'upgrade-sprinkler-inv': g.upgradeInventorySprinkler(d.tier || 'basic'); break;
+      case 'pickup-sprinkler': g.pickupSprinkler(Number(d.x), Number(d.y)); closePanel(); return;
+      case 'upgrade-sprinkler-placed':
+        if (g.upgradePlacedSprinkler(Number(d.x), Number(d.y))) closePanel();
+        return;
       case 'drink-energy': g.drinkEnergy(); break;
       case 'buy-upgrade': g.buyUpgrade(d.tool); break;
       case 'buy-compost-upgrade': g.buyCompostUpgrade(); break;
@@ -718,7 +1242,65 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       case 'collect-compost': g.collectCompost(); break;
       case 'deliver-request': g.completeRequest(d.id); break;
       case 'sleep': closePanel(); g.sleep(); return;
-      case 'save': onSave?.(false); toast('Game saved.'); break;
+      case 'save': onSave?.(false); if (stack.length) renderPanels(); return;
+      case 'open-slots':
+        stack = [];
+        renderPanels();
+        onOpenSlots?.();
+        return;
+      case 'dismiss-save-reminder':
+        markLocalSaveReminderSeen();
+        document.querySelectorAll('[data-save-reminder]').forEach((n) => n.classList.add('hidden'));
+        if (stack.length && stack.at(-1)?.name === 'pause') renderPanels();
+        return;
+      case 'export-save-file': {
+        const info = getSlotInfo?.() || { username: 'guest', slot: 0 };
+        const json = serializeSave(g.toJSON());
+        const ok = downloadTextFile(saveExportFilename(info.username, info.slot, g.s), json);
+        backupStatus = ok
+          ? { text: 'Downloaded save backup file.', error: false }
+          : { text: 'Could not start file download. Try Copy save text.', error: true };
+        renderPanels();
+        return;
+      }
+      case 'export-save-copy': {
+        const json = serializeSave(g.toJSON());
+        copyTextToClipboard(json).then((ok) => {
+          backupStatus = ok
+            ? { text: 'Copied save text to clipboard.', error: false }
+            : { text: 'Clipboard blocked — use Download save file instead.', error: true };
+          if (stack.at(-1)?.name === 'backup') renderPanels();
+        });
+        return;
+      }
+      case 'validate-import-text': {
+        const ta = panelLayer.querySelector('#import-save-text');
+        const res = validateSaveText(ta?.value || '', g.data, sanitizeState);
+        if (!res.ok) {
+          pendingImport = null;
+          backupStatus = { text: res.error, error: true };
+        } else {
+          pendingImport = res;
+          backupStatus = { text: 'Save validated. Confirm below to replace this slot.', error: false };
+        }
+        renderPanels();
+        return;
+      }
+      case 'confirm-import-save': {
+        if (!pendingImport) return;
+        const chosen = pendingImport.state;
+        pendingImport = null;
+        backupStatus = { text: '', error: false };
+        stack = [];
+        renderPanels();
+        onImportSave?.(chosen);
+        return;
+      }
+      case 'cancel-import-save':
+        pendingImport = null;
+        backupStatus = { text: 'Import cancelled.', error: false };
+        renderPanels();
+        return;
       case 'set-zoom': {
         const next = Number(d.zoom);
         if (!isValidZoom(next)) return;
@@ -728,6 +1310,60 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         refresh();
         return;
       }
+      case 'set-text-size': {
+        if (!isValidTextSize(d.size)) return;
+        settings.textSize = d.size;
+        onSettingsChange?.();
+        renderPanels();
+        refresh();
+        return;
+      }
+      case 'set-touch-mode': {
+        if (!isValidTouchMode(d.mode)) return;
+        settings.touchMode = d.mode;
+        onSettingsChange?.();
+        renderPanels();
+        return;
+      }
+      case 'set-minimap': {
+        if (!isValidMinimapMode(d.mode)) return;
+        settings.minimap = d.mode;
+        onSettingsChange?.();
+        renderPanels();
+        syncLayoutUI();
+        return;
+      }
+      case 'set-quality': {
+        if (!isValidRenderQuality(d.quality)) return;
+        settings.renderQuality = d.quality;
+        onSettingsChange?.();
+        renderPanels();
+        return;
+      }
+      case 'toggle-minimap': {
+        const currentlyVisible = resolveMinimapVisible(settings.minimap);
+        settings.minimap = currentlyVisible ? 'off' : 'on';
+        audio?.play('click');
+        onSettingsChange?.();
+        syncLayoutUI();
+        if (stack.length) renderPanels();
+        return;
+      }
+      case 'toggle-fullscreen': {
+        if (!isFullscreenSupported()) return;
+        const target = document.documentElement;
+        const op = isFullscreenActive()
+          ? (document.exitFullscreen?.() || document.webkitExitFullscreen?.())
+          : (target.requestFullscreen?.({ navigationUI: 'hide' }) || target.webkitRequestFullscreen?.());
+        Promise.resolve(op).catch(() => {}).finally(() => {
+          syncLayoutUI();
+          if (stack.length) renderPanels();
+        });
+        return;
+      }
+      case 'dismiss-rotate-hint':
+        rotateHint?.classList?.add('dismissed');
+        return;
       case 'toggle-mute':
         settings.muted = !settings.muted;
         audio?.setMuted(settings.muted);
@@ -776,6 +1412,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     if (key === 'muted') { settings.muted = checked; audio?.setMuted(checked); }
     if (key === 'ambient') { settings.ambient = checked; audio?.setAmbient(checked); }
     if (key === 'reducedMotion') settings.reducedMotion = checked;
+    if (key === 'leftHanded') settings.leftHanded = checked;
     onSettingsChange?.();
     // Re-render only for checkboxes so the volume slider keeps its drag focus.
     if (key !== 'volume') renderPanels();
@@ -814,7 +1451,30 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const el = e.target.closest('input[type="range"][data-input]');
     if (el) handleInput(el);
   });
-  panelLayer.addEventListener('change', (e) => {
+  panelLayer.addEventListener('change', async (e) => {
+    const fileInput = e.target.closest('#import-save-file');
+    if (fileInput) {
+      const file = fileInput.files?.[0];
+      fileInput.value = '';
+      const g = getGame();
+      if (!file || !g) return;
+      try {
+        const text = await file.text();
+        const res = validateSaveText(text, g.data, sanitizeState);
+        if (!res.ok) {
+          pendingImport = null;
+          backupStatus = { text: res.error, error: true };
+        } else {
+          pendingImport = res;
+          backupStatus = { text: 'File validated. Confirm below to replace this slot.', error: false };
+        }
+      } catch {
+        pendingImport = null;
+        backupStatus = { text: 'Could not read the selected file.', error: true };
+      }
+      renderPanels();
+      return;
+    }
     const el = e.target.closest('input[type="checkbox"][data-input]');
     if (el) handleInput(el);
   });
@@ -822,14 +1482,139 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const el = e.target.closest('[data-action]');
     if (el) handleAction(el.dataset.action, el.dataset, el);
   });
-  hotbar.addEventListener('click', (e) => {
+  hotbarBar.addEventListener('click', (e) => {
+    if (suppressNextHotbarClick) { suppressNextHotbarClick = false; return; }
     const el = e.target.closest('[data-action]');
     if (el) handleAction(el.dataset.action, el.dataset, el);
   });
+  // Keep keyboard Tab focus trapped inside any active modal dialog.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || !stack.length || panelLayer.classList.contains('hidden')) return;
+    const dlg = panelLayer.querySelector('.panel');
+    if (!dlg) return;
+    const items = getFocusable(dlg);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey) {
+      if (document.activeElement === first || !dlg.contains(document.activeElement)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (document.activeElement === last || !dlg.contains(document.activeElement)) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
+  rotateHint?.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-action]');
+    if (el) handleAction(el.dataset.action, el.dataset, el);
+  });
+  saveReminderFloat?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-action="dismiss-save-reminder"]')) {
+      markLocalSaveReminderSeen();
+      document.querySelectorAll('[data-save-reminder]').forEach((n) => n.classList.add('hidden'));
+      if (stack.length && stack.at(-1)?.name === 'pause') renderPanels();
+    }
+  });
+
+  // Mobile/touch long-press on a hotbar slot enters Edit mode for that slot.
+  // Moving the pointer cancels it so horizontal scrolling remains smooth.
+  const cancelLongPress = () => {
+    if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+    longPressStart = null;
+  };
+  hotbar.addEventListener('pointerdown', (e) => {
+    if (hotbarEditMode || e.button > 0) return;
+    const slot = e.target.closest('.slot[data-index]');
+    if (!slot) return;
+    cancelLongPress();
+    const idx = Number(slot.dataset.index);
+    longPressStart = { x: e.clientX, y: e.clientY, idx };
+    longPressTimer = setTimeout(() => {
+      longPressTimer = null;
+      longPressStart = null;
+      hotbarEditMode = true;
+      hotbarEditSource = idx;
+      suppressNextHotbarClick = true;
+      audio?.play('click');
+      renderHotbar();
+    }, 450);
+  });
+  hotbar.addEventListener('pointermove', (e) => {
+    if (!longPressStart) return;
+    if (Math.hypot(e.clientX - longPressStart.x, e.clientY - longPressStart.y) > 8) cancelLongPress();
+  });
+  hotbar.addEventListener('pointerup', cancelLongPress);
+  hotbar.addEventListener('pointercancel', cancelLongPress);
+  hotbar.addEventListener('scroll', () => { cancelLongPress(); updateHotbarArrows(); }, { passive: true });
+
+  // Desktop drag-and-drop: drag inventory items onto hotbar slots, or drag
+  // hotbar slots onto each other to move/swap.
+  function clearDropTargets() {
+    for (const el of document.querySelectorAll('.drop-target')) el.classList.remove('drop-target');
+  }
+  function wireHotbarDrag(root) {
+    root.addEventListener('dragstart', (e) => {
+      cancelLongPress();
+      const inv = e.target.closest('.inventory-slot[data-hotbar-id]');
+      const slot = e.target.closest('[data-drop-slot]');
+      if (inv) {
+        dragPayload = { kind: 'item', itemId: inv.dataset.hotbarId };
+        e.dataTransfer?.setData('text/plain', inv.dataset.hotbarId);
+        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copyMove';
+      } else if (slot && !slot.classList.contains('empty')) {
+        const from = Number(slot.dataset.dropSlot);
+        dragPayload = { kind: 'slot', from };
+        e.dataTransfer?.setData('text/plain', String(from));
+        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+      } else {
+        dragPayload = null;
+      }
+    });
+    root.addEventListener('dragover', (e) => {
+      if (!dragPayload) return;
+      const target = e.target.closest('[data-drop-slot]');
+      if (!target) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = dragPayload.kind === 'slot' ? 'move' : 'copy';
+      clearDropTargets();
+      target.classList.add('drop-target');
+    });
+    root.addEventListener('dragleave', (e) => {
+      const target = e.target.closest('[data-drop-slot]');
+      if (target && !target.contains(e.relatedTarget)) target.classList.remove('drop-target');
+    });
+    root.addEventListener('drop', (e) => {
+      const target = e.target.closest('[data-drop-slot]');
+      clearDropTargets();
+      if (!dragPayload || !target) { dragPayload = null; return; }
+      e.preventDefault();
+      const g = getGame();
+      const to = Number(target.dataset.dropSlot);
+      const payload = dragPayload;
+      dragPayload = null;
+      if (!g) return;
+      if (payload.kind === 'item') g.setHotbarSlot(to, payload.itemId);
+      else if (payload.kind === 'slot') g.swapHotbarSlots(payload.from, to);
+      hotbarPickItem = null;
+      inventorySwapSource = null;
+      refresh();
+      if (stack.length) renderPanels();
+    });
+    root.addEventListener('dragend', () => { dragPayload = null; clearDropTargets(); });
+  }
+  wireHotbarDrag(panelLayer);
+  wireHotbarDrag(hotbar);
+
+  function showSaveReminderIfNeeded(show = true) {
+    if (!saveReminderFloat) return;
+    saveReminderFloat.classList.toggle('hidden', !show || hasSeenLocalSaveReminder());
+  }
 
   return {
-    refresh, refreshClock, toast, showBanner, openPanel, closePanel, togglePanel,
-    pushPanel, handleEscape, isPanelOpen, showLevelUp, showDialogue, showConfirm, showDay,
-    renderPanels, refreshTheme: () => { if (stack.length) renderPanels(); }
+    refresh, refreshClock, syncLayoutUI, toast, showBanner, openPanel, closePanel, togglePanel,
+    pushPanel, handleEscape, isPanelOpen, showLevelUp, showDialogue, showConfirm, showSprinklerPrompt, showDay,
+    renderPanels, showSaveReminderIfNeeded, refreshTheme: () => { if (stack.length) renderPanels(); }
   };
 }

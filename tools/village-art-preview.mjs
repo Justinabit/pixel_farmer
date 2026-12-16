@@ -30,5 +30,5 @@ for(const [row,season]of ['Spring','Summer','Autumn','Winter'].entries()){
  }
 }
 label('NIGHT + WINTER',644,480);ctx.drawImage(buildings.structure(house,'Winter',true).canvas,644,500,256,256);
-mkdirSync(new URL('screenshots/phase6/',root),{recursive:true});
-writeFileSync(new URL('screenshots/phase6/original-art.png',root),encodePNG(canvas.width,canvas.height,canvas.data));
+mkdirSync(new URL('docs/screenshots/phase6/',root),{recursive:true});
+writeFileSync(new URL('docs/screenshots/phase6/original-art.png',root),encodePNG(canvas.width,canvas.height,canvas.data));

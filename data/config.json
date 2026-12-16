@@ -86,7 +86,7 @@
     { "id": "chop2", "stat": "chopped", "target": 2, "desc": "Chop 2 trees or branches with the Axe", "hint": "The forest to the north is full of wood. Trees take several swings.", "reward": { "cash": 80, "xp": 30 } },
     { "id": "mine2", "stat": "mined", "target": 2, "desc": "Break 2 rocks with the Pickaxe", "hint": "Rocks hide stone — and sometimes seeds.", "reward": { "cash": 80, "xp": 30 } },
     { "id": "forage3", "stat": "foraged", "target": 3, "desc": "Gather 3 wild plants", "hint": "Wild flowers and herbs spawn daily around the forest and village.", "reward": { "cash": 60, "xp": 40 } },
-    { "id": "earn500", "stat": "earned", "target": 500, "desc": "Earn 500g total and settle into valley life", "hint": "Bigger fields, better crops and tool upgrades all pay off.", "reward": { "cash": 200, "xp": 100 } }
+    { "id": "earn500", "stat": "earned", "target": 500, "desc": "Earn 500g total and settle into valley life", "hint": "Bigger fields, better crops, tool upgrades and upgraded sprinklers (Basic, Improved, Advanced at the market) all pay off.", "reward": { "cash": 200, "xp": 100 } }
   ],
   "compost": { "delayDays": 2, "qualityThreshold": 120, "maxJobs": 8 },
   "economy": { "priceFluctuation": 0.2 },
@@ -106,6 +106,7 @@
   },
   "autosaveMinutes": 3,
   "tools": { "baseArea": { "w": 1, "h": 1 } },
+  "hotbarSize": 9,
   "hotbar": ["axe", "pickaxe", "hoe", "wateringCan", "scythe", "seed", "fertilizer"],
-  "fx": { "floatLife": 1.35, "particleLife": 0.75 }
+  "fx": { "floatLife": 2.2, "particleLife": 0.75 }
 }

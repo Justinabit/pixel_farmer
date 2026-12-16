@@ -1,6 +1,6 @@
 // Close-up contact sheet for the farmer sheet integration.
 // Usage: node tools/player-check.mjs
-// Writes screenshots/raw/player-*.png: frame grid, holdings per direction and
+// Writes docs/screenshots/raw/player-*.png: frame grid, holdings per direction and
 // a tree-overlap / zoom sanity strip. Headless only, no browser needed.
 
 import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -67,7 +67,7 @@ const label = (ctx, text, x, y, color = theme['--color-white']) => {
     }
   }
   writeFileSync(join(outDir, 'player-frames.png'), encodePNG(canvas.width, canvas.height, canvas.data));
-  console.log('wrote screenshots/raw/player-frames.png');
+  console.log('wrote docs/screenshots/raw/player-frames.png');
 }
 
 // ---- 2. in-world close-ups -------------------------------------------------
@@ -138,7 +138,7 @@ function toolSheet(name, withSwing) {
     });
   });
   writeFileSync(join(outDir, `player-${name}.png`), encodePNG(canvas.width, canvas.height, canvas.data));
-  console.log(`wrote screenshots/raw/player-${name}.png`);
+  console.log(`wrote docs/screenshots/raw/player-${name}.png`);
 }
 
 toolSheet('tools-held', false);
@@ -156,7 +156,7 @@ toolSheet('tools-swing', true);
   const view = { x: (treeTile.x - 5) * 16, y: (treeTile.y - 6) * 16, w: 12 * 16, h: 12 * 16 };
   const shot = scene(game, view, [{ kind: 'swing', tool: 'axe', life: 0.12, maxLife: 0.3 }]);
   writeFileSync(join(outDir, 'player-behind-tree.png'), encodePNG(shot.width, shot.height, shot.data));
-  console.log('wrote screenshots/raw/player-behind-tree.png');
+  console.log('wrote docs/screenshots/raw/player-behind-tree.png');
 
   // Integer nearest-neighbour zoom of the same view for 2x/3x/4x comparison.
   const scales = [2, 3, 4];
@@ -173,7 +173,7 @@ toolSheet('tools-swing', true);
     label(ctx, `${scale}X / INTEGER SCALE`, x + 4, 8, theme['--color-gold']);
   });
   writeFileSync(join(outDir, 'player-zoom.png'), encodePNG(canvas.width, canvas.height, canvas.data));
-  console.log('wrote screenshots/raw/player-zoom.png');
+  console.log('wrote docs/screenshots/raw/player-zoom.png');
 }
 
 // ---- 4. renderer-level screenshots: zoom, night rain, mobile --------------
@@ -202,6 +202,6 @@ toolSheet('tools-swing', true);
     // Let the camera settle and the weather particles populate.
     for (let i = 1; i <= 90; i++) renderer.render(game, 1000 + i * 16, []);
     writeFileSync(join(outDir, `${spec.name}.png`), encodePNG(canvas.width, canvas.height, canvas.data));
-    console.log(`wrote screenshots/raw/${spec.name}.png (scale ${renderer.scale}, view ${renderer.viewport.w}x${renderer.viewport.h})`);
+    console.log(`wrote docs/screenshots/raw/${spec.name}.png (scale ${renderer.scale}, view ${renderer.viewport.w}x${renderer.viewport.h})`);
   }
 }

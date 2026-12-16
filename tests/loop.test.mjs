@@ -461,7 +461,7 @@ console.log('--- 13c. sprinklers ---------------------------------------------')
   ok(!sg.buySprinkler(), 'the market gates sprinklers at level 3');
   sg.s.level = 3;
   ok(sg.buySprinkler(), 'sprinkler bought at level 3');
-  eq([sg.s.cash, sg.s.resources.stone, sg.s.inventory.sprinklers], [0, 0, 1],
+  eq([sg.s.cash, sg.s.resources.stone, sg.s.inventory.sprinklers.basic], [0, 0, 1],
     'cash and stone are deducted and the sprinkler is stored');
   ok(!sg.buySprinkler(), 'a second buy without resources is rejected');
 
@@ -486,14 +486,15 @@ console.log('--- 13c. sprinklers ---------------------------------------------')
   ok(!sg.placeSprinklerAt(place.neighbours[0].x, place.neighbours[0].y),
     'a sprinkler cannot be placed on tilled soil');
   ok(!sg.placeSprinklerAt(25, 16), 'a sprinkler cannot be placed outside an owned field');
-  eq(sg.s.inventory.sprinklers, 1, 'a rejected placement does not consume the sprinkler');
+  eq(sg.s.inventory.sprinklers.basic, 1, 'a rejected placement does not consume the sprinkler');
 
   sg.s.player = { x: place.x + 0.5, y: place.y + 1.5, dir: 'up' };
-  ok(sg.setPlacingSprinkler(true), 'placement mode entered');
-  eq(sg.hint(), 'E  Place Sprinkler (owned empty tile)', 'placement hint is shown');
+  sg.setHotbarSlot(8, 'sprinkler');
+  ok(sg.setTool(8, { toggle: false }), 'sprinkler equipped from hotbar');
+  eq(sg.hint(), 'E  Place Basic Sprinkler (waters 4 tiles)', 'placement hint is shown');
   ok(sg.requestInteract(), 'E places the sprinkler');
   eq(idx(sg, place.x, place.y).object?.kind, 'sprinkler', 'sprinkler object is on the tile');
-  eq(sg.s.inventory.sprinklers, 0, 'the placed sprinkler is consumed');
+  eq(sg.s.inventory.sprinklers.basic, 0, 'the placed sprinkler is consumed');
   ok(!sg.blocked(place.x + 0.5, place.y + 0.5), 'a sprinkler tile stays walkable');
   ok(!sg.isTillable(place.x, place.y), 'a sprinkler tile cannot be tilled');
 
@@ -509,10 +510,20 @@ console.log('--- 13c. sprinklers ---------------------------------------------')
     'the morning report mentions the sprinklers');
 
   sg.s.player = { x: place.x + 0.5, y: place.y + 1.5, dir: 'up' };
-  eq(sg.hint(), 'E  Pick up Sprinkler', 'a placed sprinkler offers pickup');
-  sg.interact();
+  sg.setTool(0, { toggle: false });
+  eq(sg.hint(), 'Basic Sprinkler — unequip tools to pick up', 'equipped tool prompts to unequip before pickup');
+  ok(!sg.requestInteract(), 'cannot pick up sprinkler with a tool equipped');
+  eq(toasts.at(-1), 'Unequip tools to pick up the sprinkler', 'consistent unequip toast shown');
+  ok(idx(sg, place.x, place.y).object?.kind === 'sprinkler', 'sprinkler stays placed when tool is equipped');
+  sg.unequip();
+  eq(sg.hint(), 'E  Pick up or upgrade Basic Sprinkler', 'empty hands facing an upgradable placed sprinkler offers pickup or upgrade');
+  const prompts = [];
+  sg.on('sprinklerPrompt', (p) => prompts.push(p));
+  ok(sg.requestInteract(), 'E with empty hands opens sprinkler prompt on Basic sprinkler');
+  eq(prompts.length, 1, 'sprinklerPrompt event emitted');
+  ok(sg.pickupSprinkler(place.x, place.y), 'pickup removes the sprinkler');
   eq(idx(sg, place.x, place.y).object, null, 'the sprinkler is removed from the tile');
-  eq(sg.s.inventory.sprinklers, 1, 'the sprinkler returns to the inventory');
+  eq(sg.s.inventory.sprinklers.basic, 1, 'the sprinkler returns to the inventory');
 }
 
 console.log('--- 14. save / load round trip ------------------------------------');

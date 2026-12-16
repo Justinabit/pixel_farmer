@@ -82,8 +82,19 @@ const sourceFiles = [...walk('src'), ...walk('styles'), ...walk('data'), 'index.
 for (const file of sourceFiles) {
   const text = read(file);
   if (file !== 'styles/theme.css') {
-    ok(!/#[0-9a-fA-F]{3,8}\b/.test(text), `${file} contains no literal hex color`);
-    ok(!/\b(?:rgb|rgba|hsl|hsla)\s*\(\s*\d/.test(text), `${file} contains no literal numeric color`);
+    // <meta name="theme-color"> cannot use CSS var(); verify it matches a @theme
+    // token exactly, then strip only that meta tag before checking literal hexes.
+    let checkText = text;
+    if (file === 'index.html') {
+      const themeMetaRe = /<meta\s+name="theme-color"\s+content="(#[0-9a-fA-F]{6})"\s*\/?>/g;
+      for (const m of text.matchAll(themeMetaRe)) {
+        ok(Object.values(atTheme).includes(m[1].toLowerCase()),
+          `index.html theme-color ${m[1]} matches a styles/theme.css @theme token`);
+      }
+      checkText = text.replace(themeMetaRe, '');
+    }
+    ok(!/#[0-9a-fA-F]{3,8}\b/.test(checkText), `${file} contains no literal hex color`);
+    ok(!/\b(?:rgb|rgba|hsl|hsla)\s*\(\s*\d/.test(checkText), `${file} contains no literal numeric color`);
   }
   ok(!/(?:linear|radial|conic)-gradient\s*\(/.test(text), `${file} contains no CSS gradient`);
   ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(text), `${file} contains no emoji icon`);
@@ -132,9 +143,15 @@ const mediaOf = (css, marker) => {
   }
   return '';
 };
+const themeCss = read('styles/theme.css');
+const textTokens = Object.fromEntries(
+  [...themeCss.matchAll(/(--text-[a-z0-9]+)\s*:\s*calc\(\s*([\d.]+)px/g)].map((m) => [m[1], parseFloat(m[2])])
+);
 const px = (body, prop) => {
   const m = new RegExp(prop + '\\s*:\\s*([\\d.]+)px').exec(body);
-  return m ? parseFloat(m[1]) : 0;
+  if (m) return parseFloat(m[1]);
+  const vm = new RegExp(prop + '\\s*:\\s*var\\((--text-[a-z0-9]+)\\)').exec(body);
+  return vm && textTokens[vm[1]] ? textTokens[vm[1]] : 0;
 };
 const hudRule = ruleOf(mainCss, '#hud');
 const chipRule = ruleOf(mainCss, '.hud-chip');

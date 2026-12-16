@@ -13,12 +13,83 @@
     "note": "Restores energy, up to your maximum."
   },
   "sprinkler": {
-    "name": "Sprinkler",
+    "name": "Basic Sprinkler",
     "cost": 150,
     "stoneCost": 10,
     "requiredLevel": 3,
     "swatch": "--color-water-4",
-    "note": "Waters the four adjacent tilled tiles every morning. Place it on an owned, empty tile; pick it up again anytime."
+    "note": "Waters the 4 adjacent tilled tiles every morning. Place it on an owned, empty tile; unequip tools to pick it up or upgrade it."
+  },
+  "sprinklerOrder": ["basic", "improved", "advanced"],
+  "sprinklers": {
+    "basic": {
+      "id": "basic",
+      "name": "Basic Sprinkler",
+      "shortName": "Basic",
+      "tier": 1,
+      "patternLabel": "Cross (4 tiles)",
+      "radius": 1,
+      "tiles": 4,
+      "offsets": [[0, -1], [1, 0], [0, 1], [-1, 0]],
+      "cost": 150,
+      "stoneCost": 10,
+      "materials": { "stone": 10 },
+      "requiredLevel": 3,
+      "upgradeFrom": null,
+      "upgradeCost": 0,
+      "upgradeMaterials": {},
+      "swatch": "--color-water-4",
+      "tintToken": "--color-water-4",
+      "note": "Waters the 4 adjacent tilled tiles every morning. Single straight post and T-bar head."
+    },
+    "improved": {
+      "id": "improved",
+      "name": "Improved Sprinkler",
+      "shortName": "Improved",
+      "tier": 2,
+      "patternLabel": "3x3 (8 tiles)",
+      "radius": 1,
+      "tiles": 8,
+      "offsets": [
+        [-1, -1], [0, -1], [1, -1],
+        [-1, 0],           [1, 0],
+        [-1, 1],  [0, 1],  [1, 1]
+      ],
+      "cost": 400,
+      "materials": { "stone": 20, "wood": 15 },
+      "requiredLevel": 5,
+      "upgradeFrom": "basic",
+      "upgradeCost": 250,
+      "upgradeMaterials": { "stone": 10, "wood": 15 },
+      "swatch": "--color-wood-4",
+      "tintToken": "--color-leaf",
+      "note": "Waters all 8 surrounding tilled tiles (3x3) every morning. Wide stepped base with a 4-nozzle cross head."
+    },
+    "advanced": {
+      "id": "advanced",
+      "name": "Advanced Sprinkler",
+      "shortName": "Advanced",
+      "tier": 3,
+      "patternLabel": "5x5 (24 tiles)",
+      "radius": 2,
+      "tiles": 24,
+      "offsets": [
+        [-2, -2], [-1, -2], [0, -2], [1, -2], [2, -2],
+        [-2, -1], [-1, -1], [0, -1], [1, -1], [2, -1],
+        [-2, 0],  [-1, 0],           [1, 0],  [2, 0],
+        [-2, 1],  [-1, 1],  [0, 1],  [1, 1],  [2, 1],
+        [-2, 2],  [-1, 2],  [0, 2],  [1, 2],  [2, 2]
+      ],
+      "cost": 900,
+      "materials": { "stone": 35, "wood": 30, "fiber": 25 },
+      "requiredLevel": 8,
+      "upgradeFrom": "improved",
+      "upgradeCost": 500,
+      "upgradeMaterials": { "stone": 15, "wood": 15, "fiber": 25 },
+      "swatch": "--color-gold",
+      "tintToken": "--color-gold",
+      "note": "Waters all 24 surrounding tilled tiles (5x5) every morning. Tripod pedestal with a crowned turret head."
+    }
   },
   "fertilizers": {
     "basic": {
