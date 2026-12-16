@@ -81,7 +81,7 @@ export function zoomControlsHTML(settings = {}) {
 const token = (t) => (TOKEN_SET.has(t) ? t : '--color-ink');
 const swatch = (t) => `<span class="swatch" style="background:var(${token(t)})"></span>`;
 
-export function createUI({ getGame, settings, audio, onSave, onLogout, onSettingsChange, setInputEnabled }) {
+export function createUI({ getGame, settings, audio, pwa, onSave, onLogout, onSettingsChange, setInputEnabled }) {
   const $ = (id) => document.getElementById(id);
   const panelLayer = $('panel-layer');
   const toastLayer = $('toast-layer');
@@ -704,6 +704,8 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const fsBtn = isFullscreenSupported()
       ? `<button class="btn" type="button" data-action="toggle-fullscreen">${isFullscreenActive() ? 'Exit fullscreen' : 'Fullscreen'}</button>`
       : '';
+    const installBtn = `<button class="btn ${pwa?.canInstall?.() ? '' : 'hidden'}" type="button" data-pwa-install data-action="install-app">Install app</button>`;
+    const iosHint = `<div class="install-hint ${pwa?.shouldShowIosHint?.() ? '' : 'hidden'}" data-ios-install-hint><p>Install: tap Share, then Add to Home Screen.</p><button class="btn small" type="button" data-action="dismiss-ios-install" aria-label="Dismiss install tip">Hide</button></div>`;
     return head('Paused', `Day ${s.time.day}, ${g.seasonName()} · ${Time.dayPhase(s).name} · ${formatClock(s.time.minutes)}`) + `
       <div class="panel-body">
         <div class="pause-summary" aria-label="Farm summary">
@@ -731,6 +733,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <button class="btn" type="button" data-action="toggle-mute">Sound: ${settings.muted ? 'Off' : 'On'}</button>
           <button class="btn" type="button" data-action="toggle-minimap">${mapVisible ? 'Hide map' : 'Show map'}</button>
           ${fsBtn}
+          ${installBtn}
           <button class="btn" type="button" data-action="open-panel" data-panel="settings">Settings</button>
           <button class="btn" type="button" data-action="open-panel" data-panel="journal">Crop Journal</button>
           <button class="btn" type="button" data-action="open-panel" data-panel="requests">Requests</button>
@@ -738,6 +741,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <button class="btn" type="button" data-action="open-panel" data-panel="logout">Logout</button>
         </div>
         <div class="setting pause-text-size"><span>Text size</span>${textSizeControlsHTML(settings)}</div>
+        ${iosHint}
         <h3>Controls</h3>
         <p class="hint-line">WASD / arrows move · E or Space interact (clear, plant, talk, forage) · Q drink Energy Drink · 1-9 equip hotbar slot (press again, 0, or Backspace for empty hands) · I inventory (assign/drag hotbar slots) · G goals · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click or tap a nearby tile to face and interact with it.</p>
       </div>` + foot(`<span class="muted">Pixel Farmer v${APP_VERSION} · progress autosaves on sleep and every few minutes.</span>`);

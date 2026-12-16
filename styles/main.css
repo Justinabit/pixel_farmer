@@ -114,6 +114,15 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--color-gold)
 .auth-intro, .menu-blurb { margin: 0 0 14px; color: var(--color-wood-dark); font-size: var(--text-sm); line-height: var(--leading-body); max-width: var(--measure); }
 .menu-welcome { margin: 4px 0 2px; font-weight: 600; font-size: var(--text-md); }
 .auth-note { font-size: var(--text-sm); color: var(--color-wood-dark); margin: 16px 0 0; line-height: var(--leading-body); max-width: var(--measure); }
+.pwa-install-row { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+.install-hint {
+  margin: 12px 0 0; padding: 8px 10px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: var(--color-white); border: 1px solid var(--color-parchment-edge);
+  color: var(--color-wood-dark);
+}
+.install-hint p { margin: 0; font-size: var(--text-sm); line-height: var(--leading-body); }
+.install-hint .btn { flex-shrink: 0; }
 
 .auth-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
 .tab {
@@ -628,6 +637,34 @@ body.touch-joystick.left-handed #touch-joystick-zone { left: auto; right: 0; }
 }
 .toast.warn { border-color: var(--color-roof-4); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* ---- PWA update banner ---------------------------------------------------- */
+#update-banner {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 90;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
+  width: max-content;
+  max-width: min(460px, calc(100vw - 16px));
+  padding: 6px 10px;
+  background: var(--color-parchment); color: var(--color-ink);
+  border: 3px solid var(--color-wood-1);
+  box-shadow: 0 0 0 2px var(--color-gold), var(--shadow-hard);
+  font-size: var(--text-sm); font-weight: 600; line-height: var(--leading-tight);
+}
+#screen-game:not(.hidden) ~ #update-banner { top: 82px; }
+@media (max-width: 1000px) and (min-width: 721px) and (min-height: 521px) {
+  #screen-game:not(.hidden) ~ #update-banner { top: 108px; }
+}
+@media (max-width: 720px) {
+  #screen-game:not(.hidden) ~ #update-banner { top: max(48px, calc(46px + env(safe-area-inset-top))); }
+}
+@media (max-height: 520px) and (pointer: coarse) {
+  #screen-game:not(.hidden) ~ #update-banner { top: max(40px, calc(38px + env(safe-area-inset-top))); }
+}
+.update-banner-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
 /* ---- rotate hint (only shown when the viewport is truly unusable) --------- */
 #rotate-hint {

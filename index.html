@@ -3,8 +3,31 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="description" content="Pixel Farmer - a client-side pixel-art farming life simulation." />
+  <meta name="description" content="Plant a cozy little corner of the valley, one season at a time. A cozy pixel-art farming life simulation playable offline." />
+  <meta name="theme-color" content="#6b4526" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Pixel Farmer" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Pixel Farmer" />
+  <meta property="og:description" content="Plant a cozy little corner of the valley, one season at a time. A cozy pixel-art farming life simulation playable offline." />
+  <meta property="og:image" content="./assets/icons/og-preview.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Pixel Farmer cozy pixel-art farmhouse and garden" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Pixel Farmer" />
+  <meta name="twitter:description" content="Plant a cozy little corner of the valley, one season at a time. A cozy pixel-art farming life simulation playable offline." />
+  <meta name="twitter:image" content="./assets/icons/og-preview.png" />
+
   <title>Pixel Farmer</title>
+
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png" />
 
   <!-- Pixelify Sans is self-hosted locally via @font-face in styles/theme.css (assets/fonts/). -->
 
@@ -56,6 +79,13 @@
           <button class="btn primary wide" type="submit">Create account</button>
         </form>
 
+        <div class="pwa-install-row hidden" data-pwa-install>
+          <button class="btn wide" type="button" data-action="install-app">Install app</button>
+        </div>
+        <div class="install-hint hidden" data-ios-install-hint>
+          <p>Install: tap Share, then Add to Home Screen.</p>
+          <button class="btn small" type="button" data-action="dismiss-ios-install" aria-label="Dismiss install tip">Hide</button>
+        </div>
         <p class="auth-note">Saves stay safely in this browser on this device.</p>
       </div>
     </div>
@@ -74,7 +104,12 @@
       <p id="menu-error" class="field-error"></p>
       <div class="menu-actions">
         <button class="btn" data-action="new-farm">New Farm</button>
+        <button class="btn hidden" type="button" data-pwa-install data-action="install-app">Install app</button>
         <button class="btn" data-action="logout">Logout</button>
+      </div>
+      <div class="install-hint hidden" data-ios-install-hint>
+        <p>Install: tap Share, then Add to Home Screen.</p>
+        <button class="btn small" type="button" data-action="dismiss-ios-install" aria-label="Dismiss install tip">Hide</button>
       </div>
       <p class="auth-note">Three local save slots, kept on this device.</p>
     </div>
@@ -163,6 +198,13 @@
 
   <div id="panel-layer" class="hidden"></div>
   <div id="toast-layer" aria-live="polite"></div>
+  <div id="update-banner" class="hidden" role="status" aria-live="polite">
+    <span class="update-banner-text">Update ready - reload</span>
+    <div class="update-banner-actions">
+      <button class="btn small primary" id="btn-update-reload" type="button" data-action="reload-update">Reload</button>
+      <button class="btn small" id="btn-update-dismiss" type="button" data-action="dismiss-update" aria-label="Dismiss update notice">Later</button>
+    </div>
+  </div>
 </div>
 
 <script type="module" src="./src/main.js"></script>

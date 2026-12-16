@@ -10,6 +10,7 @@ import { createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { createUI } from './ui.js';
 import { createScreens } from './screens.js';
+import { createPwa } from './pwa.js';
 import { loadFarmerSheet } from './art/sheets.js';
 import { loadItemAtlas } from './art/item-atlas.js';
 import { loadNpcSheets } from './art/npcs.js';
@@ -27,6 +28,7 @@ let homepage = null;
 let renderer = null;
 let input = null;
 let ui = null;
+let pwa = null;
 let screens = null;
 let game = null;
 let sheet = null;
@@ -223,10 +225,16 @@ async function boot() {
   audio = createAudio(settings);
   homepage = createHomepage(document.getElementById('home-canvas'), settings);
 
+  pwa = createPwa({
+    onBeforeReload: () => saveNow(true),
+    onToast: (msg) => ui?.toast?.(msg)
+  });
+
   ui = createUI({
     getGame: () => game,
     settings,
     audio,
+    pwa,
     onSave: (silent) => saveNow(silent),
     onLogout,
     onSettingsChange,
@@ -252,6 +260,8 @@ async function boot() {
 
   screens.showAuth();
   ui.syncLayoutUI();
+  pwa.syncDOM();
+  pwa.registerServiceWorker();
 
   window.addEventListener('resize', () => handleViewportChange(false));
   window.addEventListener('orientationchange', () => {
