@@ -101,10 +101,12 @@
         <button class="hud-chip hud-equipped" id="hud-equipped" type="button" data-action="unequip" title="Click or press 0 for empty hands"></button>
       </div>
       <div class="hud-block hud-actions">
-        <button class="btn small" data-action="open-panel" data-panel="inventory">Bag</button>
-        <button class="btn small" data-action="open-panel" data-panel="goals">Goals</button>
-        <button class="btn small" data-action="open-panel" data-panel="sleep">Sleep</button>
-        <button class="btn small" data-action="open-panel" data-panel="pause">Menu</button>
+        <button class="btn small hud-secondary-btn" type="button" data-action="open-panel" data-panel="inventory">Bag</button>
+        <button class="btn small hud-secondary-btn" type="button" data-action="open-panel" data-panel="goals">Goals</button>
+        <button class="btn small hud-secondary-btn" type="button" data-action="open-panel" data-panel="sleep">Sleep</button>
+        <button class="btn small hud-icon-btn" id="hud-map-btn" type="button" data-action="toggle-minimap" aria-label="Toggle minimap" aria-pressed="true" title="Toggle minimap"><span class="pixel-icon icon-map" aria-hidden="true"></span></button>
+        <button class="btn small hud-icon-btn hidden" id="hud-fs-btn" type="button" data-action="toggle-fullscreen" aria-label="Toggle fullscreen" aria-pressed="false" title="Toggle fullscreen"><span class="pixel-icon icon-fullscreen" aria-hidden="true"></span></button>
+        <button class="btn small" id="hud-menu-btn" type="button" data-action="open-panel" data-panel="pause">Menu</button>
       </div>
     </header>
 
@@ -112,6 +114,9 @@
 
     <div id="stage">
       <canvas id="game-canvas" aria-label="Top-down farm map"></canvas>
+      <div id="touch-joystick-zone" aria-hidden="true">
+        <div id="joystick-base"><div id="joystick-knob"></div></div>
+      </div>
       <canvas id="minimap" width="180" height="110" aria-label="World minimap"></canvas>
       <div id="day-banner"></div>
     </div>
@@ -126,23 +131,32 @@
         </div>
       </div>
       <div class="hotbar-row">
+        <button class="btn small hotbar-arrow" id="hotbar-prev" type="button" data-action="hotbar-prev" aria-label="Previous hotbar slots" disabled><span class="pixel-icon icon-chev-left" aria-hidden="true"></span></button>
         <div id="hotbar" aria-label="Hotbar"></div>
+        <button class="btn small hotbar-arrow" id="hotbar-next" type="button" data-action="hotbar-next" aria-label="Next hotbar slots"><span class="pixel-icon icon-chev-right" aria-hidden="true"></span></button>
         <button class="btn small hotbar-edit-toggle" id="hotbar-edit-btn" type="button" data-action="toggle-hotbar-edit" aria-pressed="false" title="Edit hotbar order">Edit</button>
       </div>
     </div>
 
     <div id="touch-controls" aria-label="Touch controls">
-      <div class="dpad">
-        <button class="dpad-btn up" data-touch="up">UP</button>
-        <button class="dpad-btn left" data-touch="left">LT</button>
-        <button class="dpad-btn right" data-touch="right">RT</button>
-        <button class="dpad-btn down" data-touch="down">DN</button>
+      <div class="dpad" role="group" aria-label="Directional pad">
+        <button class="dpad-btn up" type="button" data-touch="up" aria-label="Move up"><span class="pixel-icon icon-arrow-up" aria-hidden="true"></span></button>
+        <button class="dpad-btn left" type="button" data-touch="left" aria-label="Move left"><span class="pixel-icon icon-arrow-left" aria-hidden="true"></span></button>
+        <button class="dpad-btn right" type="button" data-touch="right" aria-label="Move right"><span class="pixel-icon icon-arrow-right" aria-hidden="true"></span></button>
+        <button class="dpad-btn down" type="button" data-touch="down" aria-label="Move down"><span class="pixel-icon icon-arrow-down" aria-hidden="true"></span></button>
       </div>
       <div class="touch-actions">
-        <button data-touch="hands" id="touch-hands" aria-label="Empty hands" aria-pressed="false">HANDS</button>
-        <button data-touch="tool">TOOL</button>
-        <button data-touch="act">ACT</button>
-        <button data-touch="drink">DRINK</button>
+        <button type="button" data-touch="hands" id="touch-hands" aria-label="Empty hands" aria-pressed="false">HANDS</button>
+        <button type="button" data-touch="tool" aria-label="Next hotbar item">TOOL</button>
+        <button type="button" data-touch="act" aria-label="Interact">ACT</button>
+        <button type="button" data-touch="drink" aria-label="Drink energy drink">DRINK</button>
+      </div>
+    </div>
+
+    <div id="rotate-hint" role="status" aria-live="polite">
+      <div class="rotate-card">
+        <p>This screen is very cramped. Try rotating your device for a better view of your farm.</p>
+        <button class="btn small primary" type="button" data-action="dismiss-rotate-hint">Continue anyway</button>
       </div>
     </div>
   </section>

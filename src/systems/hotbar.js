@@ -127,6 +127,49 @@ export function itemLabel(data, state, rawId) {
   return data.items.toolLabels?.[id] || id;
 }
 
+const COMPACT_TOOL_LABELS = Object.freeze({
+  axe: 'Axe',
+  pickaxe: 'Pick',
+  hoe: 'Hoe',
+  wateringCan: 'Can',
+  scythe: 'Scy.',
+  seed: 'Seeds',
+  fertilizer: 'Fert.',
+  energyDrink: 'Drink'
+});
+
+const COMPACT_CROP_LABELS = Object.freeze({
+  turnip: 'Turnip',
+  potato: 'Potato',
+  carrot: 'Carrot',
+  radish: 'Radish',
+  strawberry: 'Berry',
+  tomato: 'Tomato',
+  cauliflower: 'Cauli.',
+  watermelon: 'Melon',
+  blueberry: 'Blue.',
+  corn: 'Corn',
+  pumpkin: 'Pump.',
+  cranberry: 'Cran.',
+  starfruit: 'Star',
+  pineapple: 'Pine.',
+  sunflower: 'Sun.',
+  ancientFruit: 'Anc.',
+  ancient_fruit: 'Anc.'
+});
+
+const COMPACT_SPRINKLER_LABELS = Object.freeze({
+  basic: 'Basic',
+  improved: 'Impr.',
+  advanced: 'Adv.'
+});
+
+function abbreviateCompact(text) {
+  const clean = String(text || '').trim();
+  if (clean.length <= 6) return clean;
+  return `${clean.slice(0, 5).trimEnd()}.`;
+}
+
 export function describeHotbarSlot(data, state, rawId, index) {
   const parsed = parseHotbarItem(data, state, rawId);
   const id = parsed.itemId;
@@ -140,6 +183,7 @@ export function describeHotbarSlot(data, state, rawId, index) {
       sprinklerTier: null,
       iconId: null,
       label: 'Empty',
+      compactLabel: '—',
       fullLabel: `Empty slot ${index + 1}`,
       count: null,
       stackable: false,
@@ -149,6 +193,7 @@ export function describeHotbarSlot(data, state, rawId, index) {
   }
   const labels = data.items.toolLabels || {};
   let label = labels[id] || id;
+  let compactLabel = COMPACT_TOOL_LABELS[id] || abbreviateCompact(label);
   let fullLabel = label;
   let iconId = id;
   let count = null;
@@ -158,6 +203,7 @@ export function describeHotbarSlot(data, state, rawId, index) {
     const sid = state.selectedSeed;
     const crop = sid ? data.cropsById[sid] : null;
     label = labels.seed || 'Seed Bag';
+    compactLabel = COMPACT_TOOL_LABELS.seed;
     fullLabel = crop ? `${label} (${crop.name})` : label;
     iconId = crop ? `seed:${sid}` : 'seed';
     count = sid ? Math.max(0, Number(state.inventory?.seeds?.[sid]) || 0) : 0;
@@ -166,6 +212,7 @@ export function describeHotbarSlot(data, state, rawId, index) {
     const sid = parsed.seedId;
     const crop = data.cropsById[sid];
     label = crop ? crop.name : sid;
+    compactLabel = COMPACT_CROP_LABELS[sid] || abbreviateCompact(label);
     fullLabel = crop ? `${crop.name} seeds` : sid;
     iconId = `seed:${sid}`;
     count = Math.max(0, Number(state.inventory?.seeds?.[sid]) || 0);
@@ -174,6 +221,7 @@ export function describeHotbarSlot(data, state, rawId, index) {
     const tier = state.selectedFertilizer || 'basic';
     const fert = data.items.fertilizers[tier];
     label = labels.fertilizer || 'Fertilizer';
+    compactLabel = COMPACT_TOOL_LABELS.fertilizer;
     fullLabel = fert ? `${label} (${fert.name})` : label;
     iconId = fert ? `fertilizer:${tier}` : 'fertilizer';
     count = Math.max(0, Number(state.inventory?.fertilizer?.[tier]) || 0);
@@ -182,6 +230,7 @@ export function describeHotbarSlot(data, state, rawId, index) {
     const tier = parsed.fertilizerTier;
     const fert = data.items.fertilizers[tier];
     label = fert ? fert.name : tier;
+    compactLabel = tier === 'quality' ? 'Q.Fert' : 'Fert.';
     fullLabel = label;
     iconId = `fertilizer:${tier}`;
     count = Math.max(0, Number(state.inventory?.fertilizer?.[tier]) || 0);
@@ -190,6 +239,7 @@ export function describeHotbarSlot(data, state, rawId, index) {
     const tier = parsed.sprinklerTier;
     const def = data.items.sprinklers?.[tier];
     label = def ? `${def.shortName} Spr.` : (data.items.sprinkler?.name || 'Sprinkler');
+    compactLabel = COMPACT_SPRINKLER_LABELS[tier] || abbreviateCompact(def?.shortName || label);
     fullLabel = def ? def.name : 'Sprinkler';
     iconId = tier === 'basic' ? 'sprinkler' : `sprinkler:${tier}`;
     const inv = state.inventory?.sprinklers;
@@ -199,6 +249,7 @@ export function describeHotbarSlot(data, state, rawId, index) {
     stackable = true;
   } else if (id === 'energyDrink') {
     label = data.items.energyDrink.name;
+    compactLabel = COMPACT_TOOL_LABELS.energyDrink;
     fullLabel = label;
     iconId = 'energyDrink';
     count = Math.max(0, Number(state.inventory?.energyDrinks) || 0);
@@ -207,6 +258,7 @@ export function describeHotbarSlot(data, state, rawId, index) {
     const tier = state.upgrades?.[id] || 0;
     const up = data.items.toolUpgrades?.[id]?.[tier - 1];
     label = labels[id] || id;
+    compactLabel = COMPACT_TOOL_LABELS[id] || abbreviateCompact(label);
     fullLabel = up?.name || label;
     iconId = tier ? `upgrade:${id}:${tier}` : id;
   }
@@ -220,6 +272,7 @@ export function describeHotbarSlot(data, state, rawId, index) {
     sprinklerTier: parsed.sprinklerTier,
     iconId,
     label,
+    compactLabel,
     fullLabel,
     count,
     stackable,

@@ -64,10 +64,23 @@ function applyTextSize(size) {
   renderer?.setTextScale?.(Save.TEXT_SIZE_SCALE[key] || 1);
 }
 
+function applyMobileSettings() {
+  document.body.classList.toggle('touch-joystick', settings.touchMode === 'joystick');
+  document.body.classList.toggle('left-handed', !!settings.leftHanded);
+  ui?.syncLayoutUI?.();
+}
+
+function handleViewportChange(force = false) {
+  homepage?.resize();
+  renderer?.resize?.(force);
+  ui?.syncLayoutUI?.();
+}
+
 function onSettingsChange() {
   Save.saveSettings(settings);
   document.body.classList.toggle('reduced-motion', !!settings.reducedMotion);
   applyTextSize(settings.textSize);
+  applyMobileSettings();
   renderer?.setReducedMotion?.(settings.reducedMotion);
   feedback?.setReducedMotion(settings.reducedMotion);
   game?.setReducedMotion(settings.reducedMotion);
@@ -205,6 +218,7 @@ async function boot() {
   itemAtlas = loadItemAtlas(data).then(atlas=>{document.body.classList.toggle('item-atlas-ready',!!atlas.ready);return atlas;});
   document.body.classList.toggle('reduced-motion', !!settings.reducedMotion);
   applyTextSize(settings.textSize);
+  applyMobileSettings();
 
   audio = createAudio(settings);
   homepage = createHomepage(document.getElementById('home-canvas'), settings);
@@ -226,6 +240,8 @@ async function boot() {
     getSettings: () => settings
   });
   input.attachTouch(document.getElementById('touch-controls'));
+  input.attachJoystick(document.getElementById('touch-joystick-zone'), document.getElementById('game-canvas'));
+  input.attachGameGuards(document.getElementById('screen-game'));
 
   screens = createScreens({
     onStartGame: startGame,
@@ -235,13 +251,19 @@ async function boot() {
   });
 
   screens.showAuth();
+  ui.syncLayoutUI();
 
-  window.addEventListener('resize', () => {
-    homepage.resize();
-    renderer?.resize();
+  window.addEventListener('resize', () => handleViewportChange(false));
+  window.addEventListener('orientationchange', () => {
+    handleViewportChange(true);
+    requestAnimationFrame(() => handleViewportChange(true));
+    setTimeout(() => handleViewportChange(true), 180);
   });
+  window.visualViewport?.addEventListener('resize', () => handleViewportChange(true));
+  document.addEventListener('fullscreenchange', () => handleViewportChange(true));
+  document.addEventListener('webkitfullscreenchange', () => handleViewportChange(true));
   if (window.ResizeObserver) {
-    const ro = new window.ResizeObserver(() => renderer?.resize());
+    const ro = new window.ResizeObserver(() => handleViewportChange(false));
     ro.observe(document.getElementById('stage'));
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(true); });

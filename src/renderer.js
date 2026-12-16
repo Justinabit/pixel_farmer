@@ -652,8 +652,10 @@ export function createRenderer(canvas, data, opts = {}) {
 
   function resize(force = false) {
     const rect = canvas.parentElement.getBoundingClientRect();
-    const nw = Math.max(320, Math.round(rect.width || 960));
-    const nh = Math.max(240, Math.round(rect.height || 560));
+    // Skip transient 0x0 frames (e.g. hidden screen or mid-rotation) once sized.
+    if (cssW > 0 && cssH > 0 && (rect.width < 1 || rect.height < 1)) return;
+    const nw = Math.max(160, Math.round(rect.width || 960));
+    const nh = Math.max(120, Math.round(rect.height || 560));
     // Real device pixels, capped at 3 (4x+ phone DPRs would balloon the
     // backing store). The integer scale is derived from this value.
     const ndpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 3));
@@ -937,9 +939,9 @@ export function createRenderer(canvas, data, opts = {}) {
       dctx.restore();
     }
 
-    // minimap at ~4 Hz
+    // minimap at ~4 Hz (skipped while hidden to save CPU/battery on phones)
     minimapTimer += dt;
-    if (opts.minimap && minimapTimer > 0.22) {
+    if (opts.minimap && minimapTimer > 0.22 && !opts.minimap.classList?.contains('hidden')) {
       minimapTimer = 0;
       drawMinimap(game, opts.minimap);
     }

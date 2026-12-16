@@ -16,7 +16,7 @@ import {itemSpriteHTML,inventoryGridHTML,inventoryGroups,inventoryDetailsHTML,sp
 import {worldItemId} from './art/items.js';
 import { APP_VERSION } from './version.js';
 import { ZOOM_STEPS, isValidZoom } from './art/view.js';
-import { isValidTextSize } from './save.js';
+import { isValidTextSize, isValidTouchMode, isValidMinimapMode, resolveMinimapVisible } from './save.js';
 
 const TOKEN_SET = new Set(THEME_TOKENS);
 
@@ -25,6 +25,42 @@ const TEXT_SIZE_OPTIONS = [
   ['large', 'Large'],
   ['xlarge', 'Extra large']
 ];
+
+const TOUCH_MODE_OPTIONS = [
+  ['dpad', 'D-pad'],
+  ['joystick', 'Floating joystick']
+];
+
+const MINIMAP_OPTIONS = [
+  ['auto', 'Auto'],
+  ['on', 'Show'],
+  ['off', 'Hide']
+];
+
+export function isFullscreenSupported() {
+  return typeof document !== 'undefined' && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+}
+export function isFullscreenActive() {
+  return typeof document !== 'undefined' && !!(document.fullscreenElement || document.webkitFullscreenElement);
+}
+
+/** Touch movement mode buttons for settings (exported so it can be tested). */
+export function touchModeControlsHTML(settings = {}) {
+  const current = isValidTouchMode(settings.touchMode) ? settings.touchMode : 'dpad';
+  return `<div class="zoom-group" role="group" aria-label="Touch controls">${TOUCH_MODE_OPTIONS.map(([id, label]) => {
+    const active = current === id;
+    return `<button class="btn small${active ? ' primary' : ''}" type="button" data-action="set-touch-mode" data-mode="${id}" aria-pressed="${active ? 'true' : 'false'}">${label}</button>`;
+  }).join('')}</div>`;
+}
+
+/** Minimap visibility mode buttons for settings. */
+export function minimapControlsHTML(settings = {}) {
+  const current = isValidMinimapMode(settings.minimap) ? settings.minimap : 'auto';
+  return `<div class="zoom-group" role="group" aria-label="Minimap">${MINIMAP_OPTIONS.map(([id, label]) => {
+    const active = current === id;
+    return `<button class="btn small${active ? ' primary' : ''}" type="button" data-action="set-minimap" data-mode="${id}" aria-pressed="${active ? 'true' : 'false'}">${label}</button>`;
+  }).join('')}</div>`;
+}
 
 /** Text size buttons for pause menu & settings (exported so it can be tested). */
 export function textSizeControlsHTML(settings = {}) {
@@ -55,6 +91,12 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   const hotbarEditStatus = $('hotbar-edit-status');
   const hotbarEditClear = $('hotbar-edit-clear');
   const hotbarEditBtn = $('hotbar-edit-btn');
+  const hotbarPrevBtn = $('hotbar-prev');
+  const hotbarNextBtn = $('hotbar-next');
+  const minimapEl = $('minimap');
+  const hudMapBtn = $('hud-map-btn');
+  const hudFsBtn = $('hud-fs-btn');
+  const rotateHint = $('rotate-hint');
   const touchHandsBtn = $('touch-hands');
   const hud = {
     date: $('hud-date'), time: $('hud-time'), cash: $('hud-cash'),
@@ -126,8 +168,9 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const g = getGame();
     if (!g) return;
     const s = g.s;
-    hud.date.innerHTML = `${pixelIcon('calendar')}<span>Day ${s.time.day} · ${esc(g.seasonName())} · ${Time.dayPhase(s).name}</span>`;
-    hud.time.innerHTML = `${pixelIcon('clock')}<span>${formatClock(s.time.minutes)}</span>`;
+    const clock = formatClock(s.time.minutes);
+    hud.date.innerHTML = `${pixelIcon('calendar')}<span class="hud-date-full">Day ${s.time.day} · ${esc(g.seasonName())} · ${Time.dayPhase(s).name}</span><span class="hud-date-short">D${s.time.day} ${clock}</span>`;
+    hud.time.innerHTML = `${pixelIcon('clock')}<span>${clock}</span>`;
     hud.hint.textContent = g.hint();
     hud.trend.textContent = `Market today: ${g.trendText()}  |  prices shift each day`;
     if (hud.weather) {
@@ -182,6 +225,49 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const soundButton = panelLayer.querySelector('[data-action="toggle-mute"]');
     if (soundButton) soundButton.textContent = settings.muted ? 'Sound: Off' : 'Sound: On';
     renderHotbar();
+    syncLayoutUI();
+  }
+
+  function updateHotbarArrows() {
+    if (!hotbar || !hotbarPrevBtn || !hotbarNextBtn) return;
+    const maxScroll = Math.max(0, hotbar.scrollWidth - hotbar.clientWidth);
+    const hasOverflow = maxScroll > 2;
+    hotbarBar?.classList?.toggle('has-overflow', hasOverflow);
+    hotbarPrevBtn.disabled = !hasOverflow || hotbar.scrollLeft <= 2;
+    hotbarNextBtn.disabled = !hasOverflow || hotbar.scrollLeft >= maxScroll - 2;
+  }
+
+  function pageHotbar(dir) {
+    if (!hotbar) return;
+    const first = hotbar.querySelector('.slot');
+    const gap = parseFloat(getComputedStyle(hotbar).columnGap || getComputedStyle(hotbar).gap || '4') || 4;
+    const step = first ? (first.getBoundingClientRect().width + gap) * 4 : Math.max(160, hotbar.clientWidth * 0.75);
+    const behavior = settings.reducedMotion ? 'auto' : 'smooth';
+    hotbar.scrollBy?.({ left: dir * step, behavior });
+    if (!hotbar.scrollBy) hotbar.scrollLeft += dir * step;
+    setTimeout(updateHotbarArrows, settings.reducedMotion ? 0 : 260);
+    updateHotbarArrows();
+  }
+
+  function syncLayoutUI() {
+    const visible = resolveMinimapVisible(settings.minimap);
+    if (minimapEl) minimapEl.classList.toggle('hidden', !visible);
+    if (hudMapBtn) {
+      hudMapBtn.setAttribute('aria-pressed', String(visible));
+      hudMapBtn.classList.toggle('primary', visible);
+      hudMapBtn.title = visible ? 'Hide minimap' : 'Show minimap';
+      hudMapBtn.setAttribute('aria-label', visible ? 'Hide minimap' : 'Show minimap');
+    }
+    if (hudFsBtn) {
+      const supported = isFullscreenSupported();
+      hudFsBtn.classList.toggle('hidden', !supported);
+      const active = supported && isFullscreenActive();
+      hudFsBtn.setAttribute('aria-pressed', String(active));
+      hudFsBtn.classList.toggle('primary', active);
+      hudFsBtn.title = active ? 'Exit fullscreen' : 'Enter fullscreen';
+      hudFsBtn.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Enter fullscreen');
+    }
+    updateHotbarArrows();
   }
 
   function iconToken(slot, data) {
@@ -253,7 +339,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
               title="${esc(title)}" aria-label="${esc(aria)}" aria-pressed="${isActive ? 'true' : 'false'}">
         <span class="slot-num">${slot.index + 1}</span>
         ${icon}
-        <span class="slot-label">${esc(slot.label)}</span>
+        <span class="slot-label"><span class="slot-label-full">${esc(slot.label)}</span><span class="slot-label-compact">${esc(slot.compactLabel || slot.label)}</span></span>
         ${slot.count !== null ? `<span class="slot-count">${slot.count}</span>` : ''}
       </button>`;
     }).join('');
@@ -272,6 +358,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       }
       lastHotbarActive = activeIndex;
     }
+    updateHotbarArrows();
   }
 
   function toast(text, kind = '') {
@@ -611,22 +698,48 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
 
   function pauseHTML(g) {
     const s = g.s;
-    return head('Paused', `Day ${s.time.day}, ${g.seasonName()} · ${formatClock(s.time.minutes)}`) + `
+    const need = Leveling.xpToNext(g.data, s.level);
+    const gv = g.goalView();
+    const mapVisible = resolveMinimapVisible(settings.minimap);
+    const fsBtn = isFullscreenSupported()
+      ? `<button class="btn" type="button" data-action="toggle-fullscreen">${isFullscreenActive() ? 'Exit fullscreen' : 'Fullscreen'}</button>`
+      : '';
+    return head('Paused', `Day ${s.time.day}, ${g.seasonName()} · ${Time.dayPhase(s).name} · ${formatClock(s.time.minutes)}`) + `
       <div class="panel-body">
+        <div class="pause-summary" aria-label="Farm summary">
+          <div class="pill-row">
+            <span class="pill">${pixelIcon('gold')} ${formatMoney(s.cash)}</span>
+            <span class="pill">${pixelIcon('xp')} LV ${s.level} (${Math.floor(s.xp)}/${need})</span>
+            <span class="pill">${esc(g.weatherLabel())}</span>
+            <span class="pill">Sales x${g.multiplier().toFixed(2)}</span>
+            <span class="pill">Equipped: ${esc(g.equippedLabel())}</span>
+          </div>
+          <div class="pill-row">
+            <span class="pill">Wood ${s.resources.wood || 0}</span>
+            <span class="pill">Stone ${s.resources.stone || 0}</span>
+            <span class="pill">Fiber ${s.resources.fiber || 0}</span>
+            <span class="pill">Drinks ${s.inventory.energyDrinks || 0}</span>
+          </div>
+          ${gv.current ? `<p class="hint-line pause-goal"><b>Goal:</b> ${esc(gv.current.desc)} (${gv.current.have}/${gv.current.target})</p>` : ''}
+        </div>
         <div class="menu-buttons">
-          <button class="btn primary" data-action="close-panel">Resume</button>
-          <button class="btn" data-action="save">Save now</button>
-          <button class="btn" data-action="toggle-mute">Sound: ${settings.muted ? 'Off' : 'On'}</button>
-          <button class="btn" data-action="open-panel" data-panel="inventory">Inventory</button>
-          <button class="btn" data-action="open-panel" data-panel="settings">Settings</button>
-          <button class="btn" data-action="open-panel" data-panel="journal">Crop Journal</button>
-          <button class="btn" data-action="open-panel" data-panel="requests">Requests</button>
-          <button class="btn" data-action="open-panel" data-panel="rebirth">Rebirth</button>
-          <button class="btn" data-action="open-panel" data-panel="logout">Logout</button>
+          <button class="btn primary" type="button" data-action="close-panel">Resume</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="inventory">Inventory</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="goals">Goals</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="sleep">Sleep</button>
+          <button class="btn" type="button" data-action="save">Save now</button>
+          <button class="btn" type="button" data-action="toggle-mute">Sound: ${settings.muted ? 'Off' : 'On'}</button>
+          <button class="btn" type="button" data-action="toggle-minimap">${mapVisible ? 'Hide map' : 'Show map'}</button>
+          ${fsBtn}
+          <button class="btn" type="button" data-action="open-panel" data-panel="settings">Settings</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="journal">Crop Journal</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="requests">Requests</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="rebirth">Rebirth</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="logout">Logout</button>
         </div>
         <div class="setting pause-text-size"><span>Text size</span>${textSizeControlsHTML(settings)}</div>
         <h3>Controls</h3>
-        <p class="hint-line">WASD / arrows move · E or Space interact (clear, plant, talk, forage) · Q drink Energy Drink · 1-9 equip hotbar slot (press again, 0, or Backspace for empty hands) · I inventory (assign/drag hotbar slots) · G goals · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click a nearby tile to face and interact with it.</p>
+        <p class="hint-line">WASD / arrows move · E or Space interact (clear, plant, talk, forage) · Q drink Energy Drink · 1-9 equip hotbar slot (press again, 0, or Backspace for empty hands) · I inventory (assign/drag hotbar slots) · G goals · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click or tap a nearby tile to face and interact with it.</p>
       </div>` + foot(`<span class="muted">Pixel Farmer v${APP_VERSION} · progress autosaves on sleep and every few minutes.</span>`);
   }
 
@@ -641,9 +754,13 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <input type="checkbox" data-input="reducedMotion" ${settings.reducedMotion ? 'checked' : ''} /></label>
         <div class="setting"><span>Text size</span>${textSizeControlsHTML(settings)}</div>
         <div class="setting"><span>Zoom</span>${zoomControlsHTML(settings)}</div>
-        <p class="hint-line">Zoom redraws the farm at 2x, 3x or 4x and applies immediately. Every art pixel covers a whole number of screen pixels, so the map stays crisp and clicks land on the tile you see. Reduced motion also follows your system prefers-reduced-motion setting and pauses the animated farm homepage.</p>
-      </div>` + foot(`<button class="btn" data-action="open-panel" data-panel="pause">Back to menu</button>
-        <button class="btn primary" data-action="close-panel">Done</button>`);
+        <div class="setting"><span>Touch controls</span>${touchModeControlsHTML(settings)}</div>
+        <label class="setting"><span>Left-handed touch layout</span>
+          <input type="checkbox" data-input="leftHanded" ${settings.leftHanded ? 'checked' : ''} /></label>
+        <div class="setting"><span>Minimap</span>${minimapControlsHTML(settings)}</div>
+        <p class="hint-line">Floating joystick appears wherever your thumb drags on the movement side of the screen (quick taps still interact with tiles). Left-handed mode swaps movement and action buttons. Auto hides the minimap on small phone screens to leave more room for the farm.</p>
+      </div>` + foot(`<button class="btn" type="button" data-action="open-panel" data-panel="pause">Back to menu</button>
+        <button class="btn primary" type="button" data-action="close-panel">Done</button>`);
   }
 
   function levelupHTML(info) {
@@ -930,6 +1047,8 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         inventorySwapSource = null;
         hotbarEditSource = null;
         break;
+      case 'hotbar-prev': pageHotbar(-1); return;
+      case 'hotbar-next': pageHotbar(1); return;
       case 'toggle-hotbar-edit':
         hotbarEditMode = !hotbarEditMode;
         hotbarEditSource = null;
@@ -1013,6 +1132,45 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
         refresh();
         return;
       }
+      case 'set-touch-mode': {
+        if (!isValidTouchMode(d.mode)) return;
+        settings.touchMode = d.mode;
+        onSettingsChange?.();
+        renderPanels();
+        return;
+      }
+      case 'set-minimap': {
+        if (!isValidMinimapMode(d.mode)) return;
+        settings.minimap = d.mode;
+        onSettingsChange?.();
+        renderPanels();
+        syncLayoutUI();
+        return;
+      }
+      case 'toggle-minimap': {
+        const currentlyVisible = resolveMinimapVisible(settings.minimap);
+        settings.minimap = currentlyVisible ? 'off' : 'on';
+        audio?.play('click');
+        onSettingsChange?.();
+        syncLayoutUI();
+        if (stack.length) renderPanels();
+        return;
+      }
+      case 'toggle-fullscreen': {
+        if (!isFullscreenSupported()) return;
+        const target = document.documentElement;
+        const op = isFullscreenActive()
+          ? (document.exitFullscreen?.() || document.webkitExitFullscreen?.())
+          : (target.requestFullscreen?.({ navigationUI: 'hide' }) || target.webkitRequestFullscreen?.());
+        Promise.resolve(op).catch(() => {}).finally(() => {
+          syncLayoutUI();
+          if (stack.length) renderPanels();
+        });
+        return;
+      }
+      case 'dismiss-rotate-hint':
+        rotateHint?.classList?.add('dismissed');
+        return;
       case 'toggle-mute':
         settings.muted = !settings.muted;
         audio?.setMuted(settings.muted);
@@ -1061,6 +1219,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     if (key === 'muted') { settings.muted = checked; audio?.setMuted(checked); }
     if (key === 'ambient') { settings.ambient = checked; audio?.setAmbient(checked); }
     if (key === 'reducedMotion') settings.reducedMotion = checked;
+    if (key === 'leftHanded') settings.leftHanded = checked;
     onSettingsChange?.();
     // Re-render only for checkboxes so the volume slider keeps its drag focus.
     if (key !== 'volume') renderPanels();
@@ -1112,6 +1271,10 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const el = e.target.closest('[data-action]');
     if (el) handleAction(el.dataset.action, el.dataset, el);
   });
+  rotateHint?.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-action]');
+    if (el) handleAction(el.dataset.action, el.dataset, el);
+  });
 
   // Mobile/touch long-press on a hotbar slot enters Edit mode for that slot.
   // Moving the pointer cancels it so horizontal scrolling remains smooth.
@@ -1142,7 +1305,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   });
   hotbar.addEventListener('pointerup', cancelLongPress);
   hotbar.addEventListener('pointercancel', cancelLongPress);
-  hotbar.addEventListener('scroll', cancelLongPress, { passive: true });
+  hotbar.addEventListener('scroll', () => { cancelLongPress(); updateHotbarArrows(); }, { passive: true });
 
   // Desktop drag-and-drop: drag inventory items onto hotbar slots, or drag
   // hotbar slots onto each other to move/swap.
@@ -1203,7 +1366,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   wireHotbarDrag(hotbar);
 
   return {
-    refresh, refreshClock, toast, showBanner, openPanel, closePanel, togglePanel,
+    refresh, refreshClock, syncLayoutUI, toast, showBanner, openPanel, closePanel, togglePanel,
     pushPanel, handleEscape, isPanelOpen, showLevelUp, showDialogue, showConfirm, showSprinklerPrompt, showDay,
     renderPanels, refreshTheme: () => { if (stack.length) renderPanels(); }
   };

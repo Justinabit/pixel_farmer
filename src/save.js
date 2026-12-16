@@ -115,17 +115,45 @@ export const TEXT_SIZES = Object.freeze(['normal', 'large', 'xlarge']);
 export const TEXT_SIZE_SCALE = Object.freeze({ normal: 1, large: 1.125, xlarge: 1.25 });
 export function isValidTextSize(v) { return TEXT_SIZES.includes(v); }
 
-const DEFAULT_SETTINGS = { volume: 0.5, muted: false, ambient: true, reducedMotion: false, textSize: 'normal' };
+export const TOUCH_MODES = Object.freeze(['dpad', 'joystick']);
+export function isValidTouchMode(v) { return TOUCH_MODES.includes(v); }
+
+export const MINIMAP_MODES = Object.freeze(['auto', 'on', 'off']);
+export function isValidMinimapMode(v) { return MINIMAP_MODES.includes(v); }
+
+/** Minimap is hidden by default on small phone-sized screens (< 768px wide or < 520px tall). */
+export function resolveMinimapVisible(mode, width = viewportWidth(), height = viewportHeight()) {
+  if (mode === 'on') return true;
+  if (mode === 'off') return false;
+  return width >= 768 && height >= 520;
+}
+
+const DEFAULT_SETTINGS = {
+  volume: 0.5,
+  muted: false,
+  ambient: true,
+  reducedMotion: false,
+  textSize: 'normal',
+  touchMode: 'dpad',
+  leftHanded: false,
+  minimap: 'auto'
+};
 
 function viewportWidth() {
   return typeof window !== 'undefined' && Number.isFinite(window.innerWidth) ? window.innerWidth : 0;
 }
+function viewportHeight() {
+  return typeof window !== 'undefined' && Number.isFinite(window.innerHeight) ? window.innerHeight : 0;
+}
 
-/** Complete settings object; missing/unknown Zoom or Text size falls back to default. */
+/** Complete settings object; missing/unknown fields fall back to safe defaults. */
 export function normalizeSettings(raw, width = viewportWidth()) {
   const out = { ...DEFAULT_SETTINGS, ...(raw || {}) };
   out.zoom = isValidZoom(out.zoom) ? Number(out.zoom) : defaultZoom(width);
   out.textSize = isValidTextSize(out.textSize) ? out.textSize : 'normal';
+  out.touchMode = isValidTouchMode(out.touchMode) ? out.touchMode : 'dpad';
+  out.leftHanded = Boolean(out.leftHanded);
+  out.minimap = isValidMinimapMode(out.minimap) ? out.minimap : 'auto';
   return out;
 }
 
