@@ -33,7 +33,8 @@ jobs:
       - name: Install Playwright outside repo (keep package.json zero-dependency)
         run: |
           mkdir -p /tmp/pw-ci
-          npm --prefix /tmp/pw-ci install --no-save playwright
+          npm --prefix /tmp/pw-ci init -y
+          npm --prefix /tmp/pw-ci install playwright
           /tmp/pw-ci/node_modules/.bin/playwright install chromium --with-deps
       - name: Run 4-viewport smoke test
         env:

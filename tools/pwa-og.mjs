@@ -14,7 +14,7 @@ mkdirSync(resolve(ROOT, 'assets/icons'), { recursive: true });
 
 async function loadBrowser() {
   const reqs = [createRequire(import.meta.url)];
-  if (existsSync(resolve(PW_DIR, 'package.json'))) reqs.push(createRequire(resolve(PW_DIR, 'package.json')));
+  if (existsSync(resolve(PW_DIR, 'node_modules')) || existsSync(resolve(PW_DIR, 'package.json'))) reqs.push(createRequire(resolve(PW_DIR, 'package.json')));
   let pw = null;
   let sparticuz = null;
   for (const r of reqs) {
