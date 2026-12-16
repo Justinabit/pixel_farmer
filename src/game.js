@@ -19,6 +19,7 @@ import * as Sprinklers from './systems/sprinklers.js';
 import * as Requests from './systems/requests.js';
 import * as Journal from './systems/journal.js';
 import * as Weather from './systems/weather.js';
+import * as Hotbar from './systems/hotbar.js';
 import { TOOL_ACTION, ANIMATED_TOOLS } from './systems/tool-action.js';
 import { createVillagers } from './systems/villagers.js';
 import { levelCap, maxEnergy } from './systems/progression.js';
@@ -43,6 +44,7 @@ export class Game {
     this.placingSprinkler = false; // transient UI placement mode, never saved
     this._applyingToolAction = false;
     this.villagers = createVillagers(this);
+    if (!Array.isArray(state.hotbar)) state.hotbar = Hotbar.defaultHotbar(data, state);
     if (!state.requests.length) state.requests = Requests.generateDaily(state, data);
   }
 
@@ -142,74 +144,256 @@ export class Game {
   }
 
   // ---- tools / hotbar -----------------------------------------------------
+  hotbarSize() { return Hotbar.hotbarSize(this.data); }
+
   quickSeeds() {
-    const quickCount = Math.max(0, 9 - this.config.hotbar.length);
-    return this.data.crops.filter((c) => Economy.isCropUnlocked(this.data, this.s, c)).slice(0, quickCount);
+    return Hotbar.defaultQuickSeeds(this.data, this.s);
   }
 
   resolveTool() {
     const i = this.s.activeTool;
-    const base = this.config.hotbar;
-    if (i < base.length) return { tool: base[i], seedId: this.s.selectedSeed };
-    const seed = this.quickSeeds()[i - base.length];
-    return seed ? { tool: 'seed', seedId: seed.id } : { tool: base[0], seedId: null };
+    if (i === null || i === undefined || i < 0) {
+      return { itemId: null, tool: null, seedId: null, fertilizerTier: null, sprinklerTier: null };
+    }
+    const id = this.s.hotbar?.[i] ?? null;
+    return Hotbar.parseHotbarItem(this.data, this.s, id);
   }
 
   getHotbar() {
-    const s = this.s;
-    const labels = this.data.items.toolLabels;
-    const base = this.config.hotbar;
-    const slots = base.map((tool, i) => ({
-      index: i,
-      tool,
-      label: labels[tool] || tool,
-      count: tool === 'seed' ? (s.inventory.seeds[s.selectedSeed] || 0)
-        : tool === 'fertilizer' ? (s.inventory.fertilizer[s.selectedFertilizer] || 0) : null,
-      seedId: tool === 'seed' ? s.selectedSeed : null
-    }));
-    const quick = this.quickSeeds();
-    for (let i = slots.length; i < 9; i++) {
-      const c = quick[i - base.length];
-      slots.push(c
-        ? { index: i, tool: 'seed', label: c.name, count: s.inventory.seeds[c.id] || 0, seedId: c.id }
-        : { index: i, tool: null, label: '---', count: null, seedId: null });
+    const size = this.hotbarSize();
+    const out = [];
+    for (let i = 0; i < size; i++) {
+      out.push(Hotbar.describeHotbarSlot(this.data, this.s, this.s.hotbar?.[i] ?? null, i));
     }
-    return slots;
+    return out;
   }
 
-  setTool(i) {
-    if (this.toolAction) return false;
-    this.placingSprinkler = false; // picking a tool cancels sprinkler placement
-    const idx = clamp(Math.floor(i), 0, 8);
-    const base = this.config.hotbar;
-    const quick = this.quickSeeds();
-    if (idx >= base.length && !quick[idx - base.length]) {
-      this.emit('toast', 'That seed slot is still locked.');
-      this.emit('sound', 'error');
-      return;
+  _syncSelectionForSlot(id) {
+    const parsed = Hotbar.parseHotbarItem(this.data, this.s, id);
+    if (parsed.itemId?.startsWith('seed:') && parsed.seedId) this.s.selectedSeed = parsed.seedId;
+    if (parsed.itemId?.startsWith('fertilizer:') && parsed.fertilizerTier) {
+      this.s.selectedFertilizer = parsed.fertilizerTier;
     }
-    this.s.activeTool = idx;
-    if (idx >= base.length) this.s.selectedSeed = quick[idx - base.length].id;
+  }
+
+  unequip() {
+    if (this.toolAction) return false;
+    this.placingSprinkler = false;
+    if (this.s.activeTool === null) return true;
+    this.s.activeTool = null;
     this.emit('sound', 'click');
     this.emit('dirty');
+    return true;
+  }
+
+  setTool(i, opts = {}) {
+    if (this.toolAction) return false;
+    this.placingSprinkler = false; // picking a slot cancels sprinkler placement
+    if (i === null || i === -1) return this.unequip();
+    const size = this.hotbarSize();
+    const idx = clamp(Math.floor(i), 0, size - 1);
+    const id = this.s.hotbar?.[idx] ?? null;
+    if (!id) {
+      this.s.activeTool = null;
+      this.emit('sound', 'click');
+      this.emit('dirty');
+      return true;
+    }
+    if (idx === this.s.activeTool && opts.toggle !== false) {
+      return this.unequip();
+    }
+    this.s.activeTool = idx;
+    this._syncSelectionForSlot(id);
+    this.emit('sound', 'click');
+    this.emit('dirty');
+    return true;
+  }
+
+  /** Cycle through non-empty hotbar slots only (used by the touch TOOL button). */
+  cycleHotbar(step = 1) {
+    if (this.toolAction) return false;
+    const size = this.hotbarSize();
+    const dir = step >= 0 ? 1 : -1;
+    const filled = [];
+    for (let i = 0; i < size; i++) {
+      if (this.s.hotbar?.[i]) filled.push(i);
+    }
+    if (!filled.length) {
+      this.s.activeTool = null;
+      this.emit('toast', 'Hotbar is empty. Open Inventory to assign items.');
+      this.emit('sound', 'error');
+      this.emit('dirty');
+      return false;
+    }
+    const cur = this.s.activeTool;
+    let next;
+    if (cur === null || cur === undefined || !filled.includes(cur)) {
+      next = dir > 0 ? filled[0] : filled[filled.length - 1];
+    } else {
+      const pos = filled.indexOf(cur);
+      next = filled[(pos + dir + filled.length) % filled.length];
+    }
+    return this.setTool(next, { toggle: false });
+  }
+
+  findHotbarSlot(rawItemId) {
+    const id = Hotbar.normalizeHotbarItem(this.data, rawItemId);
+    if (!id || !Array.isArray(this.s.hotbar)) return -1;
+    return this.s.hotbar.indexOf(id);
+  }
+
+  equipHotbarItem(rawItemId) {
+    if (this.toolAction) return false;
+    const id = Hotbar.normalizeHotbarItem(this.data, rawItemId);
+    if (!id) return false;
+    const existing = this.findHotbarSlot(id);
+    if (existing >= 0) return this.setTool(existing, { toggle: false });
+    const free = this.s.hotbar.findIndex((s) => !s);
+    if (free >= 0) {
+      this.s.hotbar[free] = id;
+      this.emit('toast', `Added ${Hotbar.itemLabel(this.data, this.s, id)} to hotbar slot ${free + 1}.`);
+      return this.setTool(free, { toggle: false });
+    }
+    this.emit('toast', `Hotbar is full. Use Put in hotbar to assign ${Hotbar.itemLabel(this.data, this.s, id)}.`);
+    this.emit('sound', 'error');
+    return false;
+  }
+
+  setHotbarSlot(index, rawItemId) {
+    if (this.toolAction) return false;
+    const size = this.hotbarSize();
+    const idx = Math.floor(Number(index));
+    if (!Number.isFinite(idx) || idx < 0 || idx >= size) return false;
+    if (rawItemId === null || rawItemId === '') return this.clearHotbarSlot(idx);
+    const id = Hotbar.normalizeHotbarItem(this.data, rawItemId);
+    if (!id) {
+      this.emit('toast', 'That item cannot be placed in the hotbar.');
+      this.emit('sound', 'error');
+      return false;
+    }
+    const label = Hotbar.itemLabel(this.data, this.s, id);
+    const existing = this.s.hotbar.indexOf(id);
+    if (existing === idx) {
+      this.emit('toast', `${label} is already in hotbar slot ${idx + 1}.`);
+      return true;
+    }
+    if (existing >= 0) return this.swapHotbarSlots(existing, idx);
+    this.s.hotbar[idx] = id;
+    if (this.s.activeTool === idx) this._syncSelectionForSlot(id);
+    this.emit('toast', `Put ${label} in hotbar slot ${idx + 1}.`);
+    this.emit('sound', 'click');
+    this.emit('dirty');
+    return true;
+  }
+
+  assignToNextFreeHotbarSlot(rawItemId) {
+    if (this.toolAction) return false;
+    const id = Hotbar.normalizeHotbarItem(this.data, rawItemId);
+    if (!id) {
+      this.emit('toast', 'That item cannot be placed in the hotbar.');
+      this.emit('sound', 'error');
+      return false;
+    }
+    const label = Hotbar.itemLabel(this.data, this.s, id);
+    const existing = this.s.hotbar.indexOf(id);
+    if (existing >= 0) {
+      this.emit('toast', `${label} is already in hotbar slot ${existing + 1}.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    const free = this.s.hotbar.findIndex((s) => !s);
+    if (free < 0) {
+      this.emit('toast', 'No free hotbar slots. Pick a slot to replace or clear one first.');
+      this.emit('sound', 'error');
+      return false;
+    }
+    return this.setHotbarSlot(free, id);
+  }
+
+  swapHotbarSlots(fromIndex, toIndex) {
+    if (this.toolAction) return false;
+    const size = this.hotbarSize();
+    const a = Math.floor(Number(fromIndex));
+    const b = Math.floor(Number(toIndex));
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b < 0 || a >= size || b >= size) return false;
+    if (a === b) return true;
+    const itemA = this.s.hotbar[a] ?? null;
+    const itemB = this.s.hotbar[b] ?? null;
+    if (!itemA && !itemB) return true;
+    this.s.hotbar[a] = itemB;
+    this.s.hotbar[b] = itemA;
+    if (this.s.activeTool === a) this.s.activeTool = b;
+    else if (this.s.activeTool === b) this.s.activeTool = a;
+    if (itemA && itemB) {
+      this.emit('toast', `Swapped slot ${a + 1} (${Hotbar.itemLabel(this.data, this.s, itemA)}) and slot ${b + 1} (${Hotbar.itemLabel(this.data, this.s, itemB)}).`);
+    } else if (itemA) {
+      this.emit('toast', `Moved ${Hotbar.itemLabel(this.data, this.s, itemA)} to hotbar slot ${b + 1}.`);
+    } else {
+      this.emit('toast', `Moved ${Hotbar.itemLabel(this.data, this.s, itemB)} to hotbar slot ${a + 1}.`);
+    }
+    this.emit('sound', 'click');
+    this.emit('dirty');
+    return true;
+  }
+
+  moveHotbarSlot(fromIndex, toIndex) {
+    return this.swapHotbarSlots(fromIndex, toIndex);
+  }
+
+  clearHotbarSlot(index) {
+    if (this.toolAction) return false;
+    const size = this.hotbarSize();
+    const idx = Math.floor(Number(index));
+    if (!Number.isFinite(idx) || idx < 0 || idx >= size) return false;
+    const prev = this.s.hotbar[idx] ?? null;
+    if (!prev) return true;
+    const label = Hotbar.itemLabel(this.data, this.s, prev);
+    this.s.hotbar[idx] = null;
+    if (this.s.activeTool === idx) this.s.activeTool = null;
+    this.emit('toast', `Cleared ${label} from hotbar slot ${idx + 1}.`);
+    this.emit('sound', 'click');
+    this.emit('dirty');
+    return true;
+  }
+
+  resetHotbar() {
+    if (this.toolAction) return false;
+    this.s.hotbar = Hotbar.defaultHotbar(this.data, this.s);
+    if (this.s.activeTool !== null && !this.s.hotbar[this.s.activeTool]) {
+      this.s.activeTool = null;
+    } else if (this.s.activeTool !== null) {
+      this._syncSelectionForSlot(this.s.hotbar[this.s.activeTool]);
+    }
+    this.emit('toast', 'Hotbar reset to default layout.');
+    this.emit('sound', 'click');
+    this.emit('dirty');
+    return true;
   }
 
   setSelectedSeed(cropId) {
     if (this.toolAction) return false;
-    if (!this.data.cropsById[cropId]) return;
+    if (!this.data.cropsById[cropId]) return false;
     this.s.selectedSeed = cropId;
-    this.s.activeTool = Math.max(0, this.config.hotbar.indexOf('seed'));
+    const direct = this.findHotbarSlot(`seed:${cropId}`);
+    const bag = this.findHotbarSlot('seed');
+    if (direct >= 0) this.s.activeTool = direct;
+    else if (bag >= 0) this.s.activeTool = bag;
     this.emit('sound', 'click');
     this.emit('dirty');
+    return true;
   }
 
   setSelectedFertilizer(tier) {
     if (this.toolAction) return false;
-    if (!this.data.items.fertilizers[tier]) return;
+    if (!this.data.items.fertilizers[tier]) return false;
     this.s.selectedFertilizer = tier;
-    this.s.activeTool = Math.max(0, this.config.hotbar.indexOf('fertilizer'));
+    const direct = this.findHotbarSlot(`fertilizer:${tier}`);
+    const bag = this.findHotbarSlot('fertilizer');
+    if (direct >= 0) this.s.activeTool = direct;
+    else if (bag >= 0) this.s.activeTool = bag;
     this.emit('sound', 'click');
     this.emit('dirty');
+    return true;
   }
 
   /** Enter/exit sprinkler placement mode (UI-only, never saved). */
@@ -236,7 +420,10 @@ export class Game {
 
   useTool(x, y) {
     if (this.toolAction && !this._applyingToolAction) return false;
-    const { tool, seedId } = this.resolveTool();
+    const { tool, seedId, fertilizerTier } = this.resolveTool();
+    if (!tool) return false;
+    if (tool === 'energyDrink') return this.drinkEnergy() > 0;
+    if (tool === 'sprinkler') return this.placeSprinklerAt(x, y);
     const t = this.tile(x, y);
     if (t && t.object) return this.clearObject(x, y, tool);
     if (!this._applyingToolAction) this.emit('fx', { kind: 'swing', tool });
@@ -244,7 +431,7 @@ export class Game {
       case 'hoe': return this.till(x, y);
       case 'wateringCan': return this.water(x, y);
       case 'seed': return this.plant(x, y, seedId);
-      case 'fertilizer': return this.fertilize(x, y);
+      case 'fertilizer': return this.fertilize(x, y, fertilizerTier);
       case 'scythe': return this.harvest(x, y);
       case 'axe': case 'pickaxe': return this.clearObject(x, y, tool);
       default: return false;
@@ -268,6 +455,9 @@ export class Game {
     const target = this.interactionAtFacing();
     if (target.station || target.npc || target.forage) return this.interact();
     const { tool } = this.resolveTool();
+    if (!tool || tool === 'energyDrink' || tool === 'sprinkler') {
+      return this.interact() !== false;
+    }
     if (!ANIMATED_TOOLS.includes(tool)) return false;
     this.toolAction = { tool, x: target.x, y: target.y, dir: this.s.player.dir,
       elapsed: 0, struck: false };
@@ -325,11 +515,17 @@ export class Game {
         return;
       }
       if (needed) {
-        this.clearObject(f.x, f.y, this.resolveTool().tool);
+        const equipped = this.resolveTool().tool;
+        if (!equipped) {
+          this.emit('toast', `You need the ${this.data.items.toolLabels[needed]} for that.`);
+          return false;
+        }
+        if (equipped === 'energyDrink') return this.drinkEnergy() > 0;
+        this.clearObject(f.x, f.y, equipped);
         return;
       }
     }
-    this.useTool(f.x, f.y);
+    return this.useTool(f.x, f.y);
   }
 
   /** Mouse/touch convenience: face a nearby tile and interact with it. */
@@ -528,24 +724,24 @@ export class Game {
     return true;
   }
 
-  fertilize(x, y) {
+  fertilize(x, y, tier = this.s.selectedFertilizer) {
     if (this.toolAction && !this._applyingToolAction) return false;
     const t = this.tile(x, y);
-    const tier = this.s.selectedFertilizer;
-    const fert = this.data.items.fertilizers[tier];
+    const chosen = tier || this.s.selectedFertilizer;
+    const fert = this.data.items.fertilizers[chosen];
     if (!t || !t.tilled) { this.emit('toast', 'Fertilizer goes on tilled soil.'); return false; }
     if (!fert) { this.emit('toast', 'Select a fertilizer tier first.'); return false; }
     if (t.fert) { this.emit('toast', 'This soil is already fertilized.'); return false; }
-    if ((this.s.inventory.fertilizer[tier] || 0) < 1) {
+    if ((this.s.inventory.fertilizer[chosen] || 0) < 1) {
       this.emit('toast', `No ${fert.name} left. Buy it or make it in the compost bin.`);
       this.emit('sound', 'error');
       return false;
     }
     if (!this.spend('fertilize')) return false;
-    this.s.inventory.fertilizer[tier] -= 1;
-    t.fert = tier;
+    this.s.inventory.fertilizer[chosen] -= 1;
+    t.fert = chosen;
     const crop = t.crop ? this.data.cropsById[t.crop.id] : null;
-    const days = crop ? Growth.neededDays(this.data, crop, tier) : null;
+    const days = crop ? Growth.neededDays(this.data, crop, chosen) : null;
     this.addXp(Leveling.xpFor(this.data, 'fertilize'), 'fertilize', x, y);
     this.emit('fx', { x, y, text: days ? `${days} days to mature` : fert.name, kind: 'text' });
     this.emit('fx', { x, y, kind: 'till' });
@@ -1157,6 +1353,9 @@ export class Game {
       if (needed) return `E  ${this.data.items.toolLabels[needed]}: clear ${name}`;
     }
     const { tool } = this.resolveTool();
+    if (!tool) return 'Hands (empty)';
+    if (tool === 'energyDrink') return `E  Drink ${this.data.items.energyDrink.name}`;
+    if (tool === 'sprinkler') return 'E  Place Sprinkler';
     if (t && t.crop && !Growth.isMature(this.data, t)) {
       const crop = this.data.cropsById[t.crop.id];
       if (crop?.regrow) return `E  Scythe: remove ${crop.name}`;

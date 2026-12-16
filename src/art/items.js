@@ -18,8 +18,12 @@ export function itemCatalog(data){
 }
 export function itemAlias(id){return ({'watering-can':'wateringCan','energy-drink':'energyDrink'})[id]||id;}
 export function worldItemId(game,tool){
- if(tool==='seed')return `seed:${game.s.selectedSeed}`;
- if(tool==='fertilizer')return `fertilizer:${game.s.selectedFertilizer}`;
+ if(!tool)return null;
+ const resolved=game.resolveTool?game.resolveTool():null;
+ if(tool==='seed')return `seed:${(resolved?.tool==='seed'&&resolved.seedId)||game.s.selectedSeed}`;
+ if(tool==='fertilizer')return `fertilizer:${(resolved?.tool==='fertilizer'&&resolved.fertilizerTier)||game.s.selectedFertilizer}`;
+ if(tool==='sprinkler')return 'sprinkler';
+ if(tool==='energyDrink')return 'energyDrink';
  const tier=game.s.upgrades[tool]||0;return tier?`upgrade:${tool}:${tier}`:tool;
 }
 export function dropItemId(data,id){return data.cropsById[id]?`crop:${id}`:id;}

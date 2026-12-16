@@ -254,26 +254,63 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--color-gold)
 }
 
 /* ---- hotbar ---------------------------------------------------------------- */
-#hotbar {
-  display: flex; justify-content: center; flex-wrap: wrap; gap: 4px;
-  padding: 5px 7px;
+#hotbar-bar {
   background: var(--color-wood);
   border-top: 3px solid var(--color-ink);
+  display: flex; flex-direction: column;
 }
+#hotbar-edit-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 6px 10px;
+  background: var(--color-wood-dark);
+  color: var(--color-cream);
+  border-bottom: 2px solid var(--color-ink);
+  font-size: 12px; font-weight: 600;
+}
+.hotbar-edit-actions { display: flex; gap: 6px; align-items: center; }
+.hotbar-edit-actions .btn { color: var(--color-ink); }
+.hotbar-row {
+  display: flex; align-items: center; justify-content: center;
+  gap: 6px; padding: 5px 7px; min-width: 0;
+}
+#hotbar {
+  display: flex; justify-content: center; flex-wrap: wrap; gap: 4px;
+  padding: 0; min-width: 0;
+}
+.hotbar-edit-toggle { flex: 0 0 auto; align-self: stretch; min-height: 44px; }
 .slot {
-  position: relative; width: 74px; min-height: 58px;
+  position: relative; width: 78px; min-height: 60px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
   background: var(--color-parchment);
   border: 2px solid var(--color-ink);
   box-shadow: var(--shadow-hard);
-  padding: 3px 2px 2px;
+  padding: 3px 3px 2px;
+  user-select: none;
 }
 .slot:hover { background: var(--color-white); }
 .slot.active { background: var(--color-gold); }
-.slot.empty { opacity: .55; }
-.slot-num { position: absolute; top: 2px; left: 5px; font-size: 10px; font-weight: 700; }
-.slot-label { max-width: 100%; font-size: 10px; font-weight: 600; line-height: 1.05; text-align: center; overflow-wrap: anywhere; }
-.slot-count { position: absolute; bottom: 2px; right: 5px; font-size: 11px; font-weight: 700; }
+.slot.empty { background: var(--color-parchment-shade); border-style: dashed; }
+.slot.depleted { background: var(--color-stone-5); border-style: dashed; }
+.slot.depleted .item-sprite, .slot.depleted .pixel-icon { filter: grayscale(1); opacity: 0.7; }
+.slot.depleted .slot-count { color: var(--color-roof-1); }
+.slot.edit-selected, .picker-slot.edit-selected {
+  outline: 3px solid var(--color-gold);
+  outline-offset: -3px;
+  background: var(--color-hay);
+}
+.slot.drop-target, .picker-slot.drop-target {
+  outline: 3px dashed var(--color-water-1);
+  outline-offset: -3px;
+  background: var(--color-water-5);
+}
+.slot-num { position: absolute; top: 2px; left: 4px; font-size: 10px; font-weight: 700; line-height: 1; }
+.slot-label { max-width: 100%; font-size: 10px; font-weight: 600; line-height: 1.05; text-align: center; overflow-wrap: break-word; }
+.slot-count {
+  position: absolute; bottom: 2px; right: 4px; font-size: 11px; font-weight: 700; line-height: 1;
+  background: var(--color-cream); padding: 1px 2px;
+}
+.slot.active .slot-count { background: var(--color-gold); }
+.slot.depleted .slot-count { background: var(--color-stone-5); }
 
 /* ---- panels / modals ------------------------------------------------------- */
 #panel-layer {
@@ -423,8 +460,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--color-gold)
   .dpad-btn.left { grid-column: 1; grid-row: 2; }
   .dpad-btn.down { grid-column: 2; grid-row: 2; }
   .dpad-btn.right { grid-column: 3; grid-row: 2; }
-  .touch-actions { display: flex; gap: 8px; }
-  .touch-actions button { width: 68px; height: 48px; }
+  .touch-actions { display: grid; grid-template-columns: repeat(2, minmax(68px, 1fr)); gap: 6px; }
+  .touch-actions button { min-width: 68px; height: 44px; padding: 2px 6px; }
+  .touch-actions button.active { background: var(--color-gold); }
 }
 
 /* ---- small screens --------------------------------------------------------- */
@@ -442,13 +480,15 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--color-gold)
   .hud-actions { overflow: visible; flex-wrap: nowrap; gap: 5px; padding: 0; }
   .hud-actions .btn { flex: 0 0 auto; padding: 3px 7px; font-size: 10px; }
   #hud-sub { display: none; }
+  .hotbar-row { justify-content: flex-start; padding: 4px 5px; gap: 4px; }
   #hotbar {
-    flex-wrap: nowrap; justify-content: flex-start; gap: 3px;
-    min-height: 52px; padding: 2px 5px; overflow-x: auto; overflow-y: hidden;
+    flex: 1 1 auto; flex-wrap: nowrap; justify-content: flex-start; gap: 4px;
+    min-height: 54px; padding: 2px 2px 4px; overflow-x: auto; overflow-y: hidden;
     overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
     scrollbar-width: thin; touch-action: pan-x;
   }
-  .slot { flex: 0 0 54px; width: 54px; min-height: 46px; }
+  .hotbar-edit-toggle { padding: 4px 8px; }
+  .slot { flex: 0 0 60px; width: 60px; min-height: 50px; }
   .slot-label { font-size: 8px; }
   .slot > .pixel-icon { transform: scale(.78); }
   #touch-controls {
@@ -457,8 +497,19 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--color-gold)
     background: var(--color-wood); border-top: 2px solid var(--color-ink);
   }
   .dpad { grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(2, 44px); gap: 2px; }
-  .touch-actions { gap: 4px; }
-  .touch-actions button { width: 62px; height: 46px; padding: 2px; font-size: 10px; }
+  .dpad-btn, .touch-actions button {
+    min-width: 44px; min-height: 44px;
+    background: var(--color-cream); border: var(--border);
+    box-shadow: var(--shadow-hard); font-weight: 700;
+    touch-action: none; user-select: none;
+  }
+  .dpad-btn.up { grid-column: 2; grid-row: 1; }
+  .dpad-btn.left { grid-column: 1; grid-row: 2; }
+  .dpad-btn.down { grid-column: 2; grid-row: 2; }
+  .dpad-btn.right { grid-column: 3; grid-row: 2; }
+  .touch-actions { display: grid; grid-template-columns: repeat(2, 72px); gap: 4px; }
+  .touch-actions button { width: 72px; height: 44px; padding: 2px 4px; font-size: 10px; }
+  .touch-actions button.active { background: var(--color-gold); }
   .panel-foot { justify-content: flex-start; }
   .panel { max-height: 92vh; }
   .auth-screen, .menu-screen { padding: 12px; }
@@ -498,6 +549,38 @@ body.reduced-motion *, body.reduced-motion *::before, body.reduced-motion *::aft
 .inventory-slot:focus-visible { outline:3px solid var(--color-water-dark);outline-offset:2px; }
 .inventory-quantity { position:absolute;right:3px;bottom:1px;font-size:13px;font-weight:bold;background:var(--color-cream);padding:0 2px;line-height:16px;max-width:60px;overflow:hidden; }
 .inventory-equipped { position:absolute;top:0;left:4px;color:var(--color-grass-dark);font-weight:bold; }
+.inventory-hotbar-badge {
+  position:absolute;top:1px;right:2px;font-size:11px;font-weight:700;line-height:14px;
+  padding:0 3px;background:var(--color-gold);color:var(--color-ink);border:1px solid var(--color-ink);
+}
+.inventory-hotbar-strip {
+  margin-top:12px;padding:10px;border:2px solid var(--color-wood-dark);background:var(--color-white);
+}
+.inventory-hotbar-head {
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;
+}
+.inventory-hotbar-head h3 { margin:0; }
+.inventory-hotbar-tools { display:flex;gap:6px;flex-wrap:wrap; }
+.hotbar-picker {
+  display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;padding:2px 2px 6px;
+  overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;
+}
+.picker-slot-wrap { position:relative;flex:0 0 70px;width:70px; }
+.picker-slot {
+  position:relative;width:100%;min-height:66px;padding:4px 3px 3px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  background:var(--color-parchment);border:2px solid var(--color-ink);color:var(--color-ink);
+}
+.picker-slot:hover { background:var(--color-cream); }
+.picker-slot.active { background:var(--color-gold); }
+.picker-slot.empty { background:var(--color-parchment-shade);border-style:dashed; }
+.picker-slot.depleted { background:var(--color-stone-5);border-style:dashed; }
+.picker-clear {
+  position:absolute;top:-5px;right:-5px;width:22px;height:22px;padding:0;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:var(--color-roof-2);color:var(--color-white);border:2px solid var(--color-ink);
+  font-size:12px;font-weight:700;line-height:1;
+}
 @media (max-width:480px) { .inventory-grid { grid-template-columns:repeat(auto-fill,56px);gap:6px; } .inventory-slot { width:56px;height:56px; } .inventory-details { position:static; } }
 @media (max-width:480px) {
   /* Keep tap-selected details/actions visible even for the last inventory row. */

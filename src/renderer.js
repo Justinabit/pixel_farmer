@@ -394,6 +394,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
       const drawTool = () => {
         const tool=swing?.tool||heldTool;if(!tool)return;
         const spr=art.itemTools.pose(worldItemId(game,tool),tool,p.dir,swing?swingFrame():0);
+        if(!spr)return;
         const hand=toolBodyPose(tool,p.dir,0).hand;
         ctx.drawImage(spr,bx+hand.x+handOffset.x-32,by+hand.y+handOffset.y-32,spr.width,spr.height);
       };

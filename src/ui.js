@@ -33,6 +33,12 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   const panelLayer = $('panel-layer');
   const toastLayer = $('toast-layer');
   const hotbar = $('hotbar');
+  const hotbarBar = $('hotbar-bar') || hotbar;
+  const hotbarEditBar = $('hotbar-edit-bar');
+  const hotbarEditStatus = $('hotbar-edit-status');
+  const hotbarEditClear = $('hotbar-edit-clear');
+  const hotbarEditBtn = $('hotbar-edit-btn');
+  const touchHandsBtn = $('touch-hands');
   const hud = {
     date: $('hud-date'), time: $('hud-time'), cash: $('hud-cash'),
     level: $('hud-level'), xpFill: $('hud-xp-fill'), xpText: $('hud-xp-text'),
@@ -46,6 +52,14 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   let tab = 'sell';
   let inventorySelection = null;
   let inventoryOpener = null;
+  let hotbarPickItem = null;
+  let inventorySwapSource = null;
+  let hotbarEditMode = false;
+  let hotbarEditSource = null;
+  let longPressTimer = null;
+  let longPressStart = null;
+  let suppressNextHotbarClick = false;
+  let dragPayload = null;
   let rebirthStep = 0;
   let dialogueLine = 0;
   let confirmState = null;
@@ -155,6 +169,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   function hotbarIconKind(slot) {
     if (!slot.tool) return 'empty';
     if (slot.tool === 'wateringCan') return 'watering-can';
+    if (slot.tool === 'energyDrink') return 'energy-drink';
     if (slot.tool === 'fertilizer') return 'fertilizer';
     if (slot.tool === 'pickaxe') return 'pickaxe';
     if (slot.tool === 'seed') return 'seed';
@@ -167,16 +182,51 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const slots = g.getHotbar();
     const activeIndex = g.s.activeTool;
     const savedScrollLeft = hotbar.scrollLeft;
-    hotbar.innerHTML = slots.map((slot) => `
-      <button class="slot ${slot.index === g.s.activeTool ? 'active' : ''} ${slot.tool ? '' : 'empty'}"
-              data-action="set-tool" data-index="${slot.index}" title="${esc(slot.label)}">
+    if (hotbarEditSource !== null && !slots[hotbarEditSource]) hotbarEditSource = null;
+    hotbar.classList.toggle('editing', hotbarEditMode);
+    if (hotbarEditBar) hotbarEditBar.classList.toggle('hidden', !hotbarEditMode);
+    if (hotbarEditBtn) {
+      hotbarEditBtn.setAttribute('aria-pressed', String(hotbarEditMode));
+      hotbarEditBtn.classList.toggle('primary', hotbarEditMode);
+      hotbarEditBtn.textContent = hotbarEditMode ? 'Done' : 'Edit';
+    }
+    if (hotbarEditStatus) {
+      if (hotbarEditSource !== null) {
+        const src = slots[hotbarEditSource];
+        hotbarEditStatus.textContent = `Slot ${hotbarEditSource + 1} (${src?.empty ? 'Empty' : src?.fullLabel}) selected — tap another slot to move or swap.`;
+      } else {
+        hotbarEditStatus.textContent = 'Edit hotbar: tap two slots to move or swap.';
+      }
+    }
+    if (hotbarEditClear) {
+      const src = hotbarEditSource !== null ? slots[hotbarEditSource] : null;
+      hotbarEditClear.disabled = !src || src.empty;
+    }
+    if (touchHandsBtn) {
+      const isEmptyHands = activeIndex === null || activeIndex === undefined;
+      touchHandsBtn.classList.toggle('active', isEmptyHands);
+      touchHandsBtn.setAttribute('aria-pressed', String(isEmptyHands));
+    }
+    hotbar.innerHTML = slots.map((slot) => {
+      const isActive = slot.index === activeIndex && !slot.empty;
+      const isEditSel = hotbarEditMode && hotbarEditSource === slot.index;
+      const cls = ['slot', isActive ? 'active' : '', slot.empty ? 'empty' : '', slot.depleted ? 'depleted' : '', isEditSel ? 'edit-selected' : ''].filter(Boolean).join(' ');
+      const title = `${slot.index + 1}: ${slot.fullLabel}${slot.depleted ? ' (0 left)' : ''}${isActive ? ' — click again to unequip' : ''}`;
+      const aria = `Slot ${slot.index + 1}, ${slot.fullLabel}${slot.count !== null ? `, ${slot.count} left` : ''}${slot.depleted ? ', out of stock' : ''}${isActive ? ', equipped' : ''}`;
+      const icon = (slot.iconId && itemSpriteHTML(g.data, slot.iconId)) || pixelIcon(hotbarIconKind(slot));
+      return `
+      <button class="${cls}" type="button"
+              data-action="hotbar-slot" data-index="${slot.index}" data-drop-slot="${slot.index}"
+              ${slot.empty ? '' : 'draggable="true"'}
+              title="${esc(title)}" aria-label="${esc(aria)}" aria-pressed="${isActive ? 'true' : 'false'}">
         <span class="slot-num">${slot.index + 1}</span>
-        ${itemSpriteHTML(g.data,slot.tool==='seed'?`seed:${slot.seedId||g.s.selectedSeed}`:worldItemId(g,slot.tool))||pixelIcon(hotbarIconKind(slot))}
+        ${icon}
         <span class="slot-label">${esc(slot.label)}</span>
         ${slot.count !== null ? `<span class="slot-count">${slot.count}</span>` : ''}
-      </button>`).join('');
+      </button>`;
+    }).join('');
     hotbar.scrollLeft = savedScrollLeft;
-    if (lastHotbarActive !== activeIndex) {
+    if (lastHotbarActive !== activeIndex && !hotbarEditMode) {
       const active = hotbar.querySelector('.slot.active');
       if (active) {
         const barRect = hotbar.getBoundingClientRect();
@@ -237,15 +287,17 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   }
 
   function inventoryHTML(g) {
-    const view=inventoryGridHTML(g,inventorySelection);inventorySelection=view.selectedKey;
+    const view=inventoryGridHTML(g,inventorySelection,{pickingFor:hotbarPickItem,swapSource:inventorySwapSource});inventorySelection=view.selectedKey;
     return head('Inventory',`Day ${g.s.time.day}, ${g.seasonName()} · ${formatMoney(g.s.cash)} in your pocket`)+
       `<div class="panel-body inventory-body">${view.html}</div>`+foot(`<button class="btn" data-action="open-panel" data-panel="market">Market</button><button class="btn" data-action="open-panel" data-panel="compost">Compost bin</button><button class="btn" data-action="open-panel" data-panel="journal">Crop Journal</button>`);
   }
   function inspectItem(key,preview=false){
     const g=getGame(),item=g&&inventoryGroups(g).flatMap(group=>group.items).find(i=>i.key===key);
     if(!item)return;
-    if(!preview)inventorySelection=key;
-    const details=panelLayer.querySelector('.inventory-details');if(details)details.innerHTML=inventoryDetailsHTML(g,item);
+    const prevPick=hotbarPickItem;
+    if(!preview){inventorySelection=key;if(hotbarPickItem&&hotbarPickItem!==item.hotbarId){hotbarPickItem=null;}}
+    if(!preview&&prevPick!==hotbarPickItem){renderPanels();return;}
+    const details=panelLayer.querySelector('.inventory-details');if(details)details.innerHTML=inventoryDetailsHTML(g,item,{pickingFor:hotbarPickItem,swapSource:inventorySwapSource});
     for(const slot of panelLayer.querySelectorAll('.inventory-slot')){
       slot.classList.toggle('inspected',slot.dataset.inventoryKey===key);slot.setAttribute('aria-pressed',String(slot.dataset.inventoryKey===inventorySelection));
     }
@@ -498,6 +550,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <button class="btn primary" data-action="close-panel">Resume</button>
           <button class="btn" data-action="save">Save now</button>
           <button class="btn" data-action="toggle-mute">Sound: ${settings.muted ? 'Off' : 'On'}</button>
+          <button class="btn" data-action="open-panel" data-panel="inventory">Inventory</button>
           <button class="btn" data-action="open-panel" data-panel="settings">Settings</button>
           <button class="btn" data-action="open-panel" data-panel="journal">Crop Journal</button>
           <button class="btn" data-action="open-panel" data-panel="requests">Requests</button>
@@ -505,7 +558,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
           <button class="btn" data-action="open-panel" data-panel="logout">Logout</button>
         </div>
         <h3>Controls</h3>
-        <p class="hint-line">WASD / arrows move · E or Space interact (clear, plant, talk, forage) · Q drink Energy Drink · 1-9 hotbar (1 Axe, 2 Pickaxe, 3 Hoe, 4 Watering Can, 5 Scythe, 6 Seeds, 7 Fertilizer) · I inventory · G goals · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click a nearby tile to face and interact with it.</p>
+        <p class="hint-line">WASD / arrows move · E or Space interact (clear, plant, talk, forage) · Q drink Energy Drink · 1-9 equip hotbar slot (press again, 0, or Backspace for empty hands) · I inventory (assign/drag hotbar slots) · G goals · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click a nearby tile to face and interact with it.</p>
       </div>` + foot(`<span class="muted">Pixel Farmer v${APP_VERSION} · progress autosaves on sleep and every few minutes.</span>`);
   }
 
@@ -642,6 +695,9 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
 
   function openPanel(name, extra = {}) {
     audio?.play('click');
+    hotbarPickItem = null;
+    inventorySwapSource = null;
+    if (hotbarEditMode) { hotbarEditMode = false; hotbarEditSource = null; renderHotbar(); }
     if(name==='inventory'&&!panelLayer.querySelector('.inventory-body'))inventoryOpener=document.activeElement;
     if (name === 'market') tab = 'sell';
     if (name === 'rebirth') rebirthStep = 0;
@@ -652,6 +708,7 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
   function closePanel() {
     if (!stack.length) return;
     const wasInventory=stack.at(-1)?.name==='inventory';
+    if (wasInventory) { hotbarPickItem = null; inventorySwapSource = null; }
     stack.pop();
     renderPanels();
     if(wasInventory){
@@ -671,7 +728,11 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
 
   function handleEscape() {
     if (stack.length) closePanel();
-    else openPanel('pause');
+    else if (hotbarEditMode) {
+      hotbarEditMode = false;
+      hotbarEditSource = null;
+      renderHotbar();
+    } else openPanel('pause');
   }
 
   function showLevelUp(info) { pushPanel('levelup', { info }); }
@@ -688,8 +749,103 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
       case 'open-panel': openPanel(d.panel); return;
       case 'tab': tab = d.tab; audio?.play('click'); renderPanels(); return;
       case 'inspect-item': inspectItem(d.inventoryKey); return;
-      case 'inventory-equip': g.setTool(Number(d.index)); break;
+      case 'inventory-equip': {
+        const id = d.hotbarId;
+        if (id) {
+          const activeId = g.s.activeTool === null ? null : g.s.hotbar?.[g.s.activeTool] ?? null;
+          if (activeId === id) g.unequip();
+          else g.equipHotbarItem(id);
+        } else {
+          g.setTool(Number(d.index));
+        }
+        break;
+      }
+      case 'toggle-hotbar-pick':
+        hotbarPickItem = hotbarPickItem === d.hotbarId ? null : d.hotbarId;
+        inventorySwapSource = null;
+        audio?.play('click');
+        renderPanels();
+        if (hotbarPickItem) panelLayer.querySelector('.picker-slot')?.focus({ preventScroll: true });
+        return;
+      case 'cancel-hotbar-pick':
+        hotbarPickItem = null;
+        audio?.play('click');
+        renderPanels();
+        return;
+      case 'assign-hotbar-slot':
+        g.setHotbarSlot(Number(d.slotIndex), d.hotbarId || hotbarPickItem);
+        hotbarPickItem = null;
+        inventorySwapSource = null;
+        break;
+      case 'assign-next-free':
+        g.assignToNextFreeHotbarSlot(d.hotbarId);
+        hotbarPickItem = null;
+        break;
+      case 'clear-hotbar-slot':
+        g.clearHotbarSlot(Number(d.slotIndex));
+        if (inventorySwapSource === Number(d.slotIndex)) inventorySwapSource = null;
+        break;
+      case 'inventory-hotbar-click': {
+        const idx = Number(d.slotIndex);
+        if (inventorySwapSource === null) {
+          inventorySwapSource = idx;
+          audio?.play('click');
+          renderPanels();
+          return;
+        }
+        if (inventorySwapSource === idx) {
+          inventorySwapSource = null;
+          audio?.play('click');
+          renderPanels();
+          return;
+        }
+        g.swapHotbarSlots(inventorySwapSource, idx);
+        inventorySwapSource = null;
+        break;
+      }
+      case 'reset-hotbar':
+        g.resetHotbar();
+        hotbarPickItem = null;
+        inventorySwapSource = null;
+        hotbarEditSource = null;
+        break;
+      case 'toggle-hotbar-edit':
+        hotbarEditMode = !hotbarEditMode;
+        hotbarEditSource = null;
+        audio?.play('click');
+        renderHotbar();
+        return;
+      case 'hotbar-edit-clear':
+        if (hotbarEditSource !== null) {
+          g.clearHotbarSlot(hotbarEditSource);
+          hotbarEditSource = null;
+        }
+        renderHotbar();
+        return;
+      case 'hotbar-slot': {
+        const idx = Number(d.index);
+        if (hotbarEditMode) {
+          if (hotbarEditSource === null) {
+            hotbarEditSource = idx;
+            audio?.play('click');
+            renderHotbar();
+          } else if (hotbarEditSource === idx) {
+            hotbarEditSource = null;
+            audio?.play('click');
+            renderHotbar();
+          } else {
+            g.swapHotbarSlots(hotbarEditSource, idx);
+            hotbarEditSource = null;
+            refresh();
+          }
+          return;
+        }
+        g.setTool(idx);
+        refresh();
+        return;
+      }
       case 'set-tool': g.setTool(Number(d.index)); refresh(); return;
+      case 'unequip': g.unequip(); refresh(); return;
       case 'select-seed': g.setSelectedSeed(d.id); break;
       case 'select-fert': g.setSelectedFertilizer(d.tier); break;
       case 'select-sprinkler':
@@ -822,10 +978,100 @@ export function createUI({ getGame, settings, audio, onSave, onLogout, onSetting
     const el = e.target.closest('[data-action]');
     if (el) handleAction(el.dataset.action, el.dataset, el);
   });
-  hotbar.addEventListener('click', (e) => {
+  hotbarBar.addEventListener('click', (e) => {
+    if (suppressNextHotbarClick) { suppressNextHotbarClick = false; return; }
     const el = e.target.closest('[data-action]');
     if (el) handleAction(el.dataset.action, el.dataset, el);
   });
+
+  // Mobile/touch long-press on a hotbar slot enters Edit mode for that slot.
+  // Moving the pointer cancels it so horizontal scrolling remains smooth.
+  const cancelLongPress = () => {
+    if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+    longPressStart = null;
+  };
+  hotbar.addEventListener('pointerdown', (e) => {
+    if (hotbarEditMode || e.button > 0) return;
+    const slot = e.target.closest('.slot[data-index]');
+    if (!slot) return;
+    cancelLongPress();
+    const idx = Number(slot.dataset.index);
+    longPressStart = { x: e.clientX, y: e.clientY, idx };
+    longPressTimer = setTimeout(() => {
+      longPressTimer = null;
+      longPressStart = null;
+      hotbarEditMode = true;
+      hotbarEditSource = idx;
+      suppressNextHotbarClick = true;
+      audio?.play('click');
+      renderHotbar();
+    }, 450);
+  });
+  hotbar.addEventListener('pointermove', (e) => {
+    if (!longPressStart) return;
+    if (Math.hypot(e.clientX - longPressStart.x, e.clientY - longPressStart.y) > 8) cancelLongPress();
+  });
+  hotbar.addEventListener('pointerup', cancelLongPress);
+  hotbar.addEventListener('pointercancel', cancelLongPress);
+  hotbar.addEventListener('scroll', cancelLongPress, { passive: true });
+
+  // Desktop drag-and-drop: drag inventory items onto hotbar slots, or drag
+  // hotbar slots onto each other to move/swap.
+  function clearDropTargets() {
+    for (const el of document.querySelectorAll('.drop-target')) el.classList.remove('drop-target');
+  }
+  function wireHotbarDrag(root) {
+    root.addEventListener('dragstart', (e) => {
+      cancelLongPress();
+      const inv = e.target.closest('.inventory-slot[data-hotbar-id]');
+      const slot = e.target.closest('[data-drop-slot]');
+      if (inv) {
+        dragPayload = { kind: 'item', itemId: inv.dataset.hotbarId };
+        e.dataTransfer?.setData('text/plain', inv.dataset.hotbarId);
+        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copyMove';
+      } else if (slot && !slot.classList.contains('empty')) {
+        const from = Number(slot.dataset.dropSlot);
+        dragPayload = { kind: 'slot', from };
+        e.dataTransfer?.setData('text/plain', String(from));
+        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+      } else {
+        dragPayload = null;
+      }
+    });
+    root.addEventListener('dragover', (e) => {
+      if (!dragPayload) return;
+      const target = e.target.closest('[data-drop-slot]');
+      if (!target) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = dragPayload.kind === 'slot' ? 'move' : 'copy';
+      clearDropTargets();
+      target.classList.add('drop-target');
+    });
+    root.addEventListener('dragleave', (e) => {
+      const target = e.target.closest('[data-drop-slot]');
+      if (target && !target.contains(e.relatedTarget)) target.classList.remove('drop-target');
+    });
+    root.addEventListener('drop', (e) => {
+      const target = e.target.closest('[data-drop-slot]');
+      clearDropTargets();
+      if (!dragPayload || !target) { dragPayload = null; return; }
+      e.preventDefault();
+      const g = getGame();
+      const to = Number(target.dataset.dropSlot);
+      const payload = dragPayload;
+      dragPayload = null;
+      if (!g) return;
+      if (payload.kind === 'item') g.setHotbarSlot(to, payload.itemId);
+      else if (payload.kind === 'slot') g.swapHotbarSlots(payload.from, to);
+      hotbarPickItem = null;
+      inventorySwapSource = null;
+      refresh();
+      if (stack.length) renderPanels();
+    });
+    root.addEventListener('dragend', () => { dragPayload = null; clearDropTargets(); });
+  }
+  wireHotbarDrag(panelLayer);
+  wireHotbarDrag(hotbar);
 
   return {
     refresh, refreshClock, toast, showBanner, openPanel, closePanel, togglePanel,

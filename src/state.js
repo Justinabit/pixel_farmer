@@ -6,6 +6,7 @@
 import { deepClone } from './util.js';
 import { generateWorld, worldSeedFor, spawnDailyForage } from './world.js';
 import { maxEnergy } from './systems/progression.js';
+import { defaultHotbar, sanitizeHotbar, hotbarSize } from './systems/hotbar.js';
 
 export function createNewState(data, meta = {}) {
   const c = data.config;
@@ -62,11 +63,14 @@ export function createNewState(data, meta = {}) {
       cleared: 0, tilled: 0, planted: 0, watered: 0, chopped: 0, mined: 0, foraged: 0
     },
     goals: { index: 0, progress: 0, done: [] },
+    hotbar: [],
     activeTool: 0,
     selectedSeed: Object.keys(c.startingSeeds)[0],
     selectedFertilizer: 'basic',
     flags: { tutorialDone: false }
   };
+
+  state.hotbar = defaultHotbar(data, state);
 
   // A first scattering of wild plants so the map feels alive on day 1.
   spawnDailyForage(state, data, 0, c.forage?.perDay ?? 7);
@@ -84,10 +88,26 @@ export function sanitizeState(data, raw) {
   out.rebirth = { ...base.rebirth, ...(raw.rebirth || {}) };
   out.time = { ...base.time, ...(raw.time || {}) };
   out.player = { ...base.player, ...(raw.player || {}) };
+  const rawSeeds = raw.inventory?.seeds;
+  const seeds = rawSeeds && typeof rawSeeds === 'object' && !Array.isArray(rawSeeds)
+    ? Object.fromEntries(
+      Object.entries(rawSeeds)
+        .filter(([id]) => !!data.cropsById?.[id])
+        .map(([id, n]) => [id, Math.max(0, Math.floor(Number(n) || 0))])
+        .filter(([, n]) => n > 0)
+    )
+    : deepClone(base.inventory.seeds);
+  const rawFert = raw.inventory?.fertilizer;
+  const fertilizer = { ...base.inventory.fertilizer };
+  if (rawFert && typeof rawFert === 'object' && !Array.isArray(rawFert)) {
+    for (const tier of Object.keys(data.items.fertilizers || {})) {
+      fertilizer[tier] = Math.max(0, Math.floor(Number(rawFert[tier]) || 0));
+    }
+  }
   out.inventory = {
-    seeds: { ...base.inventory.seeds, ...(raw.inventory?.seeds || {}) },
+    seeds,
     crops: { ...(raw.inventory?.crops || {}) },
-    fertilizer: { ...base.inventory.fertilizer, ...(raw.inventory?.fertilizer || {}) },
+    fertilizer,
     forage: { ...(raw.inventory?.forage || {}) },
     energyDrinks: Math.max(0, Number(raw.inventory?.energyDrinks) || 0),
     sprinklers: Math.max(0, Number(raw.inventory?.sprinklers) || 0)
@@ -113,6 +133,17 @@ export function sanitizeState(data, raw) {
   out.cols = base.cols;
   out.rows = base.rows;
   out.energyDrinkPurchases = Math.max(0, Number(raw.energyDrinkPurchases) || 0);
+  out.hotbar = sanitizeHotbar(data, out, raw.hotbar);
+  const maxSlot = hotbarSize(data) - 1;
+  if (raw.activeTool === null || raw.activeTool === -1) {
+    out.activeTool = null;
+  } else if (raw.activeTool === undefined) {
+    out.activeTool = out.hotbar[0] ? 0 : null;
+  } else {
+    const idx = Math.floor(Number(raw.activeTool));
+    if (Number.isFinite(idx) && idx >= 0 && idx <= maxSlot && out.hotbar[idx]) out.activeTool = idx;
+    else out.activeTool = null;
+  }
   const loadedMaxEnergy = maxEnergy(data, out);
   const loadedEnergy = Number(raw.stamina);
   out.stamina = Number.isFinite(loadedEnergy)

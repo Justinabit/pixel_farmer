@@ -106,6 +106,7 @@
   },
   "autosaveMinutes": 3,
   "tools": { "baseArea": { "w": 1, "h": 1 } },
+  "hotbarSize": 9,
   "hotbar": ["axe", "pickaxe", "hoe", "wateringCan", "scythe", "seed", "fertilizer"],
   "fx": { "floatLife": 1.35, "particleLife": 0.75 }
 }

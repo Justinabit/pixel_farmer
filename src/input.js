@@ -47,6 +47,11 @@ export function createInput({ getGame, getUI, getRenderer, getSettings }) {
       e.preventDefault();
       return;
     }
+    if (e.code === 'Digit0' || e.code === 'Backspace') {
+      g.unequip();
+      e.preventDefault();
+      return;
+    }
     switch (e.code) {
       case 'KeyE': case 'Space': g.requestInteract(); e.preventDefault(); break;
       case 'KeyI': ui.togglePanel('inventory'); e.preventDefault(); break;
@@ -89,7 +94,8 @@ export function createInput({ getGame, getUI, getRenderer, getSettings }) {
       const kind = btn.dataset.touch;
       if (kind === 'act') { g.requestInteract(); return; }
       if (kind === 'drink') { g.drinkEnergy(); return; }
-      if (kind === 'tool') { g.setTool((g.s.activeTool + 1) % 9); return; }
+      if (kind === 'hands') { g.unequip(); return; }
+      if (kind === 'tool') { g.cycleHotbar(1); return; }
       const dirs = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
       const d = dirs[kind];
       if (d) { touch.x = d[0]; touch.y = d[1]; btn.setPointerCapture?.(e.pointerId); }

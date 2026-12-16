@@ -103,6 +103,7 @@
         <span class="hud-chip" id="hud-multiplier"></span>
       </div>
       <div class="hud-block hud-actions">
+        <button class="btn small" data-action="open-panel" data-panel="inventory">Bag</button>
         <button class="btn small" data-action="open-panel" data-panel="goals">Goals</button>
         <button class="btn small" data-action="open-panel" data-panel="sleep">Sleep</button>
         <button class="btn small" data-action="open-panel" data-panel="pause">Menu</button>
@@ -117,7 +118,20 @@
       <div id="day-banner"></div>
     </div>
 
-    <div id="hotbar" aria-label="Hotbar"></div>
+    <div id="hotbar-bar">
+      <div id="hotbar-edit-bar" class="hidden" role="region" aria-label="Edit hotbar">
+        <span id="hotbar-edit-status">Tap two slots to move or swap.</span>
+        <div class="hotbar-edit-actions">
+          <button class="btn small" id="hotbar-edit-clear" type="button" data-action="hotbar-edit-clear" disabled>Clear</button>
+          <button class="btn small" type="button" data-action="reset-hotbar">Reset</button>
+          <button class="btn small primary" type="button" data-action="toggle-hotbar-edit">Done</button>
+        </div>
+      </div>
+      <div class="hotbar-row">
+        <div id="hotbar" aria-label="Hotbar"></div>
+        <button class="btn small hotbar-edit-toggle" id="hotbar-edit-btn" type="button" data-action="toggle-hotbar-edit" aria-pressed="false" title="Edit hotbar order">Edit</button>
+      </div>
+    </div>
 
     <div id="touch-controls" aria-label="Touch controls">
       <div class="dpad">
@@ -127,6 +141,7 @@
         <button class="dpad-btn down" data-touch="down">DN</button>
       </div>
       <div class="touch-actions">
+        <button data-touch="hands" id="touch-hands" aria-label="Empty hands" aria-pressed="false">HANDS</button>
         <button data-touch="tool">TOOL</button>
         <button data-touch="act">ACT</button>
         <button data-touch="drink">DRINK</button>
