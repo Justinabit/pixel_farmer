@@ -2,6 +2,20 @@
 
 All notable changes to Pixel Farmer are documented in this file.
 
+## [1.3.1] - 2026-12-18
+
+Progression re-pricing (Phase 14B) — slower, rewarding mid/late game.
+
+### Changed
+- **Full re-price of progression** (data-driven, approved from simulator results): tool upgrades T1/T2 now cost 1,050–3,400g (was 180–640g) **and** require wood/stone/fiber garnish materials; land plots cost 5–7.6x more (East 1,750 → Hilltop base 17,477, final 43,000g); sprinklers re-priced with invariants preserved (basic 900 + up1 1,700 = improved 2,600; improved + up2 40,000 = advanced 42,600) with material costs on every tier; compost bin 1,800g + materials; fertilizer 90/240g; energy drink 160g; late-game seeds 1.3–5x (corn 120 … frost pea 1,500) — every seed still pays back within one harvest.
+- **Required levels raised by +1** across gated purchases (tools L4/L7, sprinklers L4/L6/L9, land L3/L5/L7/L9, compost L6).
+- **Crop sell prices, XP curve and rebirth rewards unchanged** — pacing comes from upgrade costs, verified against `tools/pacing-sim.mjs`.
+- Market rows now show the **full price (gold + materials)**, disable when unaffordable, and shortfall toasts say exactly *Need X more gold (have Y)* / *Need N more Stone (have M)* for tools, compost, seeds, fertilizer, drinks, land and sprinklers.
+- Tool upgrades and the compost bin now **check and consume material costs** in-game (previously cash-only), matching the sprinkler purchase rules.
+
+### Added
+- **`tools/pacing-sim.mjs`** — deterministic simulator that plays the real game rules with efficient + casual policies and reports days-to-afford per progression event, cash/day by level band, season and rebirth tier, plus seed payback; proposal artifacts in `docs/14b/`.
+
 ## [1.3.0] - 2026-12-18
 
 Save safety and public-site basics (Phase 14).

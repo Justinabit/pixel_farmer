@@ -26,7 +26,7 @@ const eq = (actual, expected, message) => { assert.deepEqual(actual, expected, m
 const drink = data.items.energyDrink;
 
 console.log('--- progression and energy drink features -----------------------');
-eq(drink.cost, 40, 'Energy Drink costs 40g from data');
+eq(drink.cost, 160, 'Energy Drink costs 160g from data');
 eq(drink.energy, 40, 'Energy Drink restores 40 energy from data');
 eq(drink.maxPerDay, 3, 'Energy Drink purchase limit is three from data');
 

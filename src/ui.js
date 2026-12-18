@@ -594,15 +594,21 @@ export function createUI({
         const info = g.upgradeInfo(tool);
         const label = data.items.toolLabels[tool];
         const next = info.next;
+        const missing = next ? Sprinklers.missingMaterials(s, data, next.materials) : [];
+        const canUp = !!next && !info.gated && s.cash >= next.cost && !missing.length;
+        const missNote = missing.length ? ` · Missing ${missing.map((m) => `${m.need - m.have} ${m.name}`).join(', ')}` : '';
         body += `<div class="row">${itemSpriteHTML(data,next?`upgrade:${tool}:${info.level+1}`:worldItemId(g,tool))}
-          <div class="row-main"><b>${esc(label)}</b><small>Tier ${info.level}${next ? ` → ${esc(next.name)}: ${esc(next.note)}` : ' · fully upgraded'}</small></div>
-          <span class="row-num">${next ? `${next.cost}g` : 'MAX'}</span>
-          ${next ? `<button class="btn small ${info.gated ? 'disabled' : ''}" data-action="buy-upgrade" data-tool="${tool}">${info.gated ? `Needs LV ${next.requiredLevel}` : 'Upgrade'}</button>` : ''}</div>`;
+          <div class="row-main"><b>${esc(label)}</b><small>Tier ${info.level}${next ? ` → ${esc(next.name)}: ${esc(next.note)}${missNote}` : ' · fully upgraded'}</small></div>
+          <span class="row-num">${next ? esc(Sprinklers.formatCost(data, next.cost, next.materials)) : 'MAX'}</span>
+          ${next ? `<button class="btn small ${canUp ? '' : 'disabled'}" data-action="buy-upgrade" data-tool="${tool}">${info.gated ? `Needs LV ${next.requiredLevel}` : missing.length ? 'Missing materials' : 'Upgrade'}</button>` : ''}</div>`;
       }
       const up = data.items.compostUpgrade;
-      body += `<div class="row">${itemSpriteHTML(data,'compostUpgrade')}<div class="row-main"><b>${esc(up.name)}</b><small>${esc(up.note)}</small></div>
-        <span class="row-num">${up.cost}g</span>
-        <button class="btn small ${s.compostUpgraded ? 'disabled' : ''}" data-action="buy-compost-upgrade">${s.compostUpgraded ? 'Owned' : `Buy (LV ${up.requiredLevel})`}</button></div>`;
+      const upMissing = Sprinklers.missingMaterials(s, data, up.materials);
+      const upLocked = s.level < up.requiredLevel;
+      const upCanBuy = !s.compostUpgraded && !upLocked && s.cash >= up.cost && !upMissing.length;
+      body += `<div class="row">${itemSpriteHTML(data,'compostUpgrade')}<div class="row-main"><b>${esc(up.name)}</b><small>${esc(up.note)}${upMissing.length ? ` · Missing ${upMissing.map((m) => `${m.need - m.have} ${m.name}`).join(', ')}` : ''}</small></div>
+        <span class="row-num">${esc(Sprinklers.formatCost(data, up.cost, up.materials))}</span>
+        <button class="btn small ${s.compostUpgraded || !upCanBuy ? 'disabled' : ''}" data-action="buy-compost-upgrade">${s.compostUpgraded ? 'Owned' : upLocked ? `Needs LV ${up.requiredLevel}` : `Buy (LV ${up.requiredLevel})`}</button></div>`;
     } else {
       body = `<p class="hint-line">Every field you buy arrives overgrown: trees, rocks, weeds and branches cover it. Clear the land with your tools before you can till and plant. Prices scale with how many fields you already own.</p>`;
       body += data.plots.filter((p) => !p.startOwned).map((plot) => {

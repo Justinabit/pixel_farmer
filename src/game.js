@@ -1204,7 +1204,7 @@ export class Game {
     }
     const n = Math.max(1, Math.floor(qty));
     const cost = crop.seedCost * n;
-    if (this.s.cash < cost) { this.emit('toast', `Need ${formatMoney(cost)} for that.`); this.emit('sound', 'error'); return false; }
+    if (this.s.cash < cost) { this.emit('toast', `Need ${formatMoney(cost - this.s.cash)} more gold (have ${formatMoney(this.s.cash)}).`); this.emit('sound', 'error'); return false; }
     this.s.cash -= cost;
     this.s.inventory.seeds[cropId] = (this.s.inventory.seeds[cropId] || 0) + n;
     this.s.selectedSeed = cropId;
@@ -1219,7 +1219,7 @@ export class Game {
     if (!item) return false;
     const n = Math.max(1, Math.floor(qty));
     const cost = item.cost * n;
-    if (this.s.cash < cost) { this.emit('toast', `Need ${formatMoney(cost)} for that.`); this.emit('sound', 'error'); return false; }
+    if (this.s.cash < cost) { this.emit('toast', `Need ${formatMoney(cost - this.s.cash)} more gold (have ${formatMoney(this.s.cash)}).`); this.emit('sound', 'error'); return false; }
     this.s.cash -= cost;
     this.s.inventory.fertilizer[tier] = (this.s.inventory.fertilizer[tier] || 0) + n;
     this.emit('toast', `Bought ${n} ${item.name}.`);
@@ -1241,7 +1241,7 @@ export class Game {
     const n = Math.min(room, Math.max(1, Math.floor(qty)));
     const cost = item.cost * n;
     if (this.s.cash < cost) {
-      this.emit('toast', `Need ${formatMoney(cost)} for that.`);
+      this.emit('toast', `Need ${formatMoney(cost - this.s.cash)} more gold (have ${formatMoney(this.s.cash)}).`);
       this.emit('sound', 'error');
       return false;
     }
@@ -1272,14 +1272,14 @@ export class Game {
       return false;
     }
     if (this.s.cash < item.cost) {
-      this.emit('toast', `Need ${formatMoney(item.cost)} for a ${item.name}.`);
+      this.emit('toast', `Need ${formatMoney(item.cost - this.s.cash)} more gold (have ${formatMoney(this.s.cash)}) for a ${item.name}.`);
       this.emit('sound', 'error');
       return false;
     }
     const missing = Sprinklers.missingMaterials(this.s, this.data, item.materials);
     if (missing.length) {
       const m = missing[0];
-      this.emit('toast', `Need ${m.need} ${m.name.toLowerCase()} for a ${item.name} (have ${m.have}).`);
+      this.emit('toast', `Need ${m.need - m.have} more ${m.name} (have ${m.have}) for a ${item.name}.`);
       this.emit('sound', 'error');
       return false;
     }
@@ -1302,12 +1302,12 @@ export class Game {
       return { ok: false, reason: `${next.name} unlocks at Level ${next.requiredLevel}.`, nextId, next };
     }
     if (this.s.cash < next.upgradeCost) {
-      return { ok: false, reason: `Need ${formatMoney(next.upgradeCost)} to upgrade to ${next.name}.`, nextId, next };
+      return { ok: false, reason: `Need ${formatMoney(next.upgradeCost - this.s.cash)} more gold (have ${formatMoney(this.s.cash)}) to upgrade to ${next.name}.`, nextId, next };
     }
     const missing = Sprinklers.missingMaterials(this.s, this.data, next.upgradeMaterials);
     if (missing.length) {
       const m = missing[0];
-      return { ok: false, reason: `Need ${m.need} ${m.name.toLowerCase()} (have ${m.have}).`, nextId, next };
+      return { ok: false, reason: `Need ${m.need - m.have} more ${m.name} (have ${m.have}) to upgrade to ${next.name}.`, nextId, next };
     }
     return { ok: true, current, nextId, next };
   }
@@ -1397,8 +1397,16 @@ export class Game {
     const info = this.upgradeInfo(tool);
     if (info.maxed) { this.emit('toast', 'This tool is fully upgraded.'); return false; }
     if (info.gated) { this.emit('toast', `${info.next.name} needs Level ${info.next.requiredLevel}.`); this.emit('sound', 'error'); return false; }
-    if (this.s.cash < info.next.cost) { this.emit('toast', `Need ${formatMoney(info.next.cost)}.`); this.emit('sound', 'error'); return false; }
+    if (this.s.cash < info.next.cost) { this.emit('toast', `Need ${formatMoney(info.next.cost - this.s.cash)} more gold (have ${formatMoney(this.s.cash)}).`); this.emit('sound', 'error'); return false; }
+    const missing = Sprinklers.missingMaterials(this.s, this.data, info.next.materials);
+    if (missing.length) {
+      const m = missing[0];
+      this.emit('toast', `Need ${m.need - m.have} more ${m.name} (have ${m.have}) for ${info.next.name}.`);
+      this.emit('sound', 'error');
+      return false;
+    }
     this.s.cash -= info.next.cost;
+    Sprinklers.deductMaterials(this.s, info.next.materials);
     this.s.upgrades[tool] += 1;
     this.emit('toast', `Upgraded to ${info.next.name}! ${info.next.note}`);
     this.emit('sound', 'levelup');
@@ -1410,8 +1418,16 @@ export class Game {
     const up = this.data.items.compostUpgrade;
     if (this.s.compostUpgraded) { this.emit('toast', 'The compost bin is already upgraded.'); return false; }
     if (this.s.level < up.requiredLevel) { this.emit('toast', `Needs Level ${up.requiredLevel}.`); this.emit('sound', 'error'); return false; }
-    if (this.s.cash < up.cost) { this.emit('toast', `Need ${formatMoney(up.cost)}.`); this.emit('sound', 'error'); return false; }
+    if (this.s.cash < up.cost) { this.emit('toast', `Need ${formatMoney(up.cost - this.s.cash)} more gold (have ${formatMoney(this.s.cash)}).`); this.emit('sound', 'error'); return false; }
+    const missing = Sprinklers.missingMaterials(this.s, this.data, up.materials);
+    if (missing.length) {
+      const m = missing[0];
+      this.emit('toast', `Need ${m.need - m.have} more ${m.name} (have ${m.have}) for ${up.name}.`);
+      this.emit('sound', 'error');
+      return false;
+    }
     this.s.cash -= up.cost;
+    Sprinklers.deductMaterials(this.s, up.materials);
     this.s.compostUpgraded = true;
     this.emit('toast', `${up.name}: ${up.note}`);
     this.emit('sound', 'levelup');
@@ -1428,7 +1444,7 @@ export class Game {
       return false;
     }
     const cost = Economy.expansionCost(this.data, this.s, plot);
-    if (this.s.cash < cost) { this.emit('toast', `Need ${formatMoney(cost)} for ${plot.name}.`); this.emit('sound', 'error'); return false; }
+    if (this.s.cash < cost) { this.emit('toast', `Need ${formatMoney(cost - this.s.cash)} more gold (have ${formatMoney(this.s.cash)}) for ${plot.name}.`); this.emit('sound', 'error'); return false; }
     this.s.cash -= cost;
     this.s.expansions.push(plot.id);
     this.emit('toast', `${plot.name} is yours! ${plot.w * plot.h} tiles — clear the overgrowth to farm it.`);

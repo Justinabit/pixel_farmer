@@ -32,10 +32,10 @@
   ],
   "plots": [
     { "id": 0, "name": "Home Field", "x": 5, "y": 14, "w": 16, "h": 13, "baseCost": 0, "requiredLevel": 1, "startOwned": true },
-    { "id": 1, "name": "East Field", "x": 23, "y": 14, "w": 11, "h": 13, "baseCost": 350, "requiredLevel": 2 },
-    { "id": 2, "name": "South Field", "x": 5, "y": 29, "w": 16, "h": 9, "baseCost": 750, "requiredLevel": 4 },
-    { "id": 3, "name": "Southeast Field", "x": 23, "y": 29, "w": 11, "h": 9, "baseCost": 1300, "requiredLevel": 6 },
-    { "id": 4, "name": "Hilltop Meadow", "x": 36, "y": 28, "w": 8, "h": 10, "baseCost": 2200, "requiredLevel": 8 }
+    { "id": 1, "name": "East Field", "x": 23, "y": 14, "w": 11, "h": 13, "baseCost": 1750, "requiredLevel": 3 },
+    { "id": 2, "name": "South Field", "x": 5, "y": 29, "w": 16, "h": 9, "baseCost": 3750, "requiredLevel": 5 },
+    { "id": 3, "name": "Southeast Field", "x": 23, "y": 29, "w": 11, "h": 9, "baseCost": 6500, "requiredLevel": 7 },
+    { "id": 4, "name": "Hilltop Meadow", "x": 36, "y": 28, "w": 8, "h": 10, "baseCost": 17477, "requiredLevel": 9 }
   ],
   "expansion": { "costScale": 1.35 },
   "time": {
