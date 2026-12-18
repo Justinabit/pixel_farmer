@@ -16,6 +16,7 @@ import { loadItemAtlas } from './art/item-atlas.js';
 import { loadNpcSheets } from './art/npcs.js';
 import { createWorldFx } from './systems/world-fx.js';
 import { FARMER_TOOLS_SHEET } from './art/farmer-tools.js';
+import { FISHING_SHEET } from './art/farmer-fishing.js';
 import * as Save from './save.js';
 import * as Auth from './auth.js';
 import { prepareLoad, needsMigration, SaveVersionError, SAVE_VERSION } from './migration.js';
@@ -37,6 +38,7 @@ let game = null;
 let sheet = null;
 let idleSheet = null;
 let toolSheet = null;
+let fishingSheet = null;
 let npcSheets = null;
 let itemAtlas = null;
 let currentUser = null;
@@ -221,6 +223,7 @@ async function startGame(username, slot, rawState, opts = {}) {
   const loadedSheet = sheet ? await sheet.catch(() => null) : null;
   const loadedIdle = idleSheet ? await idleSheet.catch(() => null) : null;
   const loadedTools = toolSheet ? await toolSheet.catch(() => null) : null;
+  const loadedFishing = fishingSheet ? await fishingSheet.catch(() => null) : null;
   const loadedItems = itemAtlas ? await itemAtlas : null;
   const loadedNpcs = npcSheets ? await npcSheets.catch(() => ({})) : {};
   stopLoop();
@@ -285,6 +288,7 @@ async function startGame(username, slot, rawState, opts = {}) {
       playerSheet: loadedSheet,
       playerIdleSheet: loadedIdle,
       playerToolSheet: loadedTools,
+      playerFishingSheet: loadedFishing,
       npcSheets: loadedNpcs,
       itemAtlas: loadedItems,
       zoom: settings.zoom,
@@ -339,6 +343,7 @@ function frame(ts) {
     hudTimer += dt;
     if (hudTimer >= 0.2) { hudTimer = 0; ui.refreshClock(); }
     renderer.render(game, ts / 1000, fx);
+    ui.syncFishing?.(game, ts / 1000);
     raf = requestAnimationFrame(frame);
   } catch (err) {
     showCrashScreen(err);
@@ -366,6 +371,7 @@ async function boot() {
   sheet = loadFarmerSheet();
   idleSheet = loadFarmerSheet({ src: './assets/sprites/farmer_idle.png' });
   toolSheet = loadFarmerSheet({ layout: FARMER_TOOLS_SHEET });
+  fishingSheet = loadFarmerSheet({ layout: FISHING_SHEET });
   npcSheets = loadNpcSheets();
   itemAtlas = loadItemAtlas(data).then(atlas=>{document.body.classList.toggle('item-atlas-ready',!!atlas.ready);return atlas;});
   document.body.classList.toggle('reduced-motion', isReducedMotion());

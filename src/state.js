@@ -8,6 +8,7 @@ import { generateWorld, worldSeedFor, spawnDailyForage } from './world.js';
 import { maxEnergy } from './systems/progression.js';
 import { defaultHotbar, sanitizeHotbar, hotbarSize } from './systems/hotbar.js';
 import * as Sprinklers from './systems/sprinklers.js';
+import * as Fishing from './systems/fishing.js';
 import { prepareLoad, SAVE_VERSION } from './migration.js';
 
 export function createNewState(data, meta = {}) {
@@ -53,17 +54,22 @@ export function createNewState(data, meta = {}) {
       fertilizer: deepClone(c.startingFertilizer),
       forage: {},
       energyDrinks: 0,
-      sprinklers: Sprinklers.emptyInventory(data)
+      sprinklers: Sprinklers.emptyInventory(data),
+      fish: {},
+      bait: {}
     },
     resources: { wood: 0, stone: 0, fiber: 0 },
     compost: [],
     compostUpgraded: false,
     journal: { discovered: [], harvested: [] },
+    // Phase 15: fishing skill, journal and owned rods (baits live in inventory).
+    fishing: Fishing.emptyFishing(),
+    selectedBait: 'none',
     upgrades: { hoe: 0, wateringCan: 0, axe: 0, pickaxe: 0 },
     requests: [],
     stats: {
       totalHarvested: 0, totalEarned: 0, totalSold: 0, totalDays: 0, totalRebirths: 0,
-      cleared: 0, tilled: 0, planted: 0, watered: 0, chopped: 0, mined: 0, foraged: 0
+      cleared: 0, tilled: 0, planted: 0, watered: 0, chopped: 0, mined: 0, foraged: 0, fished: 0
     },
     goals: { index: 0, progress: 0, done: [] },
     hotbar: [],
@@ -122,13 +128,19 @@ export function sanitizeState(data, raw) {
     fertilizer,
     forage: { ...(raw.inventory?.forage || {}) },
     energyDrinks: Math.max(0, Number(raw.inventory?.energyDrinks) || 0),
-    sprinklers: Sprinklers.sanitizeInventory(data, raw.inventory?.sprinklers)
+    sprinklers: Sprinklers.sanitizeInventory(data, raw.inventory?.sprinklers),
+    fish: Fishing.sanitizeFishInventory(data, raw.inventory?.fish),
+    bait: Fishing.sanitizeBaitInventory(data, raw.inventory?.bait)
   };
   out.resources = { ...base.resources, ...(raw.resources || {}) };
   out.journal = {
     discovered: Array.isArray(raw.journal?.discovered) ? [...raw.journal.discovered] : [],
     harvested: Array.isArray(raw.journal?.harvested) ? [...raw.journal.harvested] : []
   };
+  // Phase 15 additions: older saves simply receive the defaults above.
+  out.fishing = Fishing.sanitizeFishing(data, raw.fishing);
+  out.selectedBait = raw.selectedBait === 'none' || Fishing.baitById(data, raw.selectedBait)
+    ? raw.selectedBait : 'none';
   out.upgrades = { ...base.upgrades, ...(raw.upgrades || {}) };
   out.stats = { ...base.stats, ...(raw.stats || {}) };
   out.goals = {

@@ -5,7 +5,7 @@ import{buildData}from'../src/config.js';
 import{createItemArt,ITEM_COLS}from'../src/art/items.js';
 const root=new URL('../',import.meta.url),read=p=>readFileSync(new URL(p,root),'utf8');
 const theme=Object.fromEntries([...read('styles/theme.css').matchAll(/(--color-[\w-]+)\s*:\s*(#[0-9a-fA-F]{3,8})/g)].map(m=>[m[1],m[2]]));installFakeDOM(theme);
-const data=buildData(Object.fromEntries(['config','crops','items','levels','rebirth','npcs'].map(n=>[n,JSON.parse(read(`data/${n}.json`))])));
+const data=buildData(Object.fromEntries(['config','crops','items','levels','rebirth','npcs','fishing'].map(n=>[n,JSON.parse(read(`data/${n}.json`))])));
 const art=createItemArt(data,t=>theme[t]),canvas=new FakeCanvas();canvas.width=ITEM_COLS*32;canvas.height=Math.ceil(art.entries.length/ITEM_COLS)*32;
 const ctx=canvas.getContext('2d'),items={};
 const preview=new FakeCanvas();preview.width=8*112;preview.height=Math.ceil(art.entries.length/8)*94;const pc=preview.getContext('2d');pc.fillStyle=theme['--color-cream'];pc.fillRect(0,0,preview.width,preview.height);pc.font='7px monospace';pc.textBaseline='top';

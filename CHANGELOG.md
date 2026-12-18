@@ -2,6 +2,24 @@
 
 All notable changes to Pixel Farmer are documented in this file.
 
+## [1.4.0] - 2026-12-18
+
+Fishing (Phase 15) — a full side-activity that never out-earns the farm.
+
+### Added
+- **Fishing spots** at the forest pond and the north-east lake (existing water, no new terrain). Equip a rod, stand at the shore, press E to cast; walking away reels the line in (bait and energy stay spent).
+- **Click-threshold catch mini-game:** a bite opens a 1.5 s HOOK window (E / Space / tap), then a marker sweeps the CATCH ZONE bar - tap inside the zone to land the fish (three missed sweeps and it escapes).
+- **`assets/sprites/farmer_fishing.png`** - original cast-animation sheet (hold / windup / cast / reel, four directions), authored from the approved farmer source; bobber, line and bite cue are drawn in-canvas and pause with menus or a hidden tab.
+- **Fishing skill LV 1-10** (separate XP curve in `data/fishing.json`): +1.2% catch zone, -2% bite time, +1.6% Silver / +0.5% Gold odds per level; lake unlocks at 3, Carbon Rod and legendary fish at 7.
+- **12 regular fish + 4 seasonal legends** (Golden Koi, Thunder Pike, Ember Eel, Frost Sturgeon), with Normal/Silver/Gold quality tiers (x1 / x1.6 / x2.4) kept per-stack in `inventory.fish`.
+- **Market → Fishing tab:** Bamboo 500g, Fiberglass 3,400g, Carbon 15,000g rods (gold + wood/stone/fiber, LV + Fishing gates) and Worm 5g / Cricket 10g / Spark Lure 20g baits (one spent per cast; no-bait fishing works at +40% bite time).
+- **Fish Journal** (Crop Journal → Fish tab) with per-species counts, best quality and one-time set rewards: Pond 600g + 20 Crickets, Lake 1,500g + 8 Lures, all legends 5,000g + "Master Angler" badge.
+- **Income guardrail:** every full-energy fishing day lands at ≤62% of the stage-matched crop-only day (proof in `docs/15-fishing/DESIGN.md`); g/energy never exceeds the sprinklered-crop median.
+
+### Changed
+- Market Sell tab gained a **Fresh catch** section; Inventory gained **Fishing rods**, **Bait** (selected per cast) and **Fresh catch** groups.
+- Controls line extended with the rod / HOOK / CATCH ZONE flow.
+
 ## [1.3.1] - 2026-12-18
 
 Progression re-pricing (Phase 14B) — slower, rewarding mid/late game.

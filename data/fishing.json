@@ -1,0 +1,138 @@
+{
+  "_TODO": [
+    "TODO: All Phase 15 fishing numbers live here (v1.4.0). Balance proof in docs/15-fishing/DESIGN.md:",
+    "every combo lands <= 62% of the stage-matched crop-only day at the same 240-energy budget,",
+    "and fishing g/energy never exceeds the sprinklered-crop median. Do not edit numbers in code."
+  ],
+  "staminaKey": "fish",
+  "castSeconds": 0.5,
+  "reactionWindow": 1.5,
+  "sweeps": 3,
+  "reactionSuccess": 0.9,
+  "spotSplitTiles": 40,
+  "zone": { "base": 0.38, "perSkill": 0.012, "min": 0.35, "max": 0.75 },
+  "bite": {
+    "base": {
+      "common": [2.5, 5.0],
+      "rare": [3.5, 6.5],
+      "legend": [5.0, 8.0]
+    },
+    "baitMult": { "none": 1.4, "worm": 0.85, "cricket": 0.9, "lure": 0.45 },
+    "perSkill": -0.02,
+    "minSeconds": 0.6
+  },
+  "marker": {
+    "passSeconds": { "common": 1.15, "rare": 0.95, "legend": 0.8 },
+    "perSkill": -0.015
+  },
+  "quality": {
+    "multipliers": { "normal": 1.0, "silver": 1.6, "gold": 2.4 },
+    "silverBase": 0.04,
+    "silverPerSkill": 0.016,
+    "goldBase": 0.004,
+    "goldPerSkill": 0.005,
+    "cricketSilverBonus": 0.03
+  },
+  "skill": {
+    "max": 10,
+    "xpBase": 35,
+    "xpGrowth": 1.42,
+    "unlocks": { "lake": 3, "legend": 7 }
+  },
+  "rods": [
+    {
+      "id": "bamboo",
+      "name": "Bamboo Rod",
+      "cost": 500,
+      "materials": { "wood": 20, "fiber": 15 },
+      "requiredLevel": 2,
+      "requiredSkill": 0,
+      "zoneBonus": 0.0,
+      "biteMult": 1.0,
+      "legendMult": 1.0,
+      "note": "A patient starter rod. Fish anywhere from the shore."
+    },
+    {
+      "id": "fiberglass",
+      "name": "Fiberglass Rod",
+      "cost": 3400,
+      "materials": { "wood": 40, "stone": 20, "fiber": 30 },
+      "requiredLevel": 6,
+      "requiredSkill": 4,
+      "zoneBonus": 0.04,
+      "biteMult": 0.8,
+      "legendMult": 1.4,
+      "note": "Lighter and quicker: bites 20% sooner, a wider CATCH ZONE."
+    },
+    {
+      "id": "carbon",
+      "name": "Carbon Rod",
+      "cost": 15000,
+      "materials": { "wood": 60, "stone": 40, "fiber": 55 },
+      "requiredLevel": 9,
+      "requiredSkill": 7,
+      "zoneBonus": 0.08,
+      "biteMult": 0.65,
+      "legendMult": 2.0,
+      "note": "The valley's best: bites 35% sooner, widest zone, legends bite twice as often."
+    }
+  ],
+  "baits": [
+    {
+      "id": "worm",
+      "name": "Worm",
+      "cost": 5,
+      "biteMult": 0.85,
+      "rareMult": 1.0,
+      "legendMult": 1.0,
+      "zoneBonus": 0.0,
+      "silverBonus": 0.0,
+      "note": "Bites come 15% sooner."
+    },
+    {
+      "id": "cricket",
+      "name": "Cricket",
+      "cost": 10,
+      "biteMult": 0.9,
+      "rareMult": 1.5,
+      "legendMult": 1.0,
+      "zoneBonus": 0.0,
+      "silverBonus": 0.03,
+      "note": "Rare fish weigh in 50% more often; silver quality +3%."
+    },
+    {
+      "id": "lure",
+      "name": "Spark Lure",
+      "cost": 20,
+      "biteMult": 0.45,
+      "rareMult": 1.0,
+      "legendMult": 3.0,
+      "zoneBonus": 0.02,
+      "silverBonus": 0.0,
+      "note": "Bites 55% sooner, legends weigh in 3x, CATCH ZONE +2%."
+    }
+  ],
+  "fish": [
+    { "id": "bluegill", "name": "Bluegill", "spot": "pond", "sell": 21, "seasons": ["Spring", "Summer", "Autumn"], "weight": 28, "xp": 4, "rarity": "common", "art": { "body": "water", "shade": 2, "fin": "roof", "finShade": 4 }, "blurb": "A friendly pond staple with a sunburnt belly." },
+    { "id": "silverDace", "name": "Silver Dace", "spot": "pond", "sell": 25, "seasons": ["Spring", "Summer", "Autumn", "Winter"], "weight": 24, "xp": 4, "rarity": "common", "art": { "body": "stone", "shade": 3, "fin": "stone", "finShade": 4 }, "blurb": "Flashes like a coin in the shallows. All-season resident." },
+    { "id": "mudCarp", "name": "Mud Carp", "spot": "pond", "sell": 34, "seasons": ["Summer", "Autumn"], "weight": 16, "xp": 4, "rarity": "common", "art": { "body": "soil", "shade": 3, "fin": "wood", "finShade": 3 }, "blurb": "Bottom-feeder with a hearty, earthy flavour." },
+    { "id": "bullhead", "name": "Bullhead", "spot": "pond", "sell": 41, "seasons": ["Spring", "Autumn"], "weight": 12, "xp": 8, "rarity": "rare", "art": { "body": "wood", "shade": 3, "fin": "wood", "finShade": 2 }, "blurb": "Whiskered and stubborn — it fights the line." },
+    { "id": "slipperLoach", "name": "Slipper Loach", "spot": "pond", "sell": 37, "seasons": ["Summer", "Autumn"], "weight": 10, "xp": 8, "rarity": "rare", "art": { "body": "soil", "shade": 2, "fin": "foliage", "finShade": 3 }, "blurb": "Slippery as soap; cooks into delicate ribbons." },
+    { "id": "catfish", "name": "Catfish", "spot": "pond", "sell": 47, "seasons": ["Summer", "Autumn"], "weight": 10, "xp": 8, "rarity": "rare", "art": { "body": "stone", "shade": 2, "fin": "stone", "finShade": 1 }, "blurb": "Lurks under lily pads on warm nights." },
+    { "id": "perch", "name": "Perch", "spot": "lake", "sell": 21, "seasons": ["Spring", "Summer", "Autumn", "Winter"], "weight": 22, "xp": 4, "rarity": "common", "art": { "body": "foliage", "shade": 3, "fin": "roof", "finShade": 3 }, "blurb": "Striped and plentiful; the lake's everyday catch." },
+    { "id": "trout", "name": "Trout", "spot": "lake", "sell": 47, "seasons": ["Spring", "Summer"], "weight": 16, "xp": 8, "rarity": "rare", "art": { "body": "water", "shade": 3, "fin": "foliage", "finShade": 4 }, "blurb": "Prefers cool, running water. A spring favourite." },
+    { "id": "lakeBass", "name": "Lake Bass", "spot": "lake", "sell": 55, "seasons": ["Spring", "Summer"], "weight": 13, "xp": 8, "rarity": "rare", "art": { "body": "foliage", "shade": 4, "fin": "foliage", "finShade": 2 }, "blurb": "Hunts near reeds; leaps when hooked." },
+    { "id": "whitefish", "name": "Whitefish", "spot": "lake", "sell": 30, "seasons": ["Autumn", "Winter"], "weight": 9, "xp": 8, "rarity": "rare", "art": { "body": "stone", "shade": 4, "fin": "stone", "finShade": 3 }, "blurb": "A pale, humble staple of the cold season." },
+    { "id": "northernPike", "name": "Northern Pike", "spot": "lake", "sell": 70, "seasons": ["Summer", "Autumn"], "weight": 10, "xp": 8, "rarity": "rare", "art": { "body": "foliage", "shade": 1, "fin": "wood", "finShade": 4 }, "blurb": "Toothy ambush predator. Mind your fingers." },
+    { "id": "eel", "name": "Eel", "spot": "lake", "sell": 79, "seasons": ["Summer", "Autumn"], "weight": 8, "xp": 8, "rarity": "rare", "art": { "body": "water", "shade": 1, "fin": "water", "finShade": 2 }, "blurb": "Slithers out of every grip twice." },
+    { "id": "goldenKoi", "name": "Golden Koi", "spot": "pond", "sell": 1200, "seasons": ["Spring"], "weight": 0.1, "xp": 50, "rarity": "legend", "art": { "body": "wood", "shade": 4, "fin": "roof", "finShade": 4 }, "blurb": "Legendary spring spirit of the forest pond." },
+    { "id": "thunderPike", "name": "Thunder Pike", "spot": "lake", "sell": 1600, "seasons": ["Summer"], "weight": 0.1, "xp": 50, "rarity": "legend", "art": { "body": "water", "shade": 1, "fin": "wood", "finShade": 4 }, "blurb": "Storm-charged giant said to strike like lightning." },
+    { "id": "emberEel", "name": "Ember Eel", "spot": "lake", "sell": 1850, "seasons": ["Autumn"], "weight": 0.1, "xp": 50, "rarity": "legend", "art": { "body": "roof", "shade": 4, "fin": "roof", "finShade": 3 }, "blurb": "Glowing like a dying campfire in the autumn deep." },
+    { "id": "frostSturgeon", "name": "Frost Sturgeon", "spot": "lake", "sell": 2300, "seasons": ["Winter"], "weight": 0.1, "xp": 50, "rarity": "legend", "art": { "body": "water", "shade": 5, "fin": "water", "finShade": 4 }, "blurb": "Ancient ice-pool monarch. The angler's final prize." }
+  ],
+  "journalRewards": [
+    { "id": "pond", "set": "pond", "cash": 600, "baits": { "cricket": 20 }, "desc": "Every pond fish logged" },
+    { "id": "lake", "set": "lake", "cash": 1500, "baits": { "lure": 8 }, "desc": "Every lake fish logged" },
+    { "id": "legend", "set": "legend", "cash": 5000, "baits": {}, "badge": "Master Angler", "desc": "All four legendary fish logged" }
+  ]
+}

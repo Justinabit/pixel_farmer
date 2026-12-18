@@ -11,8 +11,9 @@ Play on desktop, phone, or tablet — right in the browser or installed offline 
 - **Wide overgrown valley (72×44 tiles):** clear trees, stumps, branches, rocks, weeds, and bushes to gather Wood, Stone, and Fiber; expand into four unlockable fields; visit the lake, pond, market stall, and living village with Mara, Old Fen, and Pip.
 - **14 seasonal crops & full farming loop:** till, plant, water, fertilize, sleep to advance days (with seeded sun, rain, and winter snow), harvest regrowing crops (strawberry and tomato), sell at fluctuating daily prices, compost into fertilizer, complete Farm Goals & daily requests, upgrade tools, and rebirth.
 - **Customizable 9-slot hotbar & 3-tier sprinklers:** drag/edit any slot, switch to empty hands (`0` / `HANDS`) to pick up or upgrade placed sprinklers in place, and inspect grouped 32×32 inventory slots with accessible keyboard navigation.
+- **Fishing (side-activity):** rods and bait in the market, pond and lake spots, an original cast animation, a click-threshold **CATCH ZONE** mini-game (keyboard, mouse and touch), a 1-10 Fishing skill, Normal/Silver/Gold fish quality, four seasonal legends, and a Fish Journal with set rewards — tuned so crops stay the better earner at every stage.
 - **Mobile & tablet ready:** compact HUD, swipe/arrow-paged hotbar, `100dvh` safe-area layout, transparent floating landscape touch overlay, choice of **D-pad** or **floating thumb joystick**, left-handed layout swap, auto-hiding minimap toggle, and fullscreen button where supported.
-- **Offline PWA:** installs via Web App Manifest and precaches all 90 runtime assets (including the self-hosted `Pixelify Sans` font — zero external requests). Prompts **Update ready - reload** cleanly when a new version arrives without losing saves.
+- **Offline PWA:** installs via Web App Manifest and precaches all 98 runtime assets (including the self-hosted `Pixelify Sans` font — zero external requests). Prompts **Update ready - reload** cleanly when a new version arrives without losing saves.
 - **Local saves with backup & import:** three slots stored in `localStorage`, automatic save on Pause, tab hide, sleep, and exit, JSON file download and copy/paste export/import with validation and overwrite confirmation, persistent storage request (`navigator.storage.persist()`), and clear warnings when storage is full or blocked.
 - **Save safety (versioned saves):** every save carries a `saveVersion` upgraded through a migration pipeline on load; saves from a newer build are refused with a clear message instead of being overwritten; a one-slot **"last good" rollback copy** is kept automatically before any migration or import; older saves always keep loading.
 - **Privacy-first diagnostics:** a local log of the last 20 errors (never save contents), a **Copy debug info** button on the crash screen (version, browser, screen size, recent errors), a prefilled **Report a bug / feedback** GitHub issue link, an **About / Privacy** panel, and a one-time **What's new** notice after updates. No analytics, no crash reporting, no third-party requests — nothing ever leaves the device.
@@ -27,13 +28,13 @@ Play on desktop, phone, or tablet — right in the browser or installed offline 
 | Input | Action |
 | --- | --- |
 | `W A S D` / Arrow keys | Move |
-| `E` / `Space` / Click adjacent tile | Interact (clear, till, plant, water, harvest, forage, talk, use station, place/upgrade sprinkler) |
+| `E` / `Space` / Click adjacent tile | Interact (clear, till, plant, water, harvest, forage, talk, use station, place/upgrade sprinkler) · with a rod: cast at the water, **HOOK** on the bite, **CATCH** inside the CATCH ZONE |
 | `1`–`9` | Select hotbar slot |
 | `0` | Empty hands (`Hands`) |
 | `Q` | Drink an Energy Drink |
 | `G` | Farm Goals |
 | `I` | Inventory |
-| `J` | Crop Journal |
+| `J` | Crop & Fish Journal |
 | `R` | Daily Requests |
 | `C` / `M` / `B` | Compost Bin / Market / Rebirth |
 | `N` | Sleep / advance a day |
@@ -42,7 +43,7 @@ Play on desktop, phone, or tablet — right in the browser or installed offline 
 ### Phone & tablet (touch)
 
 - **Move:** on-screen D-pad, or enable **Floating joystick** in **Menu → Settings** (drag anywhere on the movement side; quick taps still interact with tiles). Enable **Left-handed touch layout** to mirror movement and action buttons.
-- **Actions:** `HANDS` (unequip), `TOOL` (cycle hotbar), `ACT` (interact), `DRINK` (energy drink), or tap an adjacent tile directly.
+- **Actions:** `HANDS` (unequip), `TOOL` (cycle hotbar), `ACT` (interact), `DRINK` (energy drink), or tap an adjacent tile directly. Fishing uses the same `ACT` button: cast at the water, tap **HOOK** on the bite, tap **CATCH** inside the zone.
 - **Hotbar:** tap a slot to equip, swipe or tap `<` / `>` to page slots, and tap **Edit** to customize slots.
 - **HUD buttons:** speaker icon (mute/unmute — audio unlocks automatically on the first tap), map icon (toggle minimap), fullscreen icon (where supported), and **Menu** (Pause, Save slots, Backup / Import, Settings).
 

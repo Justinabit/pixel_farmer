@@ -23,6 +23,7 @@ import * as Hotbar from './systems/hotbar.js';
 import { TOOL_ACTION, ANIMATED_TOOLS } from './systems/tool-action.js';
 import { createVillagers } from './systems/villagers.js';
 import { levelCap, maxEnergy } from './systems/progression.js';
+import * as Fishing from './systems/fishing.js';
 
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
@@ -42,6 +43,13 @@ export class Game {
     this.autosaveTimer = 0;
     this.toolAction = null; // transient: never included in s / toJSON()
     this._applyingToolAction = false;
+    // Phase 15: transient cast/bite/mini-game timeline (skill + catches live
+    // in s.fishing and are saved; this block never is).
+    this.fishing = {
+      phase: 'idle', x: 0, y: 0, spot: null, rodTier: null, baitId: null,
+      fishId: null, rarity: 'common', t: 0, wait: 0, sweep: 0
+    };
+    this._waterMap = null; // lazily built spot classification for this terrain
     this.villagers = createVillagers(this);
     if (!Array.isArray(state.hotbar)) state.hotbar = Hotbar.defaultHotbar(data, state);
     if (!state.requests.length) state.requests = Requests.generateDaily(state, data);
@@ -111,6 +119,8 @@ export class Game {
 
   move(dx, dy, dt) {
     if (this.toolAction || (!dx && !dy) || !Number.isFinite(dt) || dt <= 0) return;
+    // Walking away with a line out reels it in: bait and energy are already spent.
+    if (this.fishing.phase !== 'idle') this._cancelFishing('move');
     const p = this.s.player;
     const speed = this.config.player.speed;
     const len = Math.hypot(dx, dy) || 1;
@@ -131,6 +141,7 @@ export class Game {
   tick(dt) {
     this.villagers.update(dt);
     this.advanceToolAction(dt);
+    this.advanceFishing(dt);
     if (Time.advanceClock(this.s, this.data, dt)) {
       this.sleep(true);
       return;
@@ -421,10 +432,12 @@ export class Game {
 
   useTool(x, y) {
     if (this.toolAction && !this._applyingToolAction) return false;
-    const { tool, seedId, fertilizerTier, sprinklerTier } = this.resolveTool();
+    const { tool, seedId, fertilizerTier, sprinklerTier, rodTier } = this.resolveTool();
     if (!tool) return false;
     if (tool === 'energyDrink') return this.drinkEnergy() > 0;
     if (tool === 'sprinkler') return this.placeSprinklerAt(x, y, sprinklerTier);
+    // Rods cast at the shore, not at the facing tile's objects.
+    if (tool === 'rod') return this.castAt(rodTier);
     const t = this.tile(x, y);
     if (t && t.object) return this.clearObject(x, y, tool);
     if (!this._applyingToolAction) this.emit('fx', { kind: 'swing', tool });
@@ -452,13 +465,21 @@ export class Game {
 
   /** Browser-facing request. Core interact/useTool/till/etc. remain synchronous. */
   requestInteract() {
+    // Phase 15: E / Space / canvas-tap drive the catch mini-game first.
+    if (this.fishing.phase === 'bite') return this.hookFish();
+    if (this.fishing.phase === 'game') return this.resolveMiniGame();
+    if (this.fishing.phase === 'cast' || this.fishing.phase === 'wait') return false; // line is out: move to reel in
     if (this.toolAction) return false;
     const target = this.interactionAtFacing();
     if (target.station || target.npc || target.sprinkler || target.forage) return this.interact();
-    const { tool } = this.resolveTool();
+    const resolved = this.resolveTool();
+    const tool = resolved.tool;
     if (!tool || tool === 'energyDrink' || tool === 'sprinkler') {
       return this.interact() !== false;
     }
+    // Rods cast on their own fishing timeline (farmer_fishing.png frames),
+    // not the generic tool-swing animation.
+    if (tool === 'rod') return this.castAt(resolved.rodTier);
     if (!ANIMATED_TOOLS.includes(tool)) return false;
     this.toolAction = { tool, x: target.x, y: target.y, dir: this.s.player.dir,
       elapsed: 0, struck: false };
@@ -591,6 +612,413 @@ export class Game {
   }
 
   requestInteractAt(x, y) { return this.interactAt(x, y, true); }
+
+  // ---- fishing (Phase 15) --------------------------------------------------
+
+  /** Transient cast/bite/mini-game state → idle (never touches s.fishing). */
+  _resetFishing() {
+    this.fishing = {
+      phase: 'idle', x: 0, y: 0, spot: null, rodTier: null, baitId: null,
+      fishId: null, rarity: 'common', t: 0, wait: 0, sweep: 0
+    };
+  }
+
+  _cancelFishing() {
+    if (this.fishing.phase === 'idle') return;
+    this._resetFishing();
+    this.emit('dirty');
+  }
+
+  _escapeFishing(text) {
+    if (this.fishing.phase === 'idle') return;
+    const { x, y } = this.fishing;
+    this._resetFishing();
+    this.emit('fx', { x, y, text, kind: 'xp' });
+    this.emit('sound', 'water');
+    this.emit('dirty');
+  }
+
+  _isWater(x, y) {
+    if (x < 0 || y < 0 || x >= this.s.cols || y >= this.s.rows) return false;
+    return this.s.terrain[y * this.s.cols + x] === 'W';
+  }
+
+  /**
+   * Pond vs lake for a water tile: connected components of the actual terrain
+   * (maps are seed-dependent), components >= spotSplitTiles count as lake.
+   * Cached per terrain string so tests that rewrite terrain stay correct.
+   */
+  _spotAt(x, y) {
+    if (this._waterMapFor !== this.s.terrain) {
+      this._waterMap = Fishing.classifyWater(
+        this.s.terrain, this.s.cols, this.s.rows, this.data.fishing?.spotSplitTiles ?? 40
+      );
+      this._waterMapFor = this.s.terrain;
+    }
+    return this._waterMap.spotAt(x, y);
+  }
+
+  /** First orthogonally adjacent water tile around the player, or null. */
+  _adjacentWater(px, py) {
+    for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+      if (this._isWater(px + dx, py + dy)) return { x: px + dx, y: py + dy };
+    }
+    return null;
+  }
+
+  /** True while a cast is out (used by movement, hint and the HUD). */
+  fishingActive() {
+    return this.fishing.phase !== 'idle';
+  }
+
+  /** Public "reel in" for the overlay: drops the line (bait/energy stay spent). */
+  cancelFishing() {
+    if (this.fishing.phase === 'idle') return false;
+    this._cancelFishing();
+    return true;
+  }
+
+  /** Snapshot for the CATCH ZONE overlay (pure reads; no reveals). */
+  fishingStatus() {
+    const f = this.fishing;
+    const skill = this.s.fishing?.skill || 1;
+    const rod = Fishing.rodById(this.data, f.rodTier);
+    const bait = f.baitId ? Fishing.baitById(this.data, f.baitId) : null;
+    const zone = Fishing.zoneWidth(this.data, skill, rod?.zoneBonus || 0, bait?.zoneBonus || 0);
+    const marker = f.phase === 'game'
+      ? Fishing.markerPosition(f.t, f.sweep, this.data.fishing?.sweeps ?? 3)
+      : null;
+    return {
+      phase: f.phase, x: f.x, y: f.y, spot: f.spot, rarity: f.rarity,
+      zone, marker,
+      waitProgress: f.phase === 'wait' && f.wait > 0 ? Math.min(1, f.t / f.wait) : 0,
+      windowProgress: f.phase === 'bite'
+        ? Math.min(1, f.t / (this.data.fishing?.reactionWindow ?? 1.5)) : 0,
+      skill
+    };
+  }
+
+  /** Elapsed-time timeline: wait → bite → (hook) → mini-game → catch/escape. */
+  advanceFishing(dt) {
+    const f = this.fishing;
+    if (!f || f.phase === 'idle') return;
+    if (this.toolAction) return; // an unrelated tool swing plays out first
+    if (!Number.isFinite(dt) || dt <= 0) return;
+    f.t += dt;
+    const d = this.data.fishing || {};
+    if (f.phase === 'cast' && f.t >= (d.castSeconds ?? 0.5)) {
+      f.phase = 'wait';
+      f.t = 0;
+      this.emit('dirty');
+    } else if (f.phase === 'wait' && f.t >= f.wait) {
+      f.phase = 'bite';
+      f.t = 0;
+      this.emit('sound', 'pickup');
+      this.emit('dirty');
+    } else if (f.phase === 'bite' && f.t >= (d.reactionWindow ?? 1.5)) {
+      this._escapeFishing('It lost interest…');
+    } else if (f.phase === 'game') {
+      const marker = Fishing.markerPosition(f.t, f.sweep, d.sweeps ?? 3);
+      if (marker.done) this._escapeFishing('It got away…');
+    }
+  }
+
+  /**
+   * Cast at the shore: facing water wins, otherwise any water tile next to the
+   * player. Spends the fish energy cost, consumes one selected bait (if any)
+   * and picks the fish now — its rarity sets the bite delay.
+   */
+  castAt(rodTier) {
+    if (this.toolAction && !this._applyingToolAction) return false;
+    if (this.fishing.phase !== 'idle') return false;
+    const d = this.data.fishing || {};
+    const rod = Fishing.rodById(this.data, rodTier);
+    if (!rod) return false;
+    if (!Fishing.ownsRod(this.s, rod.id)) {
+      this.emit('toast', `Buy the ${rod.name} at the market first.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    const facing = this.facingTile();
+    let target = this._isWater(facing.x, facing.y) ? facing : null;
+    if (!target) {
+      target = this._adjacentWater(Math.floor(this.s.player.x), Math.floor(this.s.player.y));
+    }
+    if (!target) {
+      this.emit('toast', 'Cast from the shore — stand next to the water and face it.');
+      this.emit('sound', 'error');
+      return false;
+    }
+    const spot = this._spotAt(target.x, target.y);
+    if (!spot) {
+      this.emit('toast', 'That water is too shallow to fish.');
+      this.emit('sound', 'error');
+      return false;
+    }
+    const unlocks = d.skill?.unlocks || {};
+    const skill = this.s.fishing?.skill || 1;
+    if (spot === 'lake' && skill < (unlocks.lake ?? 3)) {
+      this.emit('toast', `The lake needs Fishing ${unlocks.lake ?? 3} — try the forest pond.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    // Resolve the bait before paying so a bad roll never costs anything.
+    const selected = this.s.selectedBait;
+    const baitCount = this.s.inventory?.bait?.[selected] || 0;
+    const bait = baitCount > 0 ? Fishing.baitById(this.data, selected) : null;
+    const eligible = Fishing.eligibleFish(this.data, {
+      spot, season: this.seasonName(), skill,
+      rareMult: bait?.rareMult || 1,
+      legendMult: (rod.legendMult || 1) * (bait?.legendMult || 1)
+    });
+    const fish = Fishing.pickFish(eligible);
+    if (!fish) {
+      this.emit('toast', 'Nothing is biting here right now.');
+      this.emit('sound', 'error');
+      return false;
+    }
+    if (!this.spend(d.staminaKey || 'fish')) return false;
+    if (bait) {
+      const left = baitCount - 1;
+      if (left > 0) this.s.inventory.bait[selected] = left;
+      else delete this.s.inventory.bait[selected];
+    }
+    const biteMult = bait?.biteMult ?? d.bite?.baitMult?.none ?? 1;
+    const wait = Fishing.biteDelay(this.data, fish.rarity, skill, rod.biteMult * biteMult);
+    this.fishing = {
+      phase: 'cast', x: target.x, y: target.y, spot,
+      rodTier: rod.id, baitId: bait ? bait.id : null,
+      fishId: fish.id, rarity: fish.rarity,
+      t: 0, wait, sweep: Fishing.sweepSeconds(this.data, fish.rarity, skill)
+    };
+    this.emit('sound', 'water');
+    this.emit('dirty');
+    return true;
+  }
+
+  /** Bite window: E / Space / tap HOOK. */
+  hookFish() {
+    if (this.fishing.phase !== 'bite') return false;
+    this.fishing.phase = 'game';
+    this.fishing.t = 0;
+    this.emit('sound', 'click');
+    this.emit('dirty');
+    return true;
+  }
+
+  /**
+   * Click-threshold resolve: inside the centred CATCH ZONE = catch; outside
+   * burns the current sweep (three misses = escape).
+   */
+  resolveMiniGame() {
+    const f = this.fishing;
+    if (f.phase !== 'game') return false;
+    const d = this.data.fishing || {};
+    const marker = Fishing.markerPosition(f.t, f.sweep, d.sweeps ?? 3);
+    if (marker.done) {
+      this._escapeFishing('It got away…');
+      return false;
+    }
+    const skill = this.s.fishing?.skill || 1;
+    const rod = Fishing.rodById(this.data, f.rodTier);
+    const bait = f.baitId ? Fishing.baitById(this.data, f.baitId) : null;
+    const zone = Fishing.zoneWidth(this.data, skill, rod?.zoneBonus || 0, bait?.zoneBonus || 0);
+    if (Fishing.inCatchZone(marker.pos, zone)) {
+      this._finishCatch();
+      return true;
+    }
+    // Missed this sweep: jump to the start of the next one; the last miss
+    // (pass N of N) ends the chase outright.
+    const sweeps = d.sweeps ?? 3;
+    const next = (marker.pass + 1) * f.sweep;
+    f.t = next;
+    this.emit('sound', 'error');
+    if (marker.pass + 1 >= sweeps) this._escapeFishing('It got away…');
+    else this.emit('dirty');
+    return false;
+  }
+
+  /** Landed fish: inventory, journal, fishing XP, set rewards. */
+  _finishCatch() {
+    const f = this.fishing;
+    const d = this.data.fishing || {};
+    const fish = Fishing.fishById(this.data, f.fishId);
+    if (!fish) { this._escapeFishing('It got away…'); return; }
+    const skill = this.s.fishing?.skill || 1;
+    const bait = f.baitId ? Fishing.baitById(this.data, f.baitId) : null;
+    const quality = Fishing.rollQuality(this.data, skill, bait?.silverBonus || 0);
+    const bucket = quality === 'gold' ? 'g' : quality === 'silver' ? 's' : 'n';
+    const inv = this.s.inventory.fish;
+    const stack = inv[fish.id] || { n: 0, s: 0, g: 0 };
+    stack[bucket] = (stack[bucket] || 0) + 1;
+    inv[fish.id] = stack;
+    this.s.fishing.caught[fish.id] = (this.s.fishing.caught[fish.id] || 0) + 1;
+    const rank = { normal: 0, silver: 1, gold: 2 };
+    if (rank[quality] > rank[this.s.fishing.best[fish.id] || 'normal']) {
+      this.s.fishing.best[fish.id] = quality;
+    }
+    this.s.fishing.casts += 1;
+    this.s.stats.fished += 1;
+    const qLabel = Fishing.qualityLabel(quality);
+    this.emit('fx', { x: f.x, y: f.y, text: `Caught ${qLabel ? qLabel + ' ' : ''}${fish.name}!`, kind: 'xp' });
+    this.emit('toast', `Caught ${qLabel ? qLabel + ' ' : ''}${fish.name}!`);
+    this.emit('sound', 'harvest');
+    this._resetFishing();
+    const levels = Fishing.applySkillXp(this.data, this.s.fishing, fish.xp);
+    if (levels.length) {
+      this.emit('toast', `Fishing LV ${this.s.fishing.skill}!`);
+      for (const note of Fishing.unlockNotes(this.data, levels)) this.emit('toast', note);
+      this.emit('sound', 'levelup');
+      this.emit('fx', { x: f.x, y: f.y, text: `Fishing LV ${this.s.fishing.skill}!`, kind: 'xp' });
+    }
+    this._claimJournalRewards();
+    this.emit('dirty');
+  }
+
+  /** One-time Fish Journal set rewards (cash + bait + badge). */
+  _claimJournalRewards() {
+    const claimed = Fishing.claimableRewards(this.data, this.s.fishing);
+    for (const reward of claimed) {
+      this.s.fishing.rewards.push(reward.id);
+      if (reward.cash) {
+        this.s.cash += reward.cash;
+        this.s.stats.totalEarned += reward.cash;
+      }
+      if (reward.baits) {
+        for (const [id, n] of Object.entries(reward.baits)) {
+          this.s.inventory.bait[id] = (this.s.inventory.bait[id] || 0) + n;
+        }
+      }
+      const bits = [`Fish Journal: ${reward.desc}!`];
+      if (reward.cash) bits.push(`+${formatMoney(reward.cash)}`);
+      if (reward.badge) bits.push(`Badge: ${reward.badge}`);
+      this.emit('toast', bits.join(' '));
+      this.emit('sound', 'levelup');
+    }
+  }
+
+  /** Market → Fishing: buy a rod (gold + materials + level + skill gates). */
+  buyRod(tierId) {
+    const rod = Fishing.rodById(this.data, tierId);
+    if (!rod) return false;
+    if (Fishing.ownsRod(this.s, rod.id)) {
+      this.emit('toast', `You already own the ${rod.name}.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    const gate = Fishing.rodGate(this.data, this.s, rod);
+    if (!gate.ok) {
+      this.emit('toast', gate.reason);
+      this.emit('sound', 'error');
+      return false;
+    }
+    const missing = Sprinklers.missingMaterials(this.s, this.data, rod.materials || {});
+    if (missing.length) {
+      this.emit('toast', `Missing ${missing.map((m) => `${m.need - m.have} ${m.name}`).join(', ')}.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    if (this.s.cash < rod.cost) {
+      this.emit('toast', `Need ${formatMoney(rod.cost - this.s.cash)} more gold.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    this.s.cash -= rod.cost;
+    for (const [id, n] of Object.entries(rod.materials || {})) {
+      this.s.resources[id] = Math.max(0, (this.s.resources[id] || 0) - n);
+    }
+    this.s.fishing.rods.push(rod.id);
+    this.emit('toast', `Bought the ${rod.name}.`);
+    this.emit('sound', 'sell');
+    this.equipHotbarItem(`rod:${rod.id}`);
+    this.emit('dirty');
+    return true;
+  }
+
+  /** Market → Fishing: buy bait stacks (consumed one per cast). */
+  buyBait(baitId, qty = 1) {
+    const bait = Fishing.baitById(this.data, baitId);
+    if (!bait) return false;
+    const n = Math.max(1, Math.floor(qty));
+    const cost = bait.cost * n;
+    if (this.s.cash < cost) {
+      this.emit('toast', `Need ${formatMoney(cost - this.s.cash)} more gold (have ${formatMoney(this.s.cash)}).`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    this.s.cash -= cost;
+    this.s.inventory.bait[bait.id] = (this.s.inventory.bait[bait.id] || 0) + n;
+    this.emit('toast', `Bought ${n} ${bait.name}${n === 1 ? '' : 's'}.`);
+    this.emit('sound', 'sell');
+    this.emit('dirty');
+    return true;
+  }
+
+  /** Which bait the next cast spends ('none' = free, slower bites). */
+  selectBait(baitId) {
+    if (baitId !== 'none' && !Fishing.baitById(this.data, baitId)) return false;
+    this.s.selectedBait = baitId;
+    const label = baitId === 'none' ? 'No bait' : Fishing.baitById(this.data, baitId).name;
+    this.emit('toast', `Next cast uses: ${label}.`);
+    this.emit('sound', 'click');
+    this.emit('dirty');
+    return true;
+  }
+
+  /** Quote for one fish: per-quality unit prices with the sale multiplier. */
+  getFishQuote(id) {
+    const fish = Fishing.fishById(this.data, id);
+    if (!fish) return null;
+    const m = this.multiplier();
+    const unit = (q) => Math.round(fish.sell * Fishing.qualityMultiplier(this.data, q) * m);
+    const stack = this.s.inventory.fish[id] || { n: 0, s: 0, g: 0 };
+    return {
+      fish, stack, normal: unit('normal'), silver: unit('silver'), gold: unit('gold'),
+      total: Fishing.fishStackValue(this.data, stack, fish.sell, m)
+    };
+  }
+
+  /** Sell a quality-bucketed stack (qty spreads normal → silver → gold). */
+  sellFish(id, qty = Infinity) {
+    const fish = Fishing.fishById(this.data, id);
+    const stack = this.s.inventory.fish[id];
+    if (!fish || !stack) {
+      this.emit('toast', `No ${fish ? fish.name : 'fish'} to sell.`);
+      this.emit('sound', 'error');
+      return 0;
+    }
+    const have = (stack.n || 0) + (stack.s || 0) + (stack.g || 0);
+    let left = Math.min(have, Math.max(1, Math.floor(qty)));
+    if (!Number.isFinite(left)) left = have;
+    if (left < 1) { this.emit('sound', 'error'); return 0; }
+    const sold = { n: 0, s: 0, g: 0 };
+    for (const key of ['n', 's', 'g']) {
+      const take = Math.min(stack[key] || 0, left);
+      sold[key] = take;
+      left -= take;
+    }
+    const total = Fishing.fishStackValue(this.data, sold, fish.sell, this.multiplier());
+    let remaining = (stack.n || 0) + (stack.s || 0) + (stack.g || 0) - (sold.n + sold.s + sold.g);
+    if (remaining > 0) {
+      this.s.inventory.fish[id] = {
+        n: (stack.n || 0) - sold.n, s: (stack.s || 0) - sold.s, g: (stack.g || 0) - sold.g
+      };
+    } else {
+      delete this.s.inventory.fish[id];
+    }
+    const units = sold.n + sold.s + sold.g;
+    this.s.cash += total;
+    this.s.stats.totalEarned += total;
+    this.s.stats.totalSold += units;
+    if (total > 0) {
+      this.addXp(Leveling.xpFor(this.data, 'sell') * units, 'sell');
+      this.emit('fx', { text: `+${formatMoney(total)}`, kind: 'cash' });
+      this.emit('sound', 'sell');
+    }
+    this.checkGoals();
+    this.emit('dirty');
+    return total;
+  }
 
   // ---- stamina / XP -------------------------------------------------------
   spend(action) {
@@ -1091,6 +1519,7 @@ export class Game {
   // ---- time / sleeping ----------------------------------------------------
   sleep(auto = false) {
     this.toolAction = null;
+    this._resetFishing();
     const growth = Growth.processDay(this.s, this.data);
     const info = Time.nextDay(this.s, this.data);
     this.s.requests = Requests.generateDaily(this.s, this.data);
@@ -1542,6 +1971,10 @@ export class Game {
 
   // ---- HUD helpers --------------------------------------------------------
   hint() {
+    if (this.fishing.phase === 'bite') return 'BITE! E / tap HOOK now';
+    if (this.fishing.phase === 'game') return 'Tap inside the CATCH ZONE';
+    if (this.fishing.phase === 'cast') return 'Casting…';
+    if (this.fishing.phase === 'wait') return 'Waiting for a bite… (move to reel in)';
     const f = this.facingTile();
     const resolved = this.resolveTool();
     const tool = resolved.tool;
@@ -1588,6 +2021,13 @@ export class Game {
       return 'Hands (empty)';
     }
     if (tool === 'energyDrink') return `E  Drink ${this.data.items.energyDrink.name}`;
+    if (tool === 'rod') {
+      const waterHere = this._isWater(f.x, f.y);
+      const hasShore = this._adjacentWater(Math.floor(this.s.player.x), Math.floor(this.s.player.y)) !== null;
+      if (waterHere) return 'E  Cast the line';
+      if (hasShore) return 'E  Cast into the water (turn to face it)';
+      return 'Walk to the shore to cast';
+    }
     if (t && t.crop && !Growth.isMature(this.data, t)) {
       const crop = this.data.cropsById[t.crop.id];
       if (crop?.regrow) return `E  Scythe: remove ${crop.name}`;

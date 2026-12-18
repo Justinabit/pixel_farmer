@@ -13,6 +13,7 @@ import * as Journal from './systems/journal.js';
 import * as Requests from './systems/requests.js';
 import * as Sprinklers from './systems/sprinklers.js';
 import {itemSpriteHTML,inventoryGridHTML,inventoryGroups,inventoryDetailsHTML,sprinklerGridHTML} from './item-ui.js';
+import * as Fishing from './systems/fishing.js';
 import {worldItemId} from './art/items.js';
 import { APP_VERSION } from './version.js';
 import { ZOOM_STEPS, isValidZoom } from './art/view.js';
@@ -137,6 +138,7 @@ export function createUI({
 
   let stack = [];
   let tab = 'sell';
+  let journalTab = 'crops';
   let inventorySelection = null;
   let panelOpener = null;
   let lastPanelName = '';
@@ -505,6 +507,22 @@ export function createUI({
             <button class="btn small" data-action="sell-resource" data-id="${id}" data-qty="${n}">Sell all</button></div>`;
         }).join('');
       }
+      // Phase 15: quality-bucketed fish (normal / silver / gold).
+      const fishRows = Object.entries(s.inventory.fish || {}).filter(([id, st]) =>
+        Fishing.fishById(data, id) && ((st.n || 0) + (st.s || 0) + (st.g || 0) > 0));
+      if (fishRows.length) {
+        body += `<h3>Fresh catch <span class="muted">quality multiplies the price</span></h3>` + fishRows.map(([id, st]) => {
+          const q = g.getFishQuote(id);
+          if (!q) return '';
+          const counts = [`${st.n || 0} normal`, st.s ? `${st.s} silver` : '', st.g ? `${st.g} gold` : '']
+            .filter(Boolean).join(' · ');
+          return `<div class="row">${itemSpriteHTML(data, `fish:${id}`)}<div class="row-main"><b>${esc(q.fish.name)}</b>
+            <small>${counts} · you get <b>${q.normal}g</b> / ${q.silver}g silver / ${q.gold}g gold each</small>
+            <small class="muted">${esc(q.fish.blurb)}</small></div>
+            <span class="row-num">${formatMoney(q.total)}</span>
+            <button class="btn small" data-action="sell-fish" data-id="${id}" data-qty="all">Sell</button></div>`;
+        }).join('');
+      }
     } else if (tab === 'seeds') {
       body = `<p class="hint-line">Seeds are bought here and planted from the inventory (right pane) or the seed hotbar slot. Water daily. Season, regrow and ripening info is shown for every seed below.</p>`;
       body += `<div class="card-grid">${data.crops.map((c) => {
@@ -609,6 +627,43 @@ export function createUI({
       body += `<div class="row">${itemSpriteHTML(data,'compostUpgrade')}<div class="row-main"><b>${esc(up.name)}</b><small>${esc(up.note)}${upMissing.length ? ` · Missing ${upMissing.map((m) => `${m.need - m.have} ${m.name}`).join(', ')}` : ''}</small></div>
         <span class="row-num">${esc(Sprinklers.formatCost(data, up.cost, up.materials))}</span>
         <button class="btn small ${s.compostUpgraded || !upCanBuy ? 'disabled' : ''}" data-action="buy-compost-upgrade">${s.compostUpgraded ? 'Owned' : upLocked ? `Needs LV ${up.requiredLevel}` : `Buy (LV ${up.requiredLevel})`}</button></div>`;
+    } else if (tab === 'fishing') {
+      const fs = s.fishing || { skill: 1, xp: 0, rods: [] };
+      const need = Fishing.skillXpToNext(data, fs.skill);
+      const skillLine = fs.skill >= Fishing.skillMax(data)
+        ? `Fishing LV ${fs.skill} · MAX`
+        : `Fishing LV ${fs.skill} · ${fs.xp}/${need} XP`;
+      body = `<p class="hint-line">Equip a rod from your hotbar, stand at the shore and press E to cast. On a bite press E (or tap HOOK), then tap CATCH when the marker is inside the CATCH ZONE. Walking away reels the line in — bait and energy stay spent. Pond spots work at LV 1; the big lake needs Fishing ${data.fishing?.skill?.unlocks?.lake ?? 3}.</p>
+        <div class="pill-row"><span class="pill">${skillLine}</span><span class="pill">Casts ${fs.casts || 0}</span><span class="pill">Caught ${Object.values(fs.caught || {}).reduce((a, b) => a + b, 0)}</span></div>`;
+      body += `<h3>Rods <span class="muted">one-time · equipped like sprinklers</span></h3>`;
+      for (const rod of data.fishing?.rods || []) {
+        const owned = (fs.rods || []).includes(rod.id);
+        const gate = Fishing.rodGate(data, s, rod);
+        const missing = Sprinklers.missingMaterials(s, data, rod.materials || {});
+        const canBuy = !owned && gate.ok && s.cash >= rod.cost && !missing.length;
+        const costStr = Sprinklers.formatCost(data, rod.cost, rod.materials || {});
+        const missNote = !owned && missing.length ? ` · Missing ${missing.map((m) => `${m.need - m.have} ${m.name}`).join(', ')}` : '';
+        body += `<div class="row">${itemSpriteHTML(data, `rod:${rod.id}`)}
+          <div class="row-main"><b>${esc(rod.name)}</b>
+            <small>LV ${rod.requiredLevel} · Fishing ${rod.requiredSkill} · zone +${Math.round(rod.zoneBonus * 100)}% · bites ${Math.round((1 - rod.biteMult) * 100)}% sooner${rod.legendMult > 1 ? ` · legends ×${rod.legendMult}` : ''}</small>
+            <small>${esc(rod.note)}${missNote}</small></div>
+          <span class="row-num">${owned ? 'Owned' : esc(costStr)}</span>
+          ${owned
+            ? `<span class="muted">In bag</span>`
+            : `<button class="btn small ${canBuy ? 'primary' : ''}" data-action="buy-rod" data-id="${rod.id}" ${canBuy ? '' : 'disabled'}>${!gate.ok ? esc(gate.reason) : missing.length ? 'Missing materials' : s.cash < rod.cost ? `Need ${rod.cost - s.cash}g` : 'Buy'}</button>`}
+        </div>`;
+      }
+      body += `<h3>Bait <span class="muted">one consumed per cast · optional</span></h3>`;
+      for (const bait of data.fishing?.baits || []) {
+        const have = s.inventory.bait?.[bait.id] || 0;
+        body += `<div class="row">${itemSpriteHTML(data, `bait:${bait.id}`)}
+          <div class="row-main"><b>${esc(bait.name)}</b><small>${esc(bait.note)} · have ${have} · next cast: ${s.selectedBait === bait.id ? '<b>selected</b>' : 'not selected'}</small></div>
+          <span class="row-num">${bait.cost}g</span>
+          <button class="btn small" data-action="buy-bait" data-id="${bait.id}" data-qty="1" ${s.cash >= bait.cost ? '' : 'disabled'}>Buy 1</button>
+          <button class="btn small" data-action="buy-bait" data-id="${bait.id}" data-qty="5" ${s.cash >= bait.cost * 5 ? '' : 'disabled'}>Buy 5</button>
+        </div>`;
+      }
+      body += `<p class="hint-line">Select which bait the next cast spends from Inventory → Bait. No bait still works — bites just take longer (+40%). Selling fish happens in the Sell tab; catches fill the Fish Journal.</p>`;
     } else {
       body = `<p class="hint-line">Every field you buy arrives overgrown: trees, rocks, weeds and branches cover it. Clear the land with your tools before you can till and plant. Prices scale with how many fields you already own.</p>`;
       body += data.plots.filter((p) => !p.startOwned).map((plot) => {
@@ -621,7 +676,7 @@ export function createUI({
       }).join('');
     }
     return head('Market Stall', `Day ${s.time.day}, ${g.seasonName()} · ${formatMoney(s.cash)}`) +
-      tabsHtml([['sell', 'Sell'], ['seeds', 'Seeds'], ['supplies', 'Supplies & tools'], ['land', 'Land']], tab) +
+      tabsHtml([['sell', 'Sell'], ['seeds', 'Seeds'], ['supplies', 'Supplies & tools'], ['fishing', 'Fishing'], ['land', 'Land']], tab) +
       `<div class="panel-body">${body}</div>` +
       foot(`<span class="muted">Daily fluctuation: +/-${Math.round(data.config.economy.priceFluctuation * 100)}% (seeded by day)</span>
         <button class="btn" data-action="close-panel">Leave stall</button>`);
@@ -690,6 +745,7 @@ export function createUI({
   function journalHTML(g) {
     const s = g.s;
     const data = g.data;
+    if (journalTab === 'fish') return fishJournalHTML(g);
     const p = Journal.progress(data, s);
     const cards = data.crops.map((c) => {
       const found = Journal.isDiscovered(s, c.id);
@@ -705,8 +761,56 @@ export function createUI({
         <small class="muted">${esc(c.blurb)}</small></div>`;
     }).join('');
     return head('Crop Journal', `Discovered ${p.discovered} / ${p.total} · Harvested ${p.harvested} / ${p.total}`) + `
-      <div class="panel-body"><p class="hint-line">Plant a crop to discover it; harvest it once to complete the entry. This log is kept through rebirth. Tip: save daily stamina by upgrading sprinklers (Basic, Improved, Advanced) as you level up.</p>
+      <div class="panel-body">${journalTabsHtml()}
+      <p class="hint-line">Plant a crop to discover it; harvest it once to complete the entry. This log is kept through rebirth. Tip: save daily stamina by upgrading sprinklers (Basic, Improved, Advanced) as you level up.</p>
       <div class="card-grid">${cards}</div></div>` + foot(`<span class="muted">The journal grows with every new seed you discover.</span><button class="btn" data-action="close-panel">Close</button>`);
+  }
+
+  function journalTabsHtml() {
+    return `<div class="tabs">${[['crops', 'Crops'], ['fish', 'Fish']].map(([id, label]) =>
+      `<button class="tab ${journalTab === id ? 'active' : ''}" data-action="journal-tab" data-tab="${id}" aria-pressed="${journalTab === id}">${label}</button>`).join('')}</div>`;
+  }
+
+  function fishJournalHTML(g) {
+    const s = g.s;
+    const data = g.data;
+    const fs = s.fishing || { caught: {}, best: {}, rewards: [] };
+    const progress = Fishing.journalProgress(data, fs);
+    const caught = fs.caught || {};
+    const best = fs.best || {};
+    const claimed = fs.rewards || [];
+    const cards = (data.fishing?.fish || []).map((f) => {
+      const count = caught[f.id] || 0;
+      const spotLabel = f.spot === 'lake' ? 'North-East Lake' : 'Forest Pond';
+      if (!count) {
+        return `<div class="journal-card locked"><span class="silhouette"></span><b>???</b>
+          <small>${esc(spotLabel)} · ${esc(f.seasons.join(' / '))}</small>
+          <small class="req">Not caught yet</small></div>`;
+      }
+      const bestQ = best[f.id] === 'gold' ? 'Gold' : best[f.id] === 'silver' ? 'Silver' : 'Normal';
+      const legendLine = f.rarity === 'legend' ? '<small class="done">LEGENDARY</small>' : '';
+      return `<div class="journal-card">${itemSpriteHTML(data, `fish:${f.id}`)}<b>${esc(f.name)}</b>
+        <small>${esc(spotLabel)} · ${esc(f.seasons.join(' / '))} · ${f.sell}g</small>
+        <small class="done">Caught ${count} · best ${bestQ}</small>
+        ${legendLine}
+        <small class="muted">${esc(f.blurb)}</small></div>`;
+    }).join('');
+    const rewardLines = (data.fishing?.journalRewards || []).map((r) => {
+      const done = claimed.includes(r.id);
+      const set = progress.find((p) => p.key === r.set);
+      const bits = [r.cash ? `${r.cash}g` : '', ...(r.baits ? Object.entries(r.baits).map(([id, n]) => {
+        const b = Fishing.baitById(data, id);
+        return `${b ? b.name : id} ×${n}`;
+      }) : [])].filter(Boolean).join(' + ');
+      return `<li class="${done ? 'done' : ''}">${done ? 'Claimed' : 'Pending'} · ${esc(r.desc)} → ${bits}${r.badge ? ` · badge “${esc(r.badge)}”` : ''} (${set ? set.have : 0}/${set ? set.total : 0})</li>`;
+    }).join('');
+    const totals = progress.map((p) => `${esc(p.title)} ${p.have}/${p.total}`).join(' · ');
+    return head('Fish Journal', totals) + `
+      <div class="panel-body">${journalTabsHtml()}
+      <p class="hint-line">Catch each species to log it. One-time set rewards pay out automatically when a set completes. Quality (Normal / Silver / Gold) improves with Fishing level; legends need LV ${data.fishing?.skill?.unlocks?.legend ?? 7} and their own season.</p>
+      <div class="card-grid">${cards}</div>
+      <h3>Set rewards</h3><ul class="fish-rewards">${rewardLines}</ul></div>` +
+      foot(`<span class="muted">Kept through rebirth.</span><button class="btn" data-action="close-panel">Close</button>`);
   }
 
   function requestsHTML(g) {
@@ -810,7 +914,7 @@ export function createUI({
         <div class="setting pause-text-size"><span>Text size</span>${textSizeControlsHTML(settings)}</div>
         ${iosHint}
         <h3>Controls</h3>
-        <p class="hint-line">WASD / arrows move · E or Space interact (clear, plant, talk, forage) · Q drink Energy Drink · 1-9 equip hotbar slot (press again, 0, or Backspace for empty hands) · I inventory (assign/drag hotbar slots) · G goals · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click or tap a nearby tile to face and interact with it.</p>
+        <p class="hint-line">WASD / arrows move · E or Space interact (clear, plant, talk, forage) · with a rod equipped: cast at the water, HOOK on the bite, tap inside the CATCH ZONE · Q drink Energy Drink · 1-9 equip hotbar slot (press again, 0, or Backspace for empty hands) · I inventory (assign/drag hotbar slots) · G goals · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click or tap a nearby tile to face and interact with it.</p>
       </div>` + foot(`<span class="muted">Pixel Farmer v${APP_VERSION} · autosaves on pause, tab hide, sleep, and exit.</span>`);
   }
 
@@ -1119,6 +1223,7 @@ export function createUI({
     if (hotbarEditMode) { hotbarEditMode = false; hotbarEditSource = null; renderHotbar(); }
     if (!stack.length) panelOpener = document.activeElement;
     if (name === 'market') tab = 'sell';
+    if (name === 'journal') journalTab = 'crops';
     if (name === 'rebirth') rebirthStep = 0;
     if (name === 'dialogue') dialogueLine = 0;
     if (name === 'backup') { backupStatus = { text: '', error: false }; pendingImport = null; }
@@ -1158,6 +1263,102 @@ export function createUI({
   function showSprinklerPrompt(payload) { openPanel('sprinklerPrompt', payload); }
   function showDay(info) { showBanner(`DAY ${info.day}  ·  ${info.season.toUpperCase()}${info.weather ? `  ·  ${info.weather.toUpperCase()}` : ''}`); }
 
+  // ---- fishing overlay (Phase 15) -----------------------------------------
+  // Not a panel: the game keeps running while the CATCH ZONE is on screen.
+  let fishingOverlay = null;
+  let fishingSync = { phase: 'idle', marker: -1, wait: -1, win: -1 };
+
+  function ensureFishingOverlay() {
+    if (fishingOverlay && fishingOverlay.isConnected) return fishingOverlay;
+    fishingOverlay = document.createElement('div');
+    fishingOverlay.id = 'fishing-overlay';
+    fishingOverlay.hidden = true;
+    fishingOverlay.setAttribute('aria-live', 'polite');
+    fishingOverlay.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-action]');
+      if (!el) return;
+      e.stopPropagation();
+      handleAction(el.dataset.action, el.dataset, el);
+    });
+    document.body.appendChild(fishingOverlay);
+    return fishingOverlay;
+  }
+
+  function fishingOverlayHtml(st) {
+    if (st.phase === 'wait') {
+      return `<div class="fish-wait" role="status">
+        <span class="fish-chip">Waiting for a bite…</span>
+        <div class="fish-wait-bar" aria-hidden="true"><i class="fish-wait-fill" style="width:${Math.round(st.waitProgress * 100)}%"></i></div>
+        <button class="btn small" type="button" data-action="fishing-cancel">Reel in</button>
+      </div>`;
+    }
+    if (st.phase === 'bite') {
+      return `<div class="fish-bite" role="alert">
+        <span class="fish-chip bite">Bite!</span>
+        <div class="fish-wait-bar bite-bar" aria-hidden="true"><i class="fish-bite-fill" style="width:${Math.round((1 - st.windowProgress) * 100)}%"></i></div>
+        <button class="btn primary fish-hook" type="button" data-action="fishing-hook">HOOK!</button>
+      </div>`;
+    }
+    if (st.phase === 'game') {
+      const zonePct = Math.round(st.zone * 100);
+      return `<div class="fish-game" role="group" aria-label="Catch mini-game">
+        <p class="fish-label">Tap <b>CATCH</b> (or Space) when the marker is inside the <b>CATCH ZONE</b></p>
+        <div class="fish-bar" data-action="fishing-catch" role="button" tabindex="0"
+          aria-label="Catch bar: tap when the marker is inside the zone">
+          <span class="fish-zone" style="width:${zonePct}%"></span>
+          <span class="fish-marker" style="left:${Math.round((st.marker?.pos ?? 0.5) * 100)}%"></span>
+        </div>
+        <button class="btn primary fish-catch" type="button" data-action="fishing-catch">CATCH!</button>
+      </div>`;
+    }
+    return '';
+  }
+
+  /** Called every frame from the main loop; cheap when nothing changed. */
+  function syncFishing(game) {
+    if (!game?.fishingStatus) return;
+    const st = game.fishingStatus();
+    const visible = st.phase === 'wait' || st.phase === 'bite' || st.phase === 'game';
+    if (!visible) {
+      if (fishingOverlay && !fishingOverlay.hidden) {
+        fishingOverlay.hidden = true;
+        fishingOverlay.innerHTML = '';
+      }
+      fishingSync = { phase: 'idle', marker: -1, wait: -1, win: -1 };
+      return;
+    }
+    const el = ensureFishingOverlay();
+    if (fishingSync.phase !== st.phase) {
+      fishingSync.phase = st.phase;
+      fishingSync.marker = -1;
+      fishingSync.wait = -1;
+      fishingSync.win = -1;
+      el.innerHTML = fishingOverlayHtml(st);
+      el.hidden = false;
+      return;
+    }
+    // Phase unchanged: only touch the moving parts.
+    if (st.phase === 'game' && st.marker) {
+      const pos = Math.round(st.marker.pos * 100);
+      if (pos !== fishingSync.marker) {
+        fishingSync.marker = pos;
+        el.querySelector('.fish-marker')?.style.setProperty('left', `${pos}%`);
+      }
+    } else if (st.phase === 'wait') {
+      const w = Math.round(st.waitProgress * 100);
+      if (w !== fishingSync.wait) {
+        fishingSync.wait = w;
+        el.querySelector('.fish-wait-fill')?.style.setProperty('width', `${w}%`);
+      }
+    } else if (st.phase === 'bite') {
+      const w = Math.round((1 - st.windowProgress) * 100);
+      if (w !== fishingSync.win) {
+        fishingSync.win = w;
+        el.querySelector('.fish-bite-fill')?.style.setProperty('width', `${w}%`);
+      }
+    }
+  }
+
   // ---- actions ------------------------------------------------------------
   function handleAction(action, d, el) {
     const g = getGame();
@@ -1166,6 +1367,14 @@ export function createUI({
       case 'close-panel': closePanel(); return;
       case 'open-panel': openPanel(d.panel); return;
       case 'tab': tab = d.tab; audio?.play('click'); renderPanels(); return;
+      case 'journal-tab': journalTab = d.tab; audio?.play('click'); renderPanels(); return;
+      case 'buy-rod': g.buyRod(d.id); return;
+      case 'buy-bait': g.buyBait(d.id, Number(d.qty) || 1); return;
+      case 'select-bait': g.selectBait(d.id); return;
+      case 'sell-fish': g.sellFish(d.id, d.qty === 'all' ? Infinity : Number(d.qty)); return;
+      case 'fishing-hook': g.hookFish(); refresh(); return;
+      case 'fishing-catch': g.resolveMiniGame(); refresh(); return;
+      case 'fishing-cancel': g.cancelFishing(); refresh(); return;
       case 'inspect-item': inspectItem(d.inventoryKey); return;
       case 'inventory-equip': {
         const id = d.hotbarId;
@@ -1686,6 +1895,6 @@ export function createUI({
   return {
     refresh, refreshClock, syncLayoutUI, toast, showBanner, openPanel, closePanel, togglePanel,
     pushPanel, handleEscape, isPanelOpen, showLevelUp, showDialogue, showConfirm, showSprinklerPrompt, showDay,
-    showWhatsNew, renderPanels, showSaveReminderIfNeeded, refreshTheme: () => { if (stack.length) renderPanels(); }
+    showWhatsNew, renderPanels, showSaveReminderIfNeeded, syncFishing, refreshTheme: () => { if (stack.length) renderPanels(); }
   };
 }

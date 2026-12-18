@@ -36,6 +36,7 @@ import { createFallingTreeArt } from './art/falling-trees.js';
 import { TREE_FALL, treeFallFrame } from './systems/world-fx.js';
 import { createToolActionArt } from './art/tool-actions.js';
 import { toolBodyPose, toolBodyFrame } from './art/farmer-tools.js';
+import { fishingPose, fishingBodyFrame, FISHING_COLS } from './art/farmer-fishing.js';
 import { toolPose } from './systems/tool-action.js';
 import { idlePose, handMotion, walkFps } from './art/farmer-motion.js';
 import * as Growth from './systems/growth.js';
@@ -370,6 +371,44 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
       // Ground marker, still under the feet at its old world position.
       px(bx + 4, by + 31, 12, 2, alphaOf(C(OUTLINE_TOKEN), 0.18));
 
+      // ---- Phase 15: fishing cast / reel frames (farmer_fishing.png) ------
+      const fishPhase = game.fishing?.phase || 'idle';
+      if (fishPhase === 'cast' || fishPhase === 'game') {
+        const col = fishPhase === 'cast'
+          ? (game.fishing.t < ((data.fishing?.castSeconds ?? 0.5) * 0.45)
+            ? FISHING_COLS.windup : FISHING_COLS.cast)
+          : FISHING_COLS.reel;
+        const fPose = fishingPose(p.dir, col);
+        const rodSpr = art.itemTools.pose(worldItemId(game, 'rod'), 'rod', p.dir, Math.min(3, col));
+        const drawFishingRod = () => {
+          if (!rodSpr) return;
+          ctx.drawImage(rodSpr,
+            bx + fPose.hand.x - ITEM_TOOL_GRIP.x,
+            by + fPose.hand.y - ITEM_TOOL_GRIP.y, rodSpr.width, rodSpr.height);
+        };
+        const fsheet = opts.playerFishingSheet?.ready && opts.playerFishingSheet.image
+          ? opts.playerFishingSheet : null;
+        if (fsheet) {
+          const fr = fishingBodyFrame(p.dir, col);
+          if (p.dir === 'up') drawFishingRod();
+          ctx.drawImage(fsheet.image, fr.sx, fr.sy, fr.sw, fr.sh, bx, by, PLAYER_DRAW.w, PLAYER_DRAW.h);
+          if (p.dir !== 'up') drawFishingRod();
+        } else {
+          // Sheet missing: keep the standing body and just show the rod grip.
+          const bodySheet = idleSheet || sheet;
+          if (bodySheet) {
+            const bodyColumn = idleSheet ? (idle.breathe ? 1 : 0) + (idle.blink ? 2 : 0) : facing.col;
+            const fr = frameRect(p.dir, bodyColumn, bodySheet);
+            if (p.dir === 'up') drawFishingRod();
+            ctx.drawImage(bodySheet.image, fr.sx, fr.sy, fr.sw, fr.sh, bx, by, PLAYER_DRAW.w, PLAYER_DRAW.h);
+            if (p.dir !== 'up') drawFishingRod();
+          } else {
+            drawFishingRod();
+          }
+        }
+        return;
+      }
+
       if (action) {
         const phase = toolPose(action.elapsed, reduced);
         const dir = action.dir;
@@ -521,6 +560,63 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
     }
   } else if (f.x >= 0 && f.y >= 0 && f.x < COLS && f.y < ROWS) {
     outline(f.x * TILE, f.y * TILE, TILE, TILE, alphaOf(C('--color-white'), 0.85), 1);
+  }
+
+  // ---- Phase 15: fishing line, bobber and castable-shore highlight --------
+  {
+    const held = game.resolveTool ? game.resolveTool().tool : null;
+    const f = game.fishing || { phase: 'idle' };
+    const pPos = s.player;
+    const pbx = Math.round(pPos.x * TILE - 8);
+    const pby = Math.round(pPos.y * TILE - 24);
+    if (held === 'rod' && f.phase === 'idle') {
+      // Dashed corners (pattern, not colour alone) mark the water you can cast.
+      const px0 = Math.floor(pPos.x);
+      const py0 = Math.floor(pPos.y);
+      const markColor = alphaOf(C('--color-white'), 0.85);
+      for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+        const wx = px0 + dx;
+        const wy = py0 + dy;
+        if (wx < 0 || wy < 0 || wx >= COLS || wy >= ROWS) continue;
+        if (game.s.terrain[wy * COLS + wx] !== 'W') continue;
+        const ox = wx * TILE;
+        const oy = wy * TILE;
+        for (const [cx, cy] of [[ox + 1, oy + 1], [ox + TILE - 5, oy + 1],
+          [ox + 1, oy + TILE - 5], [ox + TILE - 5, oy + TILE - 5]]) {
+          px(cx, cy, 4, 1, markColor);
+          px(cx, cy + 1, 1, 3, markColor);
+          px(cx + 3, cy + 1, 1, 3, markColor);
+          px(cx, cy + 4, 4, 1, markColor);
+        }
+      }
+    }
+    if (f.phase !== 'idle' && (f.phase === 'wait' || f.phase === 'bite' || f.phase === 'game')) {
+      const wx = Math.round(f.x * TILE + TILE / 2);
+      const wy = Math.round(f.y * TILE + TILE / 2);
+      // Line from the farmer's grip to the bobber (stepped, 1px).
+      const grip = fishingPose(pPos.dir, FISHING_COLS.hold).hand;
+      const hx = pbx + grip.x;
+      const hy = pby + grip.y;
+      const steps = Math.max(Math.abs(wx - hx), Math.abs(wy - hy), 1);
+      const lineColor = alphaOf(C('--color-cream'), 0.75);
+      for (let i = 0; i <= steps; i++) {
+        px(Math.round(hx + (wx - hx) * i / steps),
+          Math.round(hy + (wy - hy) * i / steps), 1, 1, lineColor);
+      }
+      // Bobber: outlined float; it dips while the bite window is open.
+      const dip = f.phase === 'bite' ? (reduced ? 1 : (Math.sin(t * 16) > 0 ? 2 : 0)) : 0;
+      const by0 = wy + dip;
+      px(wx - 2, by0 - 4, 5, 1, C(OUTLINE_TOKEN));
+      px(wx - 3, by0 - 3, 7, 3, C(OUTLINE_TOKEN));
+      px(wx - 2, by0 - 3, 5, 1, C('--color-red'));
+      px(wx - 2, by0 - 2, 5, 1, C('--color-cream'));
+      px(wx - 2, by0 - 1, 5, 1, C('--color-roof-4'));
+      px(wx - 2, by0, 5, 1, C(OUTLINE_TOKEN));
+      if (f.phase === 'bite') {
+        // Attention cue: an exclamation above the bobber (motion-independent).
+        ctxFontText(px, '!', wx, by0 - 10, 10, C('--color-white'), 1, C(OUTLINE_TOKEN));
+      }
+    }
   }
 
   // ---- day / night tint + warm windows ------------------------------------
@@ -899,7 +995,8 @@ export function createRenderer(canvas, data, opts = {}) {
     drawWorldScene(ctx, game, data, theme, t, fx,
       { x: cam.x, y: cam.y, w: viewW, h: viewH },
       { reducedMotion: opts.reducedMotion, quality, playerSheet: opts.playerSheet,
-        playerIdleSheet: opts.playerIdleSheet, playerToolSheet: opts.playerToolSheet, npcSheets: opts.npcSheets, itemAtlas:opts.itemAtlas, hoverTile, textQueue });
+        playerIdleSheet: opts.playerIdleSheet, playerToolSheet: opts.playerToolSheet,
+        playerFishingSheet: opts.playerFishingSheet, npcSheets: opts.npcSheets, itemAtlas:opts.itemAtlas, hoverTile, textQueue });
     if (!opts.reducedMotion) drawAmbient(t);
 
     dctx.setTransform(1, 0, 0, 1, 0, 0);

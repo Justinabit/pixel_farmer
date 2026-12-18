@@ -1,6 +1,6 @@
 {
   "width": 256,
-  "height": 224,
+  "height": 320,
   "frameWidth": 32,
   "frameHeight": 32,
   "items": {
@@ -395,6 +395,160 @@
       "w": 32,
       "h": 32,
       "name": "Advanced Sprinkler"
+    },
+    "rod:bamboo": {
+      "x": 0,
+      "y": 224,
+      "w": 32,
+      "h": 32,
+      "name": "Bamboo Rod"
+    },
+    "rod:fiberglass": {
+      "x": 32,
+      "y": 224,
+      "w": 32,
+      "h": 32,
+      "name": "Fiberglass Rod"
+    },
+    "rod:carbon": {
+      "x": 64,
+      "y": 224,
+      "w": 32,
+      "h": 32,
+      "name": "Carbon Rod"
+    },
+    "bait:worm": {
+      "x": 96,
+      "y": 224,
+      "w": 32,
+      "h": 32,
+      "name": "Worm"
+    },
+    "bait:cricket": {
+      "x": 128,
+      "y": 224,
+      "w": 32,
+      "h": 32,
+      "name": "Cricket"
+    },
+    "bait:lure": {
+      "x": 160,
+      "y": 224,
+      "w": 32,
+      "h": 32,
+      "name": "Spark Lure"
+    },
+    "fish:bluegill": {
+      "x": 192,
+      "y": 224,
+      "w": 32,
+      "h": 32,
+      "name": "Bluegill"
+    },
+    "fish:silverDace": {
+      "x": 224,
+      "y": 224,
+      "w": 32,
+      "h": 32,
+      "name": "Silver Dace"
+    },
+    "fish:mudCarp": {
+      "x": 0,
+      "y": 256,
+      "w": 32,
+      "h": 32,
+      "name": "Mud Carp"
+    },
+    "fish:bullhead": {
+      "x": 32,
+      "y": 256,
+      "w": 32,
+      "h": 32,
+      "name": "Bullhead"
+    },
+    "fish:slipperLoach": {
+      "x": 64,
+      "y": 256,
+      "w": 32,
+      "h": 32,
+      "name": "Slipper Loach"
+    },
+    "fish:catfish": {
+      "x": 96,
+      "y": 256,
+      "w": 32,
+      "h": 32,
+      "name": "Catfish"
+    },
+    "fish:perch": {
+      "x": 128,
+      "y": 256,
+      "w": 32,
+      "h": 32,
+      "name": "Perch"
+    },
+    "fish:trout": {
+      "x": 160,
+      "y": 256,
+      "w": 32,
+      "h": 32,
+      "name": "Trout"
+    },
+    "fish:lakeBass": {
+      "x": 192,
+      "y": 256,
+      "w": 32,
+      "h": 32,
+      "name": "Lake Bass"
+    },
+    "fish:whitefish": {
+      "x": 224,
+      "y": 256,
+      "w": 32,
+      "h": 32,
+      "name": "Whitefish"
+    },
+    "fish:northernPike": {
+      "x": 0,
+      "y": 288,
+      "w": 32,
+      "h": 32,
+      "name": "Northern Pike"
+    },
+    "fish:eel": {
+      "x": 32,
+      "y": 288,
+      "w": 32,
+      "h": 32,
+      "name": "Eel"
+    },
+    "fish:goldenKoi": {
+      "x": 64,
+      "y": 288,
+      "w": 32,
+      "h": 32,
+      "name": "Golden Koi"
+    },
+    "fish:thunderPike": {
+      "x": 96,
+      "y": 288,
+      "w": 32,
+      "h": 32,
+      "name": "Thunder Pike"
+    },
+    "fish:emberEel": {
+      "x": 128,
+      "y": 288,
+      "w": 32,
+      "h": 32,
+      "name": "Ember Eel"
+    },
+    "fish:frostSturgeon": {
+      "x": 160,
+      "y": 288,
+      "w": 32,
+      "h": 32,
+      "name": "Frost Sturgeon"
     }
   }
 }

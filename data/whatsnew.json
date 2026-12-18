@@ -2,6 +2,16 @@
   "_note": "Curated 'What's new' highlights shown once after an update (src/whatsnew.js). Keep entries in sync with CHANGELOG.md.",
   "entries": [
     {
+      "version": "1.4.0",
+      "title": "Fishing has arrived",
+      "highlights": [
+        "New fishing spots at the forest pond and the north-east lake: equip a rod, cast from the shore, HOOK on the bite, then tap inside the CATCH ZONE to land the fish.",
+        "A new Fishing skill (LV 1-10) widens your catch zone, speeds up bites and improves Silver/Gold quality odds; the big lake unlocks at Fishing 3 and legendary fish at Fishing 7.",
+        "12 regular fish plus four seasonal legends, a rod and bait shop in the market, quality-based prices, and a Fish Journal with one-time set rewards.",
+        "Fishing is deliberately slower money than farming at every stage - crops stay the best way to earn."
+      ]
+    },
+    {
       "version": "1.3.1",
       "title": "Slower, deeper progression",
       "highlights": [

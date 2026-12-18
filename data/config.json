@@ -58,7 +58,7 @@
     "perLevel": 5,
     "costs": {
       "till": 4, "water": 2, "plant": 2, "fertilize": 2, "harvest": 3,
-      "chop": 5, "mine": 6, "clear": 2, "forage": 0
+      "chop": 5, "mine": 6, "clear": 2, "forage": 0, "fish": 4
     }
   },
   "growth": {
