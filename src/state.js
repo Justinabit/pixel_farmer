@@ -8,6 +8,7 @@ import { generateWorld, worldSeedFor, spawnDailyForage } from './world.js';
 import { maxEnergy } from './systems/progression.js';
 import { defaultHotbar, sanitizeHotbar, hotbarSize } from './systems/hotbar.js';
 import * as Sprinklers from './systems/sprinklers.js';
+import { prepareLoad, SAVE_VERSION } from './migration.js';
 
 export function createNewState(data, meta = {}) {
   const c = data.config;
@@ -18,6 +19,7 @@ export function createNewState(data, meta = {}) {
 
   const state = {
     version: c.version,
+    saveVersion: SAVE_VERSION,
     username: meta.username || 'guest',
     slot: meta.slot ?? 0,
     createdAt: now,
@@ -78,8 +80,17 @@ export function createNewState(data, meta = {}) {
   return state;
 }
 
-/** Merge a loaded save over a fresh state so missing fields never crash the game. */
+/**
+ * Merge a loaded save over a fresh state so missing fields never crash the
+ * game. First runs the save-version migration pipeline (Phase 14): older saves
+ * are upgraded in memory, and saves from a newer build throw SaveVersionError
+ * instead of being silently overwritten. Always stamps the current saveVersion.
+ */
 export function sanitizeState(data, raw) {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const prep = prepareLoad(data, raw);
+    raw = prep.state;
+  }
   const base = createNewState(data, {
     username: raw?.username, slot: raw?.slot,
     worldSeed: typeof raw?.worldSeed === 'number' ? raw.worldSeed : undefined

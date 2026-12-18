@@ -14,6 +14,8 @@ Play on desktop, phone, or tablet — right in the browser or installed offline 
 - **Mobile & tablet ready:** compact HUD, swipe/arrow-paged hotbar, `100dvh` safe-area layout, transparent floating landscape touch overlay, choice of **D-pad** or **floating thumb joystick**, left-handed layout swap, auto-hiding minimap toggle, and fullscreen button where supported.
 - **Offline PWA:** installs via Web App Manifest and precaches all 90 runtime assets (including the self-hosted `Pixelify Sans` font — zero external requests). Prompts **Update ready - reload** cleanly when a new version arrives without losing saves.
 - **Local saves with backup & import:** three slots stored in `localStorage`, automatic save on Pause, tab hide, sleep, and exit, JSON file download and copy/paste export/import with validation and overwrite confirmation, persistent storage request (`navigator.storage.persist()`), and clear warnings when storage is full or blocked.
+- **Save safety (versioned saves):** every save carries a `saveVersion` upgraded through a migration pipeline on load; saves from a newer build are refused with a clear message instead of being overwritten; a one-slot **"last good" rollback copy** is kept automatically before any migration or import; older saves always keep loading.
+- **Privacy-first diagnostics:** a local log of the last 20 errors (never save contents), a **Copy debug info** button on the crash screen (version, browser, screen size, recent errors), a prefilled **Report a bug / feedback** GitHub issue link, an **About / Privacy** panel, and a one-time **What's new** notice after updates. No analytics, no crash reporting, no third-party requests — nothing ever leaves the device.
 - **Performance, robustness & accessibility:** capped `devicePixelRatio` and backing-store pixels on phones, **Normal / Low** render-quality setting, **Normal / Large / Extra large** text size, WCAG AA contrast (48/48 verified pairs), reduced motion (in-game toggle + OS `prefers-reduced-motion`), keyboard focus trap/restore in modals, and a global crash overlay (*"Something went wrong - your save is safe"*) that preserves the last clean save.
 
 ---
@@ -62,7 +64,7 @@ Set `PORT` to change the port (for example, `PORT=8080 npm start`).
 ## Testing & verification
 
 ```bash
-npm test                          # 20 headless Node test suites (zero dependencies)
+npm test                          # 21 headless Node test suites (zero dependencies)
 node tools/contrast-audit.mjs     # verifies 48 WCAG AA palette pairs
 ```
 
@@ -74,6 +76,7 @@ PLAYWRIGHT_DIR=/tmp/pw node tools/mobile-audit.mjs    # mobile layout, touch & r
 PLAYWRIGHT_DIR=/tmp/pw node tools/pwa-audit.mjs       # manifest, SW cache, offline & live update
 PLAYWRIGHT_DIR=/tmp/pw node tools/phase11-audit.mjs   # guest flow, backup/import, autosave & quota errors
 PLAYWRIGHT_DIR=/tmp/pw node tools/phase12-audit.mjs   # 4x CPU throttle perf, DPR cap, crash screen & a11y
+PLAYWRIGHT_DIR=/tmp/pw node tools/phase14-audit.mjs   # save migration & rollback, what's new, About/Privacy, feedback link, crash debug info (5 viewports)
 PLAYWRIGHT_DIR=/tmp/pw node tools/soak-test.mjs       # 10-minute memory/DOM/listener soak test
 ```
 
@@ -139,7 +142,7 @@ pixel_farmer/
 │   ├── input.js / renderer.js # Keyboard/mouse/touch input & integer-scaled Canvas 2D renderer
 │   ├── art/                   # Procedural & sprite-sheet art modules, view scaling & DPR cap
 │   └── systems/               # Pure DOM-free gameplay systems (15 modules)
-├── tests/                     # 20 headless Node assertion suites
+├── tests/                     # 21 headless Node assertion suites
 ├── tools/                     # Smoke, mobile, PWA, contrast, readability, soak & art generators
 └── docs/screenshots/          # Historical phase verification screenshots & sample sheets
 ```

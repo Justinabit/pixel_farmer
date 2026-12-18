@@ -10,7 +10,8 @@ const FILES = {
   items: '../data/items.json',
   levels: '../data/levels.json',
   rebirth: '../data/rebirth.json',
-  npcs: '../data/npcs.json'
+  npcs: '../data/npcs.json',
+  whatsnew: '../data/whatsnew.json'
 };
 
 export async function loadData() {
@@ -38,6 +39,10 @@ export function buildData(raw) {
     rebirth: deepClone(raw.rebirth),
     npcs: deepClone(raw.npcs.npcs),
     requests: deepClone(raw.npcs.requests),
+    // Curated "What's new" highlights (data/whatsnew.json -> entries array).
+    whatsnew: deepClone(Array.isArray(raw.whatsnew?.entries)
+      ? raw.whatsnew.entries
+      : Array.isArray(raw.whatsnew) ? raw.whatsnew : []),
     plots: config.plots,
     structures: config.structures,
     stations: config.stations,

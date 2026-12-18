@@ -2,6 +2,22 @@
 
 All notable changes to Pixel Farmer are documented in this file.
 
+## [1.3.0] - 2026-12-18
+
+Save safety and public-site basics (Phase 14).
+
+### Added
+- **Save versioning & migration pipeline:** every save (and exported backup) now carries a `saveVersion`; older saves are upgraded in memory through a tested v1 → v2 pipeline and sanitized on load, while saves from a **newer** build are refused with a clear message instead of being overwritten.
+- **One-slot "last good" rollback copy** per slot, written automatically before a migration runs on load and before an import replaces a slot, so a bad upgrade or wrong paste is always recoverable.
+- **Local error log & debug info:** the last 20 errors are kept locally (message, time, context — never save contents), and the crash screen gained a **Copy debug info** button (app version, browser, screen size, recent errors; nothing personal, nothing sent anywhere).
+- **Report a bug / send feedback** menu link that opens a prefilled GitHub issue draft with the debug info — only on click; nothing is submitted automatically.
+- **About / Privacy panel** explaining that saves stay on this device, what is (and is not) collected, and that the game makes zero external requests.
+- **"What's new" notice** shown once after an update, driven by curated highlights in `data/whatsnew.json` (also readable anytime from Menu → What's new).
+- `tests/migration.test.mjs` covering the fixture migration, newer-version refusal, rollback copy, error log, debug info and the update notice.
+
+### Changed
+- `sanitizeState()` runs the migration pipeline before merging, and `validateSaveText()` refuses newer-version imports before validation proceeds.
+
 ## [1.2.0] - 2026-12-16
 
 Mobile, offline PWA, guest saves, performance, accessibility, and deployment release.

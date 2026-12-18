@@ -22,8 +22,12 @@ import {
   serializeSave, validateSaveText, saveExportFilename, downloadTextFile, copyTextToClipboard
 } from './save.js';
 import { sanitizeState } from './state.js';
+import { buildDebugInfo } from './errors.js';
 
 const TOKEN_SET = new Set(THEME_TOKENS);
+
+// Repo used by the prefilled "Report a bug" GitHub issue link (Phase 14).
+const FEEDBACK_ISSUE_URL = 'https://github.com/Justinabit/pixel_farmer/issues/new';
 
 const TEXT_SIZE_OPTIONS = [
   ['normal', 'Normal'],
@@ -437,6 +441,8 @@ export function createUI({
       case 'pause': return pauseHTML(g);
       case 'backup': return backupHTML(g);
       case 'settings': return settingsHTML();
+      case 'about': return aboutHTML();
+      case 'whatsnew': return whatsnewHTML(p.entries);
       case 'levelup': return levelupHTML(p.info);
       case 'rebirth': return rebirthHTML(g);
       case 'sleep': return sleepHTML(g);
@@ -790,6 +796,9 @@ export function createUI({
           <button class="btn" type="button" data-action="open-panel" data-panel="journal">Crop Journal</button>
           <button class="btn" type="button" data-action="open-panel" data-panel="requests">Requests</button>
           <button class="btn" type="button" data-action="open-panel" data-panel="rebirth">Rebirth</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="whatsnew">What's new</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="about">About / Privacy</button>
+          <button class="btn" type="button" data-action="report-bug" title="Report a bug or send feedback (opens a prefilled GitHub issue)">Report a bug</button>
           <button class="btn" type="button" data-action="open-panel" data-panel="logout">${guest ? 'Exit to title' : 'Logout'}</button>
         </div>
         <div class="setting pause-text-size"><span>Text size</span>${textSizeControlsHTML(settings)}</div>
@@ -856,6 +865,42 @@ export function createUI({
         <p class="hint-line">Low quality trims weather/ambient particles and lowers canvas scaling to save battery on older phones. Floating joystick appears wherever your thumb drags on the movement side of the screen (quick taps still interact with tiles).</p>
       </div>` + foot(`<button class="btn" type="button" data-action="open-panel" data-panel="pause">Back to menu</button>
         <button class="btn primary" type="button" data-action="close-panel">Done</button>`);
+  }
+
+  function aboutHTML() {
+    return head('About / Privacy', `Pixel Farmer v${APP_VERSION}`) + `
+      <div class="panel-body">
+        <p class="hint-line"><b>Your save never leaves this device.</b> Farms live in this browser's local storage only — there is no game server. Use <b>Menu &rarr; Backup / Import</b> to export a copy before clearing site data or switching devices.</p>
+        <h3>What is collected</h3>
+        <ul class="plain">
+          <li><b>Nothing leaves your device.</b> No analytics, no crash reports, no third-party scripts, no external requests.</li>
+          <li><b>Optional local accounts</b> store a salted password hash in this browser only, to keep save sets separate on one device. This is not online authentication.</li>
+          <li><b>Local error log:</b> the last 20 error messages are kept in this browser so <i>Copy debug info</i> and <i>Report a bug</i> can include them. They hold error text only — never your save data.</li>
+          <li><b>Debug info</b> contains the app version, browser, screen size and recent errors. It is copied only when you click the button, and posted to GitHub only if you choose to submit that issue yourself.</li>
+        </ul>
+        <h3>Offline &amp; credits</h3>
+        <p class="hint-line">The game works fully offline once installed (PWA). The Pixelify Sans font is self-hosted under the SIL Open Font License; code and original art are MIT licensed. Source code and issue tracker: <b>github.com/Justinabit/pixel_farmer</b>.</p>
+        <div class="backup-btn-row">
+          <button class="btn" type="button" data-action="open-panel" data-panel="whatsnew">See what's new</button>
+          <button class="btn" type="button" data-action="report-bug">Report a bug / feedback</button>
+        </div>
+      </div>` + foot(`<button class="btn" type="button" data-action="open-panel" data-panel="pause">Back to menu</button>
+        <button class="btn primary" type="button" data-action="close-panel">Done</button>`);
+  }
+
+  function whatsnewHTML(entries) {
+    const list = Array.isArray(entries) && entries.length
+      ? entries
+      : (getGame()?.data?.whatsnew || []);
+    const body = list.length
+      ? [...list].reverse().map((e) => `
+        <h3>Version ${esc(String(e.version))} &mdash; ${esc(e.title || '')}</h3>
+        <ul class="plain">${(e.highlights || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul>`).join('')
+      : '<p class="empty">You are up to date &mdash; nothing new to show.</p>';
+    return head("What's new", `You are playing v${APP_VERSION}`) +
+      `<div class="panel-body">${body}</div>` +
+      foot(`<button class="btn" type="button" data-action="open-panel" data-panel="pause">Back to menu</button>
+        <button class="btn primary" type="button" data-action="close-panel">Back to the farm</button>`);
   }
 
   function levelupHTML(info) {
@@ -1101,6 +1146,7 @@ export function createUI({
   }
 
   function showLevelUp(info) { pushPanel('levelup', { info }); }
+  function showWhatsNew(entries) { pushPanel('whatsnew', { entries }); }
   function showDialogue(npc) { openPanel('dialogue', { npc }); }
   function showConfirm(payload) { confirmState = payload || null; openPanel('confirm', payload); }
   function showSprinklerPrompt(payload) { openPanel('sprinklerPrompt', payload); }
@@ -1253,6 +1299,25 @@ export function createUI({
         document.querySelectorAll('[data-save-reminder]').forEach((n) => n.classList.add('hidden'));
         if (stack.length && stack.at(-1)?.name === 'pause') renderPanels();
         return;
+      case 'report-bug': {
+        // Prefilled GitHub issue: opens a draft tab ONLY on this click.
+        // The debug report contains version/browser/screen/errors — no save data.
+        const info = buildDebugInfo();
+        const body = [
+          '### Describe the bug or feedback', '',
+          '<!-- What happened? What did you expect? Steps to reproduce? Screenshots help. -->', '',
+          '### Debug info (added by the game — no save data, no personal information)', '',
+          '```', info, '```'
+        ].join('\n');
+        const url = `${FEEDBACK_ISSUE_URL}?title=${encodeURIComponent('[Bug] ')}&body=${encodeURIComponent(body)}`;
+        try {
+          window.open(url, '_blank', 'noopener');
+          toast('Opened a prefilled GitHub issue draft. Nothing is sent until you press Submit there.');
+        } catch {
+          toast('Could not open the issue page. Use Copy debug info on the crash screen instead.', 'warn');
+        }
+        return;
+      }
       case 'export-save-file': {
         const info = getSlotInfo?.() || { username: 'guest', slot: 0 };
         const json = serializeSave(g.toJSON());
@@ -1615,6 +1680,6 @@ export function createUI({
   return {
     refresh, refreshClock, syncLayoutUI, toast, showBanner, openPanel, closePanel, togglePanel,
     pushPanel, handleEscape, isPanelOpen, showLevelUp, showDialogue, showConfirm, showSprinklerPrompt, showDay,
-    renderPanels, showSaveReminderIfNeeded, refreshTheme: () => { if (stack.length) renderPanels(); }
+    showWhatsNew, renderPanels, showSaveReminderIfNeeded, refreshTheme: () => { if (stack.length) renderPanels(); }
   };
 }

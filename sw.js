@@ -1,6 +1,6 @@
 // Offline precache service worker for Pixel Farmer.
 // Keep CACHE_VERSION synced with package.json (tests/pwa.test.mjs enforces this).
-const CACHE_VERSION = '1.2.0';
+const CACHE_VERSION = '1.3.0';
 const CACHE_PREFIX = 'pixel-farmer-v';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 
@@ -17,6 +17,7 @@ const PRECACHE_URLS = [
   './data/levels.json',
   './data/npcs.json',
   './data/rebirth.json',
+  './data/whatsnew.json',
   './src/art/buildings.js',
   './src/art/characters.js',
   './src/art/crop-samples.js',
@@ -41,11 +42,13 @@ const PRECACHE_URLS = [
   './src/audio.js',
   './src/auth.js',
   './src/config.js',
+  './src/errors.js',
   './src/game.js',
   './src/homepage.js',
   './src/input.js',
   './src/item-ui.js',
   './src/main.js',
+  './src/migration.js',
   './src/pwa.js',
   './src/renderer.js',
   './src/save.js',
@@ -70,6 +73,7 @@ const PRECACHE_URLS = [
   './src/ui.js',
   './src/util.js',
   './src/version.js',
+  './src/whatsnew.js',
   './src/world.js',
   './assets/fonts/pixelify-sans-latin-400-normal.woff',
   './assets/fonts/pixelify-sans-latin-400-normal.woff2',
