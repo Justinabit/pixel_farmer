@@ -198,7 +198,7 @@ try {
   localStorage.clear();
   localStorage.setItem('pixelfarmer.v1.save.%40guest.0', '{"time":{"day":5}}');
   const firstUpdate = WhatsNew.unseenEntries(data, { seen: null });
-  eq(firstUpdate.map((e) => e.version), ['1.2.0', '1.3.0', '1.3.1', '1.4.0'],
+  eq(firstUpdate.map((e) => e.version), ['1.2.0', '1.3.0', '1.3.1', '1.4.0', '1.5.0'],
     'existing player updating sees all entries up to the current version');
   WhatsNew.markSeen();
   // A player updating from 1.2.0 only sees the 1.3.0 highlights.

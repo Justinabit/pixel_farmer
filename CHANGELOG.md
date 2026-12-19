@@ -2,7 +2,18 @@
 
 All notable changes to Pixel Farmer are documented in this file.
 
-## [1.4.0] - 2026-12-18
+## [1.5.0] - 2026-12-18
+
+Hire Helper (Phase 16) — an NPC farmhand that works the fields alongside you.
+
+### Added
+- **Market → Staff tab:** hire **Rowan the farmhand** (unlocked by owning Hilltop Meadow). They work live during the day: water dry crops, harvest ripe ones into your inventory, and clear weeds & branches on fields you own — pausing with menus and hidden tabs like every other clock in the game.
+- **Wage model:** 2,000 g is taken at each sleep for the coming day; if cash runs short the contract ends with **no work and no charge**. End the contract any time from the Staff tab.
+- **Ground loot:** the farmhand's clearing drops wood, fiber and bonus seeds onto the ground — walk over them to collect (new bounded `ground` save field, defaulting empty for older saves).
+- Helper labor costs no player energy and grants no player XP; goals and stats still credit the work. All helper numbers live in `data/helper.json`.
+- Original procedural farmhand art (`src/art/helper.js`), generated from palette tokens like the village NPCs.
+
+
 
 Fishing (Phase 15) — a full side-activity that never out-earns the farm.
 

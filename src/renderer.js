@@ -20,6 +20,7 @@ import { createCharacterArt } from './art/characters.js';
 import {createItemArt,worldItemId,dropItemId} from './art/items.js';
 import {createItemToolArt,ITEM_TOOL_GRIP} from './art/item-tools.js';
 import { createNpcArt, npcFrame } from './art/npcs.js';
+import { createHelperArt, helperFrame } from './art/helper.js';
 import { createEffectArt } from './art/effects.js';
 import { drawLighting } from './art/lighting.js';
 import {
@@ -83,6 +84,7 @@ function getSceneArt(game, data, theme, C) {
       scenery: createSceneryLayer(data, theme, C, buildings),
       characters: createCharacterArt(data, theme, C),
       npcs: createNpcArt(data, theme, C),
+      helper: createHelperArt(data, theme, C),
       effects: createEffectArt(theme, C),
       toolActions: createToolActionArt(C),
       motion: { lastX: null, lastY: null, lastT: 0, walk: 0, moving: false }
@@ -341,6 +343,43 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
       draw: () => {
         if (procedural) ctx.drawImage(npcSprite, nx, ny, 16, 32);
         else ctx.drawImage(npcSheet.image, f.sx, f.sy, f.sw, f.sh, nx, ny, 16, 32);
+      }
+    });
+  }
+
+  // ---- Phase 16: hired farmhand + loot it left on the ground ---------------
+  const helperActor = game.helperActor;
+  if (helperActor) {
+    const hf = helperFrame(helperActor, reduced);
+    const helperIdle = reduced ? 0 : idlePose(helperActor.idle ?? t).breathe ? 1 : 0;
+    const helperSprite = art.helper.sprite(helperActor.dir, hf.sx / 16, helperIdle, reduced);
+    const hbx = Math.round(helperActor.x * TILE - 8);
+    const hby = Math.round(helperActor.y * TILE - 24);
+    entities.push({
+      y: helperActor.y * TILE + TILE,
+      draw: () => {
+        px(hbx + 4, hby + 31, 12, 2, alphaOf(C(OUTLINE_TOKEN), 0.18));
+        ctx.drawImage(helperSprite, hbx, hby, 16, 32);
+      }
+    });
+  }
+  const atlas = opts.itemAtlas;
+  for (const gi of game.s.ground || []) {
+    const id = dropItemId(data, gi.itemId);
+    const icon = art.items.icon(id) || art.effects.drop(gi.itemId);
+    const rect = atlas?.ready && atlas.image && atlas.map?.items[id];
+    const gxc = Math.round((gi.x + 0.5) * TILE);
+    const gyc = Math.round((gi.y + 0.75) * TILE);
+    const bob = reduced ? 0 : Math.sin(t * 2.4 + gi.x * 1.7 + gi.y) * 1.5;
+    entities.push({
+      y: (gi.y + 1) * TILE,
+      draw: () => {
+        px(gxc - 4, gyc + 4, 8, 2, alphaOf(C(OUTLINE_TOKEN), 0.16));
+        if (rect) {
+          ctx.drawImage(atlas.image, rect.x, rect.y, 32, 32, gxc - 16, gyc - 16 - bob, 32, 32);
+        } else {
+          ctx.drawImage(icon, Math.round(gxc - icon.width / 2), Math.round(gyc - icon.height / 2 - bob));
+        }
       }
     });
   }

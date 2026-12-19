@@ -65,6 +65,9 @@ export function createNewState(data, meta = {}) {
     // Phase 15: fishing skill, journal and owned rods (baits live in inventory).
     fishing: Fishing.emptyFishing(),
     selectedBait: 'none',
+    // Phase 16: hired farmhand contract + loot it leaves on the ground.
+    helper: { hired: false },
+    ground: [],
     upgrades: { hoe: 0, wateringCan: 0, axe: 0, pickaxe: 0 },
     requests: [],
     stats: {
@@ -139,6 +142,16 @@ export function sanitizeState(data, raw) {
   };
   // Phase 15 additions: older saves simply receive the defaults above.
   out.fishing = Fishing.sanitizeFishing(data, raw.fishing);
+  // Phase 16 additions: contract flag + bounded, shape-checked ground loot.
+  out.helper = { hired: !!raw.helper?.hired };
+  out.ground = Array.isArray(raw.ground)
+    ? raw.ground.filter((g) => g && Number.isInteger(g.x) && Number.isInteger(g.y)
+      && typeof g.itemId === 'string' && g.itemId.length > 0
+      && ['resource', 'forage', 'seed'].includes(g.slot)
+      && Number.isFinite(g.qty) && g.qty > 0)
+      .slice(0, 150)
+      .map((g) => ({ x: g.x, y: g.y, itemId: g.itemId, qty: Math.min(999, Math.floor(g.qty)), slot: g.slot }))
+    : [];
   out.selectedBait = raw.selectedBait === 'none' || Fishing.baitById(data, raw.selectedBait)
     ? raw.selectedBait : 'none';
   out.upgrades = { ...base.upgrades, ...(raw.upgrades || {}) };

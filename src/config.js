@@ -12,6 +12,7 @@ const FILES = {
   rebirth: '../data/rebirth.json',
   npcs: '../data/npcs.json',
   fishing: '../data/fishing.json',
+  helper: '../data/helper.json',
   whatsnew: '../data/whatsnew.json'
 };
 
@@ -54,6 +55,15 @@ export function buildData(raw) {
         cricketSilverBonus: 0.03 },
       skill: { max: 10, xpBase: 35, xpGrowth: 1.42, unlocks: { lake: 3, legend: 7 } },
       rods: [], baits: [], fish: [], journalRewards: []
+    }),
+    // Phase 16 helper tables (data/helper.json). Tests and older tooling may
+    // build without the file; an empty-but-shaped default keeps every caller safe.
+    helper: deepClone(raw.helper || {
+      name: 'Rowan', role: 'Farmhand', wage: 2000, unlockPlot: 4,
+      spawn: { x: 13.5, y: 13.5 }, walkSpeed: 1.65, workDelay: 0.5,
+      scanInterval: 0.8, pickupRange: 0.7, groundCap: 150,
+      clearKinds: ['weed', 'branch'],
+      tasks: { harvest: true, water: true, clear: true }
     }),
     // Curated "What's new" highlights (data/whatsnew.json -> entries array).
     whatsnew: deepClone(Array.isArray(raw.whatsnew?.entries)

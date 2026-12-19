@@ -22,6 +22,7 @@ import * as Weather from './systems/weather.js';
 import * as Hotbar from './systems/hotbar.js';
 import { TOOL_ACTION, ANIMATED_TOOLS } from './systems/tool-action.js';
 import { createVillagers } from './systems/villagers.js';
+import { createHelper } from './systems/helper.js';
 import { levelCap, maxEnergy } from './systems/progression.js';
 import * as Fishing from './systems/fishing.js';
 
@@ -51,6 +52,7 @@ export class Game {
     };
     this._waterMap = null; // lazily built spot classification for this terrain
     this.villagers = createVillagers(this);
+    this.helper = createHelper(this);
     if (!Array.isArray(state.hotbar)) state.hotbar = Hotbar.defaultHotbar(data, state);
     if (!state.requests.length) state.requests = Requests.generateDaily(state, data);
   }
@@ -102,6 +104,7 @@ export class Game {
   }
 
   get npcs() { return this.villagers.actors; }
+  get helperActor() { return this.helper.actor; }
   npcAt(x, y) {
     return this.npcs.find(n => Math.floor(n.x) === x && Math.floor(n.y) === y) || null;
   }
@@ -140,6 +143,7 @@ export class Game {
 
   tick(dt) {
     this.villagers.update(dt);
+    this.helper.update(dt);
     this.advanceToolAction(dt);
     this.advanceFishing(dt);
     if (Time.advanceClock(this.s, this.data, dt)) {
@@ -1222,14 +1226,17 @@ export class Game {
     return true;
   }
 
-  harvest(x, y) {
+  harvest(x, y, opts = {}) {
     if (this.toolAction && !this._applyingToolAction) return false;
     const t = this.tile(x, y);
-    if (!t || !t.crop) { this.emit('toast', 'Nothing to harvest here.'); return 0; }
+    if (!t || !t.crop) {
+      if (!opts.helper) this.emit('toast', 'Nothing to harvest here.');
+      return 0;
+    }
     const crop = this.data.cropsById[t.crop.id];
     if (t.crop.withered) {
       t.crop = null; t.fert = null;
-      this.emit('toast', 'Cleared a withered crop.');
+      if (!opts.helper) this.emit('toast', 'Cleared a withered crop.');
       this.emit('dirty');
       return 0;
     }
@@ -1254,7 +1261,7 @@ export class Game {
       this.emit('toast', `${crop.name}: ${t.crop.progress}/${need} watered days. Keep watering!`);
       return 0;
     }
-    if (!this.spend('harvest')) return 0;
+    if (!opts.helper && !this.spend('harvest')) return 0;
     const qty = crop.harvestYield;
     this.s.inventory.crops[crop.id] = (this.s.inventory.crops[crop.id] || 0) + qty;
     this.emit('fx', { x, y, kind: 'drop', itemId: crop.id, quantity: qty });
@@ -1272,10 +1279,10 @@ export class Game {
       t.crop = null;
       t.fert = null;
     }
-    this.addXp(Leveling.xpFor(this.data, 'harvest'), 'harvest', x, y);
+    if (!opts.helper) this.addXp(Leveling.xpFor(this.data, 'harvest'), 'harvest', x, y);
     this.emit('fx', { x, y, text: `+${qty} ${crop.name}`, kind: 'harvest' });
     this.emit('fx', { x, y, kind: 'harvest' });
-    this.emit('sound', 'harvest');
+    if (!opts.helper) this.emit('sound', 'harvest');
     this.checkGoals();
     this.emit('dirty');
     return qty;
@@ -1522,6 +1529,16 @@ export class Game {
     this._resetFishing();
     const growth = Growth.processDay(this.s, this.data);
     const info = Time.nextDay(this.s, this.data);
+    // Phase 16: farmhand wage for the coming day. Can't pay → contract ends
+    // with no work tomorrow and no charge (approved payday rule).
+    const helperName = this.data.helper?.name || 'Rowan';
+    const pay = this.helper.payday();
+    if (pay === 'paid') {
+      this.emit('toast', `Paid ${helperName} ${this.helper.wage()}g — working Day ${info.day}.`);
+    } else if (pay === 'left') {
+      this.emit('toast', `${helperName} left — couldn't afford the ${this.helper.wage()}g wage.`);
+    }
+    if (this.s.helper?.hired) this.helper.spawn(); // home for the night
     this.s.requests = Requests.generateDaily(this.s, this.data);
 
     // Weather for the new day; rain / snow waters every tilled tile overnight.
@@ -1560,6 +1577,32 @@ export class Game {
     this.emit('save');
     this.emit('dirty');
     return info;
+  }
+
+  // ---- helper (Phase 16) ---------------------------------------------------
+  hireHelper() {
+    if (this.s.helper?.hired) return false;
+    if (!this.helper.gateOk()) {
+      this.emit('toast', 'A farmhand needs a home base — buy Hilltop Meadow first.');
+      this.emit('sound', 'error');
+      return false;
+    }
+    this.s.helper.hired = true;
+    this.helper.spawn();
+    const name = this.data.helper?.name || 'Rowan';
+    this.emit('toast', `${name} is on the job — the ${this.helper.wage()}g wage is taken at tonight's sleep.`);
+    this.emit('sound', 'click');
+    this.emit('dirty');
+    return true;
+  }
+
+  fireHelper() {
+    if (!this.s.helper?.hired) return false;
+    this.s.helper.hired = false;
+    this.emit('toast', `Contract ended with ${this.data.helper?.name || 'Rowan'}.`);
+    this.emit('sound', 'click');
+    this.emit('dirty');
+    return true;
   }
 
   // ---- market -------------------------------------------------------------

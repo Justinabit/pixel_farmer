@@ -664,6 +664,29 @@ export function createUI({
         </div>`;
       }
       body += `<p class="hint-line">Select which bait the next cast spends from Inventory → Bait. No bait still works — bites just take longer (+40%). Selling fish happens in the Sell tab; catches fill the Fish Journal.</p>`;
+    } else if (tab === 'staff') {
+      const h = s.helper || { hired: false };
+      const cfgH = data.helper || {};
+      const name = cfgH.name || 'Rowan';
+      const role = cfgH.role || 'Farmhand';
+      const wage = cfgH.wage ?? 2000;
+      const locked = !(s.expansions || []).includes(cfgH.unlockPlot ?? 4);
+      body = `<p class="hint-line">${esc(name)} works your fields while you play: waters dry crops, harvests ripe ones, and clears weeds and branches on land you own — the loot lands on the ground for you to walk over. The ${wage}g wage is taken at each sleep for the coming day; if you can't pay it, the contract ends with no work and no charge.</p>
+        <div class="pill-row"><span class="pill">${h.hired ? 'On the job' : 'Not hired'}</span><span class="pill">${wage}g / day</span>${locked ? `<span class="pill">Needs Hilltop Meadow</span>` : ''}</div>
+        <div class="row">${swatch('--color-hay')}
+          <div class="row-main"><b>${esc(name)} — ${esc(role)}</b>
+            <small>Waters · harvests · clears weeds &amp; branches on owned fields</small>
+            <small>${h.hired
+              ? `Working now; the next ${wage}g wage is taken at tonight's sleep.`
+              : locked ? 'Own Hilltop Meadow to bring a farmhand on board.'
+              : 'Hire any time — the first wage is taken at tonight\'s sleep.'}</small></div>
+          <span class="row-num">${locked ? 'Locked' : h.hired ? 'Hired' : `${wage}g/day`}</span>
+          ${locked
+            ? `<button class="btn small" disabled>Needs Hilltop Meadow</button>`
+            : h.hired
+              ? `<button class="btn small" data-action="fire-helper">End contract</button>`
+              : `<button class="btn small primary" data-action="hire-helper">Hire</button>`}
+        </div>`;
     } else {
       body = `<p class="hint-line">Every field you buy arrives overgrown: trees, rocks, weeds and branches cover it. Clear the land with your tools before you can till and plant. Prices scale with how many fields you already own.</p>`;
       body += data.plots.filter((p) => !p.startOwned).map((plot) => {
@@ -676,7 +699,7 @@ export function createUI({
       }).join('');
     }
     return head('Market Stall', `Day ${s.time.day}, ${g.seasonName()} · ${formatMoney(s.cash)}`) +
-      tabsHtml([['sell', 'Sell'], ['seeds', 'Seeds'], ['supplies', 'Supplies & tools'], ['fishing', 'Fishing'], ['land', 'Land']], tab) +
+      tabsHtml([['sell', 'Sell'], ['seeds', 'Seeds'], ['supplies', 'Supplies & tools'], ['fishing', 'Fishing'], ['staff', 'Staff'], ['land', 'Land']], tab) +
       `<div class="panel-body">${body}</div>` +
       foot(`<span class="muted">Daily fluctuation: +/-${Math.round(data.config.economy.priceFluctuation * 100)}% (seeded by day)</span>
         <button class="btn" data-action="close-panel">Leave stall</button>`);
@@ -1368,8 +1391,10 @@ export function createUI({
       case 'open-panel': openPanel(d.panel); return;
       case 'tab': tab = d.tab; audio?.play('click'); renderPanels(); return;
       case 'journal-tab': journalTab = d.tab; audio?.play('click'); renderPanels(); return;
-      case 'buy-rod': g.buyRod(d.id); return;
-      case 'buy-bait': g.buyBait(d.id, Number(d.qty) || 1); return;
+      case 'buy-rod': g.buyRod(d.id); break;
+      case 'buy-bait': g.buyBait(d.id, Number(d.qty) || 1); break;
+      case 'hire-helper': g.hireHelper(); break;
+      case 'fire-helper': g.fireHelper(); break;
       case 'select-bait': g.selectBait(d.id); return;
       case 'sell-fish': g.sellFish(d.id, d.qty === 'all' ? Infinity : Number(d.qty)); return;
       case 'fishing-hook': g.hookFish(); refresh(); return;

@@ -1,0 +1,30 @@
+{
+  "_note": "Phase 16 — Hire Helper. All helper numbers live here (wage, gates, pacing). Runtime position is never saved; only `helper.hired` and `ground` drops live in the save.",
+  "name": "Rowan",
+  "role": "Farmhand",
+  "wage": 2000,
+  "unlockPlot": 4,
+  "spawn": {
+    "x": 13.5,
+    "y": 13.5
+  },
+  "walkSpeed": 1.65,
+  "workDelay": 0.5,
+  "scanInterval": 0.8,
+  "pickupRange": 0.7,
+  "groundCap": 150,
+  "clearKinds": [
+    "weed",
+    "branch"
+  ],
+  "tasks": {
+    "harvest": true,
+    "water": true,
+    "clear": true
+  },
+  "palette": {
+    "hair": "--color-wood-dark",
+    "shirt": "--color-water-4",
+    "hat": "--color-hay"
+  }
+}
