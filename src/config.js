@@ -13,6 +13,7 @@ const FILES = {
   npcs: '../data/npcs.json',
   fishing: '../data/fishing.json',
   helper: '../data/helper.json',
+  animals: '../data/animals.json',
   festivals: '../data/festivals.json',
   whatsnew: '../data/whatsnew.json'
 };
@@ -66,6 +67,9 @@ export function buildData(raw) {
       clearKinds: ['weed', 'branch'],
       tasks: { harvest: true, water: true, clear: true }
     }),
+    // Phase 18 animal tables (data/animals.json). Optional for older tooling:
+    // an empty-but-shaped default keeps every helper safe.
+    animals: deepClone(raw.animals || { feedCrop: 'potato', goodsCap: 99, animals: [] }),
     // Phase 17 festival tables (data/festivals.json). Optional for older
     // tooling: an empty-but-shaped default keeps every helper safe.
     festivals: deepClone(raw.festivals || { dayOfMonth: 14, seasons: [] }),

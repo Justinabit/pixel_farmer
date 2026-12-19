@@ -10,6 +10,7 @@
 import { formatMoney, clamp, randInt, seededRandom } from './util.js';
 import { isBlockingObject, spawnDailyForage } from './world.js';
 import * as Festivals from './systems/festivals.js';
+import * as Animals from './systems/animals.js';
 import * as Time from './systems/time.js';
 import * as Growth from './systems/growth.js';
 import * as Economy from './systems/economy.js';
@@ -1567,8 +1568,11 @@ export class Game {
     const sprinklerResult = Sprinklers.waterDetailed(this.s, this.data);
     const sprinklerWatered = sprinklerResult.watered;
     const spawned = spawnDailyForage(this.s, this.data, info.absoluteDay, this.config.forage?.perDay ?? 7);
+    // Phase 18: fed animals produce their goods for the morning.
+    const goodsResult = Animals.produce(this.data, this.s);
 
     const parts = [];
+    for (const g of goodsResult.collected) parts.push(`${g.qty} ${g.name.toLowerCase()}${g.qty === 1 ? '' : 's'} collected`);
     if (growth.grown) parts.push(`${growth.grown} crop${growth.grown === 1 ? '' : 's'} grew`);
     if (growth.matured) parts.push(`${growth.matured} ready to harvest`);
     if (growth.paused) parts.push(`${growth.paused} paused (dry or out of season)`);
@@ -1590,6 +1594,10 @@ export class Game {
     const festivalNow = Festivals.festivalForDay(this.data, info.absoluteDay);
     if (festivalNow) {
       this.emit('toast', `${festivalNow.name} today — bring ${festivalNow.entryLabel} to the festival booth in the village square!`);
+    }
+    if (goodsResult.unfed.length) {
+      const names = goodsResult.unfed.map((id) => Animals.def(this.data, id)?.name.toLowerCase() || id);
+      this.emit('toast', `Unfed ${names.join(' & ')} — no ${names.length > 1 ? 'goods' : 'goods'} tomorrow unless you feed them at the pens.`);
     }
     this.emit('sound', 'save');
     this.emit('save');
@@ -1951,6 +1959,69 @@ export class Game {
     this.emit('sound', 'levelup');
     this.emit('dirty');
     return true;
+  }
+
+  /** Phase 18: buy an animal for the coop / barn (level, cap and cash gated). */
+  buyAnimal(id) {
+    const gate = Animals.buyGate(this.data, this.s, id);
+    if (!gate.ok) {
+      this.emit('toast', gate.reason);
+      this.emit('sound', 'error');
+      return false;
+    }
+    const a = Animals.def(this.data, id);
+    if (this.s.cash < a.cost) {
+      this.emit('toast', `Need ${formatMoney(a.cost - this.s.cash)} more gold (have ${formatMoney(this.s.cash)}) for a ${a.name.toLowerCase()}.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    this.s.cash -= a.cost;
+    this.s.animals[id].count += 1;
+    this.emit('toast', `A ${a.name.toLowerCase()} joins your ${a.home} — feed it at the pens (${Animals.feedCropId(this.data)}s) for tomorrow's ${a.product.name.toLowerCase()}.`);
+    this.emit('sound', 'sell');
+    this.emit('dirty');
+    return true;
+  }
+
+  /** Phase 18: feed unfed animals of one type with the feed crop (potatoes). */
+  feedAnimals(id) {
+    const r = Animals.feed(this.data, this.s, id);
+    if (!r.ok) {
+      this.emit('toast', r.reason);
+      this.emit('sound', 'error');
+      return false;
+    }
+    const a = Animals.def(this.data, id);
+    const cropName = this.data.cropsById?.[Animals.feedCropId(this.data)]?.name || 'crop';
+    this.emit('toast', r.fed < (r.needed / a.feedQty)
+      ? `Fed ${r.fed} of ${r.needed / a.feedQty} ${a.name.toLowerCase()}${r.needed / a.feedQty === 1 ? '' : 's'} — ${Animals.plural(cropName, r.needed - r.used)} short.`
+      : `Fed ${r.fed} ${a.name.toLowerCase()}${r.fed === 1 ? '' : 's'} for tonight (${Animals.plural(cropName, r.used)}).`);
+    this.emit('sound', 'click');
+    this.emit('dirty');
+    return true;
+  }
+
+  /** Phase 18: sell goods (egg / milk) at the market — fixed price x multiplier. */
+  sellGood(id, qty = 1) {
+    const a = Animals.goodDef(this.data, id);
+    const have = Number(this.s.inventory.goods?.[id]) || 0;
+    if (!a || have < 1) {
+      this.emit('toast', `No ${a ? a.product.name.toLowerCase() : 'goods'} to sell.`);
+      this.emit('sound', 'error');
+      return 0;
+    }
+    const take = Math.min(have, Math.max(1, Math.floor(qty)));
+    const total = Animals.sellGoods(this.data, this.s, id, take, this.multiplier());
+    if (total <= 0) return 0;
+    this.s.cash += total;
+    this.s.stats.totalEarned += total;
+    this.emit('toast', `Sold ${take} ${a.product.name.toLowerCase()}${take === 1 ? '' : 's'} for ${formatMoney(total)}.`);
+    this.emit('fx', { text: `+${total}g`, kind: 'cash' });
+    this.emit('sound', 'sell');
+    // Approved: animal goods grant no XP (the care loop stays XP-free).
+    this.checkGoals();
+    this.emit('dirty');
+    return total;
   }
 
   /** Phase 17: claim today's festival reward at the village-square booth. */

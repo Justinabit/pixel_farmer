@@ -15,6 +15,7 @@ import * as Sprinklers from './systems/sprinklers.js';
 import {itemSpriteHTML,inventoryGridHTML,inventoryGroups,inventoryDetailsHTML,sprinklerGridHTML} from './item-ui.js';
 import * as Fishing from './systems/fishing.js';
 import * as Festivals from './systems/festivals.js';
+import * as Animals from './systems/animals.js';
 import {worldItemId} from './art/items.js';
 import { APP_VERSION } from './version.js';
 import { ZOOM_STEPS, isValidZoom } from './art/view.js';
@@ -453,6 +454,7 @@ export function createUI({
       case 'confirm': return confirmHTML(p);
       case 'sprinklerPrompt': return sprinklerPromptHTML(g, p);
       case 'festival': return festivalHTML(g);
+      case 'animals': return animalsPanelHTML(g);
       default: return head('Panel') + '<p>Unknown panel.</p>';
     }
   }
@@ -507,6 +509,20 @@ export function createUI({
             <span class="row-num">x${n}</span>
             <button class="btn small" data-action="sell-resource" data-id="${id}" data-qty="1">Sell 1</button>
             <button class="btn small" data-action="sell-resource" data-id="${id}" data-qty="${n}">Sell all</button></div>`;
+        }).join('');
+      }
+      // Phase 18: animal goods (egg / milk) — fixed price x multiplier.
+      const animalGoods = Object.entries(s.inventory.goods || {})
+        .filter(([id, n]) => n > 0 && Animals.goodDef(data, id));
+      if (animalGoods.length) {
+        body += `<h3>Animal goods</h3>` + animalGoods.map(([id, n]) => {
+          const a = Animals.goodDef(data, id);
+          const unit = Animals.goodUnitValue(data, s, id, g.multiplier());
+          return `<div class="row">${swatch(a.product.swatch)}<div class="row-main"><b>${esc(a.product.name)}</b>
+            <small>base ${a.product.sell}g each · you get <b>${unit}g</b> (sale multiplier x${g.multiplier().toFixed(2)})</small></div>
+            <span class="row-num">x${n}</span>
+            <button class="btn small" data-action="sell-good" data-id="${id}" data-qty="1">Sell 1</button>
+            <button class="btn small" data-action="sell-good" data-id="${id}" data-qty="${n}">Sell all</button></div>`;
         }).join('');
       }
       // Phase 15: quality-bucketed fish (normal / silver / gold).
@@ -689,6 +705,26 @@ export function createUI({
               ? `<button class="btn small" data-action="fire-helper">End contract</button>`
               : `<button class="btn small primary" data-action="hire-helper">Hire</button>`}
         </div>`;
+    } else if (tab === 'animals') {
+      body = `<p class="hint-line">Animals live in the coop and barn east of your fields (follow the path from the village road). Feed them <b>Potatoes</b> at the pens each day — a fed animal produces its goods while you sleep. Stock up in Spring and Autumn; potatoes keep all year in your barn.</p>`;
+      body += Animals.list(data).map((a) => {
+        const owned = Animals.countOf(s, a.id);
+        const gate = Animals.buyGate(data, s, a.id);
+        const afford = s.cash >= a.cost;
+        const feedName = data.cropsById?.[Animals.feedCropId(data)]?.name || 'crop';
+        const state = !gate.ok && /Level/.test(gate.reason || '')
+          ? `Locked · needs LV ${a.requiredLevel}`
+          : owned >= a.maxOwned ? `Full · ${owned}/${a.maxOwned}`
+          : `${owned}/${a.maxOwned} owned`;
+        return `<div class="row">${swatch(a.product.swatch)}
+          <div class="row-main"><b>${esc(a.name)}</b>
+            <small>${esc(a.blurb)}</small>
+            <small class="muted">${a.feedQty} ${esc(feedName)}${a.feedQty === 1 ? '' : 's'} per day · produces ${esc(a.product.name)} · sells ${a.product.sell}g</small></div>
+          <span class="row-num">${state}</span>
+          <button class="btn small ${gate.ok && afford ? 'primary' : ''}" ${gate.ok && afford ? '' : 'disabled'}
+            data-action="buy-animal" data-id="${a.id}">${!gate.ok ? esc(gate.reason) : afford ? `Buy ${a.cost}g` : `Need ${a.cost}g`}</button>
+        </div>`;
+      }).join('');
     } else {
       body = `<p class="hint-line">Every field you buy arrives overgrown: trees, rocks, weeds and branches cover it. Clear the land with your tools before you can till and plant. Prices scale with how many fields you already own.</p>`;
       body += data.plots.filter((p) => !p.startOwned).map((plot) => {
@@ -704,7 +740,7 @@ export function createUI({
       }).join('');
     }
     return head('Market Stall', `Day ${s.time.day}, ${g.seasonName()} · ${formatMoney(s.cash)}`) +
-      tabsHtml([['sell', 'Sell'], ['seeds', 'Seeds'], ['supplies', 'Supplies & tools'], ['fishing', 'Fishing'], ['staff', 'Staff'], ['land', 'Land']], tab) +
+      tabsHtml([['sell', 'Sell'], ['seeds', 'Seeds'], ['supplies', 'Supplies & tools'], ['fishing', 'Fishing'], ['staff', 'Staff'], ['animals', 'Animals'], ['land', 'Land']], tab) +
       `<div class="panel-body">${body}</div>` +
       foot(`<span class="muted">Daily fluctuation: +/-${Math.round(data.config.economy.priceFluctuation * 100)}% (seeded by day)</span>
         <button class="btn" data-action="close-panel">Leave stall</button>`);
@@ -920,6 +956,41 @@ export function createUI({
         ? `<button class="btn" data-action="close-panel">Close</button>`
         : `<button class="btn primary ${view.ready ? '' : 'disabled'}" ${view.ready ? '' : 'disabled'} data-action="claim-festival">Claim reward</button>
            <button class="btn" data-action="close-panel">Close</button>`);
+  }
+
+  function animalsPanelHTML(g) {
+    const s = g.s;
+    const data = g.data;
+    const view = Animals.penView(data, s);
+    const rows = view.types.map((t) => {
+      const pills = [
+        `<span class="pill">${t.count}/${t.maxOwned} owned</span>`,
+        `<span class="pill">${t.fed}/${t.count} fed today</span>`,
+        `<span class="pill">${t.product.sell}g ${esc(t.product.name)}</span>`
+      ];
+      if (t.locked) pills.push(`<span class="pill">Needs LV ${t.requiredLevel}</span>`);
+      let button;
+      if (t.count === 0) button = `<button class="btn small" disabled>Buy at Market</button>`;
+      else if (t.locked) button = `<button class="btn small" disabled>Needs LV ${t.requiredLevel}</button>`;
+      else if (t.unfed === 0) button = `<button class="btn small" disabled>All fed</button>`;
+      else button = `<button class="btn small primary" data-action="feed-animal" data-id="${t.id}">Feed ${t.unfed} (${esc(Animals.plural(view.feedCropName, t.unfed * t.feedQty))})</button>`;
+      return `<div class="row">${swatch(t.product.swatch)}
+        <div class="row-main"><b>${esc(t.name)} ×${t.count}</b>
+          <small>${t.unfed > 0 ? `${t.unfed} hungry — feed now for tomorrow's ${esc(t.product.name.toLowerCase())}.` : `Fed for today — ${esc(t.product.name.toLowerCase())} arrives with the morning.`}</small>
+          <small class="muted">${t.feedQty} ${esc(view.feedCropName)}${t.feedQty === 1 ? '' : 's'} per animal per day</small></div>
+        <span class="row-num">${t.fed}/${t.count}</span>${button}</div>`;
+    }).join('');
+    const goods = view.types
+      .filter((t) => (view.goods[t.product.id] || 0) > 0)
+      .map((t) => `${t.product.name} ×${view.goods[t.product.id]}`).join(' · ');
+    return head('Animal Pens', `Day ${s.time.day}, ${g.seasonName()} · feed: ${esc(view.feedCropName)} ×${view.feedHave}`) + `
+      <div class="panel-body">
+        <p class="hint-line">Feed today = produce tomorrow morning. Unfed animals rest for the day — they never run away. Sell goods from the Market's Sell tab.</p>
+        ${rows || '<p class="empty">No animals yet — visit the Market\'s Animals tab.</p>'}
+        <div class="row"><div class="row-main"><b>In storage</b>
+          <small>${goods || 'Nothing yet — fed animals fill this overnight.'}</small></div>
+          <span class="row-num">${esc(view.feedCropName)} ×${view.feedHave}</span></div>
+      </div>` + foot(`<button class="btn" data-action="close-panel">Close</button>`);
   }
 
   function pauseHTML(g) {
@@ -1565,6 +1636,9 @@ export function createUI({
       case 'buy-compost-upgrade': g.buyCompostUpgrade(); break;
       case 'buy-expansion': g.buyExpansion(d.id); break;
       case 'claim-festival': g.claimFestival(); break;
+      case 'buy-animal': g.buyAnimal(d.id); break;
+      case 'feed-animal': g.feedAnimals(d.id); break;
+      case 'sell-good': g.sellGood(d.id, Number(d.qty)); break;
       case 'locked-seed': {
         const c = g.data.cropsById[d.id];
         toast(`${c.name} unlocks at ${Economy.unlockRequirement(g.data, c)}.`, 'warn');

@@ -1,12 +1,12 @@
 {
   "name": "pixel-farmer",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "type": "module",
   "description": "Client-side pixel-art farming life simulation (vanilla HTML/CSS/JS + Canvas 2D)",
   "scripts": {
     "start": "node server.js",
-    "test": "node tests/loop.test.mjs && node tests/progression.test.mjs && node tests/time.test.mjs && node tests/visual-contract.test.mjs && node tests/sprites.test.mjs && node tests/tool-actions.test.mjs && node tests/world-fx.test.mjs && node tests/villagers.test.mjs && node tests/village-art.test.mjs && node tests/item-samples.test.mjs && node tests/items.test.mjs && node tests/hotbar.test.mjs && node tests/empty-hands-sprinkler.test.mjs && node tests/sprinklers.test.mjs && node tests/fishing.test.mjs && node tests/helper.test.mjs && node tests/festivals.test.mjs && node tests/readability.test.mjs && node tests/mobile-layout.test.mjs && node tests/pwa.test.mjs && node tests/saves-start.test.mjs && node tests/migration.test.mjs && node tests/perf-robustness.test.mjs && node tests/deploy-config.test.mjs"
+    "test": "node tests/loop.test.mjs && node tests/progression.test.mjs && node tests/time.test.mjs && node tests/visual-contract.test.mjs && node tests/sprites.test.mjs && node tests/tool-actions.test.mjs && node tests/world-fx.test.mjs && node tests/villagers.test.mjs && node tests/village-art.test.mjs && node tests/item-samples.test.mjs && node tests/items.test.mjs && node tests/hotbar.test.mjs && node tests/empty-hands-sprinkler.test.mjs && node tests/sprinklers.test.mjs && node tests/fishing.test.mjs && node tests/helper.test.mjs && node tests/festivals.test.mjs && node tests/animals.test.mjs && node tests/readability.test.mjs && node tests/mobile-layout.test.mjs && node tests/pwa.test.mjs && node tests/saves-start.test.mjs && node tests/migration.test.mjs && node tests/perf-robustness.test.mjs && node tests/deploy-config.test.mjs"
   },
   "engines": {
     "node": ">=18"

@@ -17,7 +17,7 @@
 // defensive normalization step, so a migration never has to be exhaustive.
 // =============================================================================
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export class SaveVersionError extends Error {
   constructor(message, details = {}) {
@@ -115,6 +115,36 @@ const MIGRATIONS = Object.freeze([
       out.tiles = tiles;
       out.cols = nc;
       out.rows = nr;
+      return out;
+    }
+  },
+  {
+    // v3 -> v4 (Phase 18): the coop and barn stand on land that may still
+    // hold wild objects in old saves. Fresh generation already keeps that
+    // ground clear (keepOut = structure + 1 tile), so the migration mirrors
+    // it exactly: objects / tilled / crops cleared inside those rectangles.
+    from: 3, to: 4,
+    label: 'v3->v4 (animal buildings stand on clear ground)',
+    apply(data, raw) {
+      const out = { ...raw, saveVersion: 4 };
+      const cfg = data?.config;
+      const nc = Number(cfg?.world?.cols) || 0;
+      const nr = Number(cfg?.world?.rows) || 0;
+      const tiles = Array.isArray(raw.tiles) ? raw.tiles.map((t) => (t ? { ...t } : t)) : null;
+      if (!nc || !nr || !tiles || tiles.length !== nc * nr) return out;
+      for (const st of cfg.structures || []) {
+        for (let y = st.y - 1; y < st.y + st.h + 1; y++) {
+          for (let x = st.x - 1; x < st.x + st.w + 1; x++) {
+            if (x < 0 || y < 0 || x >= nc || y >= nr) continue;
+            const t = tiles[y * nc + x];
+            if (!t) continue;
+            if (t.object || t.tilled || t.watered || t.crop) {
+              tiles[y * nc + x] = { ...t, object: null, tilled: false, watered: false, crop: null };
+            }
+          }
+        }
+      }
+      out.tiles = tiles;
       return out;
     }
   }

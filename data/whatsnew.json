@@ -2,6 +2,15 @@
  "_note": "Curated 'What's new' highlights shown once after an update (src/whatsnew.js). Keep entries in sync with CHANGELOG.md.",
  "entries": [
   {
+   "version": "1.7.0",
+   "title": "Chickens & cows",
+   "highlights": [
+    "Buy chickens (LV 4) and cows (LV 7) at the new Market → Animals tab — they live in the coop and barn by the path east of East Field.",
+    "Feed them Potatoes at the pens each day: a fed animal adds its goods (eggs, milk) to storage while you sleep. Unfed animals just take the day off.",
+    "Sell eggs and milk at the Market → Sell tab. Stock potatoes in spring and autumn to feed the flock all year."
+   ]
+  },
+  {
    "version": "1.6.0",
    "title": "Festivals & a bigger valley",
    "highlights": [

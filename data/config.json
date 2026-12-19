@@ -17,13 +17,16 @@
     { "id": "bin", "x": 18, "y": 9, "w": 1, "h": 1 },
     { "id": "well", "x": 48, "y": 21, "w": 1, "h": 1 },
     { "id": "house2", "x": 58, "y": 15, "w": 5, "h": 4 },
-    { "id": "house3", "x": 63, "y": 26, "w": 5, "h": 4 }
+    { "id": "house3", "x": 63, "y": 26, "w": 5, "h": 4 },
+    { "id": "coop", "x": 36, "y": 14, "w": 4, "h": 3 },
+    { "id": "barn", "x": 36, "y": 19, "w": 5, "h": 4 }
   ],
   "stations": [
     { "id": "bed", "label": "Sleep in the farmhouse", "panel": "sleep", "tiles": [[12, 11], [13, 11], [14, 11]] },
     { "id": "market", "label": "Browse the market stall", "panel": "market", "tiles": [[52, 23], [53, 23], [54, 23], [55, 23]] },
     { "id": "compost", "label": "Use the compost bin", "panel": "compost", "tiles": [[18, 9]] },
-    { "id": "festival", "label": "Visit the festival booth", "panel": "festival", "tiles": [[56, 23], [57, 23]] }
+    { "id": "festival", "label": "Visit the festival booth", "panel": "festival", "tiles": [[56, 23], [57, 23]] },
+    { "id": "animals", "label": "Visit the animal pens", "panel": "animals", "tiles": [[37, 17], [38, 17], [38, 23], [39, 23]] }
   ],
   "paths": [
     { "x": 3, "y": 12, "w": 44, "h": 1 },
@@ -31,7 +34,10 @@
     { "x": 47, "y": 21, "w": 17, "h": 1 },
     { "x": 13, "y": 11, "w": 1, "h": 1 },
     { "x": 64, "y": 21, "w": 18, "h": 1 },
-    { "x": 46, "y": 29, "w": 1, "h": 19 }
+    { "x": 46, "y": 29, "w": 1, "h": 19 },
+    { "x": 37, "y": 17, "w": 9, "h": 1 },
+    { "x": 41, "y": 18, "w": 1, "h": 6 },
+    { "x": 38, "y": 23, "w": 4, "h": 1 }
   ],
   "plots": [
     { "id": 0, "name": "Home Field", "x": 5, "y": 14, "w": 16, "h": 13, "baseCost": 0, "requiredLevel": 1, "startOwned": true },

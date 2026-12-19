@@ -61,12 +61,12 @@ try {
   eq(fixture.tiles.length, 72 * 44, 'fixture has the full 72x44 grid of its era');
 
   // ---- 2. Migration pipeline v1 -> v2 -------------------------------------
-  eq(SAVE_VERSION, 3, 'current save format is v3 (96x64 world)');
+  eq(SAVE_VERSION, 4, 'current save format is v4 (animal buildings)');
   const prep = prepareLoad(data, fixture);
   eq(prep.migrated, true, 'prepareLoad reports a migration');
   eq(prep.from, 1, 'migration started from v1');
   eq(prep.to, SAVE_VERSION, 'migration targets the current version');
-  eq(prep.applied.length, 2, 'both migration steps ran (v1->v2, v2->v3)');
+  eq(prep.applied.length, 3, 'all three migration steps ran (v1->v2, v2->v3, v3->v4)');
   eq(prep.state.saveVersion, SAVE_VERSION, 'migrated save is stamped with the current saveVersion');
   eq(prep.state.cash, fixture.cash, 'cash survives migration');
   eq(prep.state.time.day, fixture.time.day, 'day survives migration');
@@ -110,9 +110,30 @@ try {
   const ri = roadCell.y * NC + roadCell.x;
   eq(prep.state.terrain[ri], 'P', 'new roads are overlaid on the migrated map');
   ok(prep.state.tiles.length === NC * NR, 'migrated tile grid covers the new world');
+  // ---- 2c. v3 -> v4 (Phase 18): animal buildings stand on clear ground ----
+  {
+    // A real v3 save has the full 96x64 grid: migrate the fixture that far,
+    // then rewind the stamp to v3 and re-run only the v4 step.
+    const seeded = JSON.parse(JSON.stringify(prepareLoad(data, { ...fixture, saveVersion: 2 }).state));
+    seeded.saveVersion = 3;
+    // Simulate an old save with a tree still standing where the coop goes.
+    const coopIdx = 15 * NC + 37; // inside coop (36,14,4x3) + margin
+    seeded.tiles[coopIdx] = { ...(seeded.tiles[coopIdx] || {}), object: { kind: 'tree', hp: 2, v: 1 } };
+    const v4 = prepareLoad(data, seeded);
+    eq(v4.applied, ['v3->v4 (animal buildings stand on clear ground)'], 'a v3 save runs only the v4 step');
+    eq(v4.state.saveVersion, 4, 'v4 stamp applied');
+    eq(v4.state.tiles[coopIdx].object, null, 'objects under the new buildings are cleared');
+    ok(v4.state.tiles[coopIdx].tilled === false, 'ground under buildings is untilled');
+    // A tree just OUTSIDE the keepOut margin survives.
+    const outsideIdx = 12 * NC + 37; // one row ABOVE the keepOut margin (y12 < y13)
+    seeded.tiles[outsideIdx] = { ...(seeded.tiles[outsideIdx] || {}), object: { kind: 'tree', hp: 2, v: 1 } };
+    const v4b = prepareLoad(data, seeded);
+    ok(v4b.state.tiles[outsideIdx].object, 'objects outside the margin are untouched');
+  }
+
   // v2 saves enter at the second step only.
   const fromV2 = prepareLoad(data, { ...fixture, saveVersion: 2 });
-  eq(fromV2.applied.length, 1, 'a v2 save runs only the v2->v3 step');
+  eq(fromV2.applied.length, 2, 'a v2 save runs v2->v3 and v3->v4');
   eq(fromV2.state.terrain.length, NC * NR, 'v2 save terrain expands too');
   eq(needsMigration(prep.state), false, 'the migrated save is current');
 
@@ -240,7 +261,7 @@ try {
   localStorage.clear();
   localStorage.setItem('pixelfarmer.v1.save.%40guest.0', '{"time":{"day":5}}');
   const firstUpdate = WhatsNew.unseenEntries(data, { seen: null });
-  eq(firstUpdate.map((e) => e.version), ['1.2.0', '1.3.0', '1.3.1', '1.4.0', '1.5.0', '1.6.0'],
+  eq(firstUpdate.map((e) => e.version), ['1.2.0', '1.3.0', '1.3.1', '1.4.0', '1.5.0', '1.6.0', '1.7.0'],
     'existing player updating sees all entries up to the current version');
   WhatsNew.markSeen();
   // A player updating from 1.2.0 only sees the 1.3.0 highlights.

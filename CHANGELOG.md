@@ -2,6 +2,13 @@
 
 All notable changes to Pixel Farmer are documented in this file.
 
+## [1.7.0] - 2026-12-18
+### Added
+- **Animals:** buy chickens (LV 4, 450 g, cap 4) and cows (LV 7, 1,500 g, cap 2) from the new Market → Animals tab. They live in two new map buildings — a coop and a barn on the path east of East Field — with original procedural art.
+- **Daily care:** feed Potatoes to unfed animals at the pens (1 per chicken, 2 per cow, per day). Fed animals produce Egg / Milk into storage at each sleep; unfed animals simply produce nothing. Stock up in Spring and Autumn — stored potatoes feed the flock all year.
+- **Goods economy:** eggs (40 g) and milk (95 g) sell at the Market → Sell tab at a fixed price × rebirth multiplier. No XP from the care loop (approved).
+- Save schema v4: migration clears wild ground exactly where the new buildings stand; every farm cell is kept.
+
 ## [1.6.0] - 2026-12-18
 ### Added
 - **Seasonal festivals:** Day 14 of every season the village-square festival booth opens — Spring Seedling Fair (8 Turnips), Summer Fishing Derby (3 fish), Autumn Harvest Potluck (10 potatoes) and Winter Lantern Fair (5 forage). Deliver once per festival day for gold plus bonus items; villagers have festival lines and bunting hangs over the square.

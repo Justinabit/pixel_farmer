@@ -9,6 +9,7 @@ import { maxEnergy } from './systems/progression.js';
 import { defaultHotbar, sanitizeHotbar, hotbarSize } from './systems/hotbar.js';
 import * as Sprinklers from './systems/sprinklers.js';
 import * as Fishing from './systems/fishing.js';
+import * as Animals from './systems/animals.js';
 import { prepareLoad, SAVE_VERSION } from './migration.js';
 
 export function createNewState(data, meta = {}) {
@@ -56,7 +57,8 @@ export function createNewState(data, meta = {}) {
       energyDrinks: 0,
       sprinklers: Sprinklers.emptyInventory(data),
       fish: {},
-      bait: {}
+      bait: {},
+      goods: Animals.sanitizeGoods(data, null)
     },
     resources: { wood: 0, stone: 0, fiber: 0 },
     compost: [],
@@ -68,6 +70,8 @@ export function createNewState(data, meta = {}) {
     // Phase 16: hired farmhand contract + loot it leaves on the ground.
     helper: { hired: false },
     ground: [],
+    // Phase 18: animal counts + potatoes-fed-today (per configured type).
+    animals: Animals.emptyAnimals(data),
     upgrades: { hoe: 0, wateringCan: 0, axe: 0, pickaxe: 0 },
     requests: [],
     stats: {
@@ -133,7 +137,8 @@ export function sanitizeState(data, raw) {
     energyDrinks: Math.max(0, Number(raw.inventory?.energyDrinks) || 0),
     sprinklers: Sprinklers.sanitizeInventory(data, raw.inventory?.sprinklers),
     fish: Fishing.sanitizeFishInventory(data, raw.inventory?.fish),
-    bait: Fishing.sanitizeBaitInventory(data, raw.inventory?.bait)
+    bait: Fishing.sanitizeBaitInventory(data, raw.inventory?.bait),
+    goods: Animals.sanitizeGoods(data, raw.inventory?.goods)
   };
   out.resources = { ...base.resources, ...(raw.resources || {}) };
   out.journal = {
@@ -155,6 +160,8 @@ export function sanitizeState(data, raw) {
   out.selectedBait = raw.selectedBait === 'none' || Fishing.baitById(data, raw.selectedBait)
     ? raw.selectedBait : 'none';
   // Phase 17: festival claim history — absolute day numbers, bounded + sorted.
+  // Phase 18: animal counters (count bounded by cap, fed bounded by count).
+  out.animals = Animals.sanitizeAnimals(data, raw.animals);
   out.festivals = {
     claimed: Array.isArray(raw.festivals?.claimed)
       ? [...new Set(raw.festivals.claimed

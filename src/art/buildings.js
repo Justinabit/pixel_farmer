@@ -19,6 +19,8 @@ export function createBuildingArt(data, theme, C) {
     if (st.id === 'house2' || st.id === 'house3') return { w: bw + 12, h: bh + 24, ox: -6, oy: -12 };
     if (st.id === 'stall') return { w: bw + 8, h: bh + 20, ox: -4, oy: -12 };
     if (st.id === 'well') return { w: 24, h: 28, ox: -4, oy: -12 };
+    if (st.id === 'coop') return { w: bw + 8, h: bh + 20, ox: -4, oy: -12 };
+    if (st.id === 'barn') return { w: bw + 8, h: bh + 24, ox: -4, oy: -14 };
     return { w: 24, h: 24, ox: -4, oy: -8 };
   }
 
@@ -293,6 +295,88 @@ export function createBuildingArt(data, theme, C) {
     if (seasonName === 'Winter') px(5, 4, 14, 1, C('--color-white'));
   }
 
+  // Phase 18: chicken coop — a raised plank hut with a round door, ramp and
+  // a straw nesting box. Original procedural art, same palette as the stall.
+  function drawCoop(px, st, b, seasonal, seasonName) {
+    const w = b.w, h = b.h;
+    softShadow(px, 4, h - 8, w - 8, alphaOf(ink, 0.2));
+    // Short legs raising the coop off the damp ground.
+    px(8, h - 12, 4, 8, R('wood', 0));
+    px(w - 12, h - 12, 4, 8, R('wood', 0));
+    // Plank body.
+    px(4, 18, w - 8, h - 32, R('wood', 0));
+    px(6, 20, w - 12, h - 36, R('wood', 2));
+    for (let i = 0; i < 5; i++) px(7, 22 + i * 3, w - 14, 1, alphaOf(R('wood', 4), 0.55));
+    px(6, 20, w - 12, 1, R('wood', 3));
+    // Slab roof with a gentle peak and eave shadow.
+    px(2, 10, w - 4, 9, R('roof', 0));
+    px(4, 8, w - 8, 4, R('roof', 0));
+    px(6, 6, w - 12, 3, R('roof', 2));
+    px(4, 17, w - 8, 2, alphaOf(ink, 0.28));
+    // Round entry hole + straw ramp.
+    const cx = Math.floor(w / 2);
+    px(cx - 5, 26, 10, 10, R('wood', 0));
+    px(cx - 4, 27, 8, 8, R('soil', 4));
+    px(cx - 3, 28, 6, 6, alphaOf(ink, 0.55));
+    px(cx - 4, 36, 8, 3, R('wood', 1));
+    px(cx - 3, 37, 6, 1, R('wood', 3));
+    // Nesting box bumping out the right side, straw peeking out.
+    px(w - 14, 30, 12, 10, R('wood', 0));
+    px(w - 13, 31, 10, 8, R('wood', 3));
+    px(w - 12, 32, 8, 3, C('--color-hay'));
+    px(w - 11, 33, 2, 1, C('--color-white'));
+    // Little perch on the left + seasonal snow.
+    px(6, 34, 8, 2, R('wood', 1));
+    px(7, 36, 1, 3, R('wood', 0));
+    if (seasonName === 'Winter') {
+      px(6, 5, w - 12, 2, C('--color-white'));
+      px(4, 8, w - 8, 1, C('--color-white'));
+    }
+  }
+
+  // Phase 18: barn — gambrel roof, X-braced double door, loft hay window.
+  function drawBarn(px, st, b, seasonal, seasonName) {
+    const w = b.w, h = b.h;
+    softShadow(px, 4, h - 8, w - 8, alphaOf(ink, 0.22));
+    // Stone footing.
+    px(4, h - 12, w - 8, 8, R('stone', 0));
+    px(6, h - 11, w - 12, 5, R('stone', 2));
+    // Tall plank walls.
+    px(4, 24, w - 8, h - 36, R('wood', 0));
+    px(6, 26, w - 12, h - 40, R('wood', 2));
+    for (let i = 0; i < 7; i++) px(8 + i * ((w - 16) / 7), 27, 1, h - 42, alphaOf(R('wood', 4), 0.5));
+    px(6, 26, w - 12, 1, R('wood', 3));
+    // Gambrel roof: two slopes each side.
+    px(2, 14, w - 4, 11, R('roof', 0));
+    px(6, 8, w - 12, 7, R('roof', 0));
+    px(10, 4, w - 20, 5, R('roof', 2));
+    px(4, 23, w - 8, 2, alphaOf(ink, 0.3));
+    px(8, 9, w - 16, 2, R('roof', 2));
+    // Double door with X brace.
+    const dw = Math.min(30, w - 24);
+    const dx = Math.floor((w - dw) / 2);
+    px(dx, h - 40, dw, 28, R('wood', 0));
+    px(dx + 2, h - 38, dw - 4, 24, R('wood', 1));
+    px(dx + Math.floor(dw / 2) - 1, h - 38, 2, 24, R('wood', 0));
+    for (let i = 0; i < dw - 6; i++) {
+      px(dx + 3 + i, h - 37 + i, 1, 1, R('wood', 0));
+      px(dx + dw - 4 - i, h - 37 + i, 1, 1, R('wood', 0));
+    }
+    px(dx + 3, h - 15, dw - 6, 1, R('wood', 0));
+    // Loft opening with a bale of hay.
+    px(Math.floor(w / 2) - 7, 30, 14, 10, R('wood', 0));
+    px(Math.floor(w / 2) - 6, 31, 12, 8, alphaOf(ink, 0.6));
+    px(Math.floor(w / 2) - 5, 34, 10, 5, C('--color-hay'));
+    px(Math.floor(w / 2) - 4, 35, 3, 2, C('--color-white'));
+    // Small hay-loft door rail + winter snow cap.
+    px(Math.floor(w / 2) - 8, 40, 16, 2, R('wood', 0));
+    if (seasonName === 'Winter') {
+      px(10, 3, w - 20, 2, C('--color-white'));
+      px(6, 8, w - 12, 1, C('--color-white'));
+      px(4, 23, w - 8, 1, C('--color-white'));
+    }
+  }
+
   function drawWell(px, b, seasonal, seasonName) {
     const w = b.w, h = b.h;
     softShadow(px, 2, h - 5, w - 4, alphaOf(ink, 0.2));
@@ -331,6 +415,8 @@ export function createBuildingArt(data, theme, C) {
       else if (st.id === 'stall') drawStall(px, ctx, st, b, seasonal, seasonName);
       else if (st.id === 'bin') drawBin(px, b, seasonal, seasonName);
       else if (st.id === 'well') drawWell(px, b, seasonal, seasonName);
+      else if (st.id === 'coop') drawCoop(px, st, b, seasonal, seasonName);
+      else if (st.id === 'barn') drawBarn(px, st, b, seasonal, seasonName);
       else { px(2, b.h - TILE, b.w - 4, TILE, R('wood', 0)); }
     });
     return { canvas, ...b };

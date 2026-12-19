@@ -143,7 +143,7 @@ console.log('--- state defaults and older-save sanitization --------------------
   eq(s.inventory.bait, {}, 'fresh bait inventory');
   eq(s.selectedBait, 'none', 'no bait selected by default');
   eq(s.stats.fished, 0, 'fished stat starts at 0');
-  eq(s.saveVersion, 3, 'saveVersion follows the current save format');
+  eq(s.saveVersion, 4, 'saveVersion follows the current save format');
 
   // A pre-1.5.0 save object: no fishing keys anywhere.
   const raw = JSON.parse(JSON.stringify(s));
