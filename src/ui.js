@@ -14,6 +14,7 @@ import * as Requests from './systems/requests.js';
 import * as Sprinklers from './systems/sprinklers.js';
 import {itemSpriteHTML,inventoryGridHTML,inventoryGroups,inventoryDetailsHTML,sprinklerGridHTML} from './item-ui.js';
 import * as Fishing from './systems/fishing.js';
+import * as Festivals from './systems/festivals.js';
 import {worldItemId} from './art/items.js';
 import { APP_VERSION } from './version.js';
 import { ZOOM_STEPS, isValidZoom } from './art/view.js';
@@ -451,6 +452,7 @@ export function createUI({
       case 'logout': return logoutHTML();
       case 'confirm': return confirmHTML(p);
       case 'sprinklerPrompt': return sprinklerPromptHTML(g, p);
+      case 'festival': return festivalHTML(g);
       default: return head('Panel') + '<p>Unknown panel.</p>';
     }
   }
@@ -692,8 +694,11 @@ export function createUI({
       body += data.plots.filter((p) => !p.startOwned).map((plot) => {
         const owned = s.expansions.includes(plot.id);
         const cost = Economy.expansionCost(data, s, plot);
+        const mats = plot.materials
+          ? ` + ${Sprinklers.formatMaterials(data, plot.materials).join(', ')}`
+          : '';
         return `<div class="row">${swatch('--color-grass-dark')}
-          <div class="row-main"><b>${esc(plot.name)}</b><small>${plot.w * plot.h} tiles · needs LV ${plot.requiredLevel}</small></div>
+          <div class="row-main"><b>${esc(plot.name)}</b><small>${plot.w * plot.h} tiles · needs LV ${plot.requiredLevel}${mats}</small></div>
           <span class="row-num">${owned ? 'Owned' : `${cost}g`}</span>
           ${owned ? '' : `<button class="btn small ${s.level < plot.requiredLevel ? 'disabled' : ''}" data-action="buy-expansion" data-id="${plot.id}">${s.level < plot.requiredLevel ? 'Locked' : 'Buy land'}</button>`}</div>`;
       }).join('');
@@ -859,7 +864,11 @@ export function createUI({
   function dialogueHTML(g, npc) {
     const s = g.s;
     const data = g.data;
-    const lines = npc.dialogue || ['The valley feels peaceful today.'];
+    const fest = Festivals.activeToday(data, s);
+    const festLine = fest?.lines?.[npc.id];
+    const lines = festLine
+      ? [festLine, ...(npc.dialogue || ['The valley feels peaceful today.'])]
+      : (npc.dialogue || ['The valley feels peaceful today.']);
     const line = lines[dialogueLine % lines.length];
     const req = s.requests.find((r) => r.npcId === npc.id && !r.completed);
     const have = req ? (s.inventory.crops[req.cropId] || 0) : 0;
@@ -874,6 +883,43 @@ export function createUI({
       </div>` + foot(`
         <button class="btn" data-action="dialogue-next">More talk</button>
         <button class="btn" data-action="close-panel">Goodbye</button>`);
+  }
+
+  function festivalHTML(g) {
+    const s = g.s;
+    const data = g.data;
+    const view = Festivals.boothView(s, data);
+    if (!view.active) {
+      const next = view.next;
+      return head('Festival Booth', 'Village square') + `
+        <div class="panel-body">
+          <p class="hint-line">${next
+            ? `The booth is closed today. <b>${esc(next.name)}</b> returns on Day ${next.day} of the season — bring ${esc(next.entryLabel)}.`
+            : 'The festival booth is quiet today.'}</p>
+          <p class="hint-line muted">Festivals fall on Day ${data.festivals.dayOfMonth} of every season. One claim per festival day.</p>
+        </div>` + foot(`<button class="btn" data-action="close-panel">Close</button>`);
+    }
+    const f = view.festival;
+    const rewardBits = [`${f.rewardCash} g`];
+    for (const r of f.rewardItems || []) {
+      if (r.kind === 'seed') rewardBits.push(`${r.qty} ${esc((data.cropsById[r.cropId]?.name || r.cropId))} Seed${r.qty === 1 ? '' : 's'}`);
+      else if (r.kind === 'energyDrink') rewardBits.push(`${r.qty} Energy Drink${r.qty === 1 ? '' : 's'}`);
+    }
+    const status = view.claimed
+      ? `<p class="hint-line">You claimed today's reward. See you at the next festival!</p>`
+      : `<div class="row"><div class="row-main"><b>${esc(f.entryLabel)}</b>
+            <small>Bring your ${esc(f.entryLabel)} — you have ${view.have}.</small></div>
+          <span class="row-num">${view.have}/${view.need}</span></div>`;
+    return head(esc(f.name), `Day ${s.time.day} · Village square booth`) + `
+      <div class="panel-body">
+        ${status}
+        <div class="row"><div class="row-main"><b>Reward</b>
+          <small>No entry is taken — you keep what you bring. One claim per festival day.</small></div>
+          <span class="row-num">${rewardBits.join(' + ')}</span></div>
+      </div>` + foot(view.claimed
+        ? `<button class="btn" data-action="close-panel">Close</button>`
+        : `<button class="btn primary ${view.ready ? '' : 'disabled'}" ${view.ready ? '' : 'disabled'} data-action="claim-festival">Claim reward</button>
+           <button class="btn" data-action="close-panel">Close</button>`);
   }
 
   function pauseHTML(g) {
@@ -1518,6 +1564,7 @@ export function createUI({
       case 'buy-upgrade': g.buyUpgrade(d.tool); break;
       case 'buy-compost-upgrade': g.buyCompostUpgrade(); break;
       case 'buy-expansion': g.buyExpansion(d.id); break;
+      case 'claim-festival': g.claimFestival(); break;
       case 'locked-seed': {
         const c = g.data.cropsById[d.id];
         toast(`${c.name} unlocks at ${Economy.unlockRequirement(g.data, c)}.`, 'warn');

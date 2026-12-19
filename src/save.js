@@ -360,9 +360,14 @@ export function validateSaveText(rawText, data, sanitizeFn) {
   if (!hasTerrain && !hasTiles) {
     return { ok: false, error: 'Save is missing farm map data.' };
   }
-  if (hasTiles && data?.config?.world) {
-    const expected = data.config.world.cols * data.config.world.rows;
-    if (candidate.tiles.length !== expected) {
+  const expected = data?.config?.world
+    ? data.config.world.cols * data.config.world.rows : 0;
+  if (hasTiles && expected) {
+    // Older saves carry the smaller map of their era — the migration pipeline
+    // expands them. Only refuse a wrong size when no migration will run.
+    const incoming = Number(candidate.saveVersion);
+    const migrates = !Number.isFinite(incoming) || incoming < CURRENT_SAVE_VERSION;
+    if (candidate.tiles.length !== expected && !migrates) {
       return { ok: false, error: 'Save map size does not match this version of Pixel Farmer.' };
     }
   }
@@ -374,6 +379,9 @@ export function validateSaveText(rawText, data, sanitizeFn) {
     } catch {
       return { ok: false, error: 'Save could not be migrated safely.' };
     }
+  }
+  if (expected && Array.isArray(clean?.tiles) && clean.tiles.length !== expected) {
+    return { ok: false, error: 'Save could not be migrated safely.' };
   }
   return {
     ok: true,

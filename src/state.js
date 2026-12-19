@@ -154,6 +154,15 @@ export function sanitizeState(data, raw) {
     : [];
   out.selectedBait = raw.selectedBait === 'none' || Fishing.baitById(data, raw.selectedBait)
     ? raw.selectedBait : 'none';
+  // Phase 17: festival claim history — absolute day numbers, bounded + sorted.
+  out.festivals = {
+    claimed: Array.isArray(raw.festivals?.claimed)
+      ? [...new Set(raw.festivals.claimed
+          .filter((d) => Number.isFinite(d) && d >= 1)
+          .map((d) => Math.floor(d)))]
+          .sort((a, b) => a - b).slice(-120)
+      : []
+  };
   out.upgrades = { ...base.upgrades, ...(raw.upgrades || {}) };
   out.stats = { ...base.stats, ...(raw.stats || {}) };
   out.goals = {

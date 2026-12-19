@@ -17,7 +17,7 @@
 // defensive normalization step, so a migration never has to be exhaustive.
 // =============================================================================
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export class SaveVersionError extends Error {
   constructor(message, details = {}) {
@@ -57,8 +57,70 @@ const MIGRATIONS = Object.freeze([
       if (!out.flags || typeof out.flags !== 'object') out.flags = { tutorialDone: false };
       return out;
     }
+  },
+  {
+    // v3 — Phase 17: the world grows 72x44 -> 96x64 (config-driven). The
+    // saved farm keeps every cell it had; new land comes from generateWorld
+    // with the save's own seed, then config.paths are overlaid so roads match
+    // a fresh save (per-cell generation keeps both worlds byte-identical).
+    from: 2, to: 3,
+    label: 'v2->v3 (expand world to 96x64, keep saved farm)',
+    apply(data, raw) {
+      const out = { ...raw, saveVersion: 3 };
+      const cfg = data?.config;
+      const nc = Number(cfg?.world?.cols) || 0;
+      const nr = Number(cfg?.world?.rows) || 0;
+      const oc = Number(raw.cols) || 72;
+      const or = Number(raw.rows) || 44;
+      if (!nc || !nr || (oc === nc && or === nr)) return out;
+      const seed = Number.isFinite(raw.worldSeed) ? raw.worldSeed : 0;
+      const fresh = generateWorld(seed, cfg);
+      const oldT = typeof raw.terrain === 'string' ? raw.terrain : '';
+      const oldTiles = Array.isArray(raw.tiles) ? raw.tiles : [];
+      const oldTOk = oldT.length === oc * or;
+      const oldTilesOk = oldTiles.length === oc * or;
+      const terrain = new Array(nc * nr);
+      const tiles = new Array(nc * nr);
+      for (let y = 0; y < nr; y++) {
+        for (let x = 0; x < nc; x++) {
+          const ni = y * nc + x;
+          const keep = x < oc && y < or;
+          terrain[ni] = keep && oldTOk ? oldT[y * oc + x] : fresh.terrain[ni];
+          if (keep && oldTilesOk) {
+            tiles[ni] = oldTiles[y * oc + x];
+          } else {
+            // New land: same shape createNewState builds — object layer comes
+            // straight from generateWorld (trees/rocks of the new forest).
+            const obj = fresh.objects[ni];
+            tiles[ni] = {
+              tilled: false, watered: false, fert: null, crop: null,
+              object: obj ? { ...obj, hp: data?.items?.objectHp?.[obj.kind] || 1 } : null
+            };
+          }
+        }
+      }
+      // Roads (config.paths) exist on a fresh map: overlay them on the saved
+      // one too, and clear any object standing where the road now runs.
+      for (const p of cfg.paths || []) {
+        for (let y = p.y; y < p.y + p.h; y++) {
+          for (let x = p.x; x < p.x + p.w; x++) {
+            if (x < 0 || y < 0 || x >= nc || y >= nr) continue;
+            const i = y * nc + x;
+            terrain[i] = 'P';
+            if (tiles[i] && tiles[i].object) tiles[i] = { ...tiles[i], object: null };
+          }
+        }
+      }
+      out.terrain = terrain.join('');
+      out.tiles = tiles;
+      out.cols = nc;
+      out.rows = nr;
+      return out;
+    }
   }
 ]);
+
+import { generateWorld } from './world.js';
 
 /**
  * Check + migrate a raw save.

@@ -9,6 +9,7 @@
 
 import { formatMoney, clamp, randInt, seededRandom } from './util.js';
 import { isBlockingObject, spawnDailyForage } from './world.js';
+import * as Festivals from './systems/festivals.js';
 import * as Time from './systems/time.js';
 import * as Growth from './systems/growth.js';
 import * as Economy from './systems/economy.js';
@@ -515,6 +516,18 @@ export class Game {
     const f = this.interactionAtFacing();
     const station = f.station;
     if (station) {
+      // Phase 17: the festival booth only opens on festival day (day 14).
+      if (station.panel === 'festival') {
+        const fest = Festivals.activeToday(this.data, this.s);
+        if (!fest) {
+          const next = Festivals.nextFestival(this.data, this.s);
+          this.emit('toast', next
+            ? `The booth is closed — ${next.name} is Day ${next.day} of the season.`
+            : 'The festival booth is closed today.');
+          this.emit('sound', 'error');
+          return true;
+        }
+      }
       this.emit('sound', 'click');
       this.emit('panel', station.panel);
       return true;
@@ -1573,6 +1586,11 @@ export class Game {
       ? `You fell asleep at 2:00. Day ${info.day}, ${info.season}. ${Weather.label(w)}.${sprinklerWatered ? ` Sprinklers watered ${sprinklerWatered} tiles.` : ''}`
       : `Day ${info.day}, ${info.season} · ${Weather.label(w)}. ${parts.length ? parts.join(', ') + '.' : ''}`);
     if (info.seasonChanged) this.emit('toast', `Season changed to ${info.season}! Check crop preferences.`);
+    // Phase 17: festival morning announcement (booth in the village square).
+    const festivalNow = Festivals.festivalForDay(this.data, info.absoluteDay);
+    if (festivalNow) {
+      this.emit('toast', `${festivalNow.name} today — bring ${festivalNow.entryLabel} to the festival booth in the village square!`);
+    }
     this.emit('sound', 'save');
     this.emit('save');
     this.emit('dirty');
@@ -1917,9 +1935,35 @@ export class Game {
     }
     const cost = Economy.expansionCost(this.data, this.s, plot);
     if (this.s.cash < cost) { this.emit('toast', `Need ${formatMoney(cost - this.s.cash)} more gold (have ${formatMoney(this.s.cash)}) for ${plot.name}.`); this.emit('sound', 'error'); return false; }
+    // Phase 17: endgame plots also cost materials (listed in data/config.json).
+    if (plot.materials) {
+      const missing = Sprinklers.missingMaterials(this.s, this.data, plot.materials);
+      if (missing.length) {
+        this.emit('toast', `${plot.name} also needs ${missing.map((m) => `${m.need} ${m.name}`).join(', ')}.`);
+        this.emit('sound', 'error');
+        return false;
+      }
+    }
     this.s.cash -= cost;
+    if (plot.materials) Sprinklers.deductMaterials(this.s, plot.materials);
     this.s.expansions.push(plot.id);
     this.emit('toast', `${plot.name} is yours! ${plot.w * plot.h} tiles — clear the overgrowth to farm it.`);
+    this.emit('sound', 'levelup');
+    this.emit('dirty');
+    return true;
+  }
+
+  /** Phase 17: claim today's festival reward at the village-square booth. */
+  claimFestival() {
+    const r = Festivals.claim(this.s, this.data);
+    if (!r.ok) {
+      this.emit('toast', r.reason);
+      this.emit('sound', 'error');
+      return false;
+    }
+    const extras = r.items.length ? ` + ${r.items.join(', ')}` : '';
+    this.emit('toast', `${r.festival.name} claimed: ${formatMoney(r.cash)}${extras}!`);
+    this.emit('fx', { text: `+${r.cash}g`, kind: 'cash' });
     this.emit('sound', 'levelup');
     this.emit('dirty');
     return true;

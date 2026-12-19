@@ -9,7 +9,7 @@
   "startingCash": 150,
   "startingSeeds": { "turnip": 6 },
   "startingFertilizer": { "basic": 3, "quality": 0 },
-  "world": { "cols": 72, "rows": 44, "tile": 16 },
+  "world": { "cols": 96, "rows": 64, "tile": 16 },
   "player": { "x": 13.5, "y": 13.5, "dir": "down", "speed": 5.2 },
   "structures": [
     { "id": "house", "x": 10, "y": 5, "w": 7, "h": 6 },
@@ -22,20 +22,25 @@
   "stations": [
     { "id": "bed", "label": "Sleep in the farmhouse", "panel": "sleep", "tiles": [[12, 11], [13, 11], [14, 11]] },
     { "id": "market", "label": "Browse the market stall", "panel": "market", "tiles": [[52, 23], [53, 23], [54, 23], [55, 23]] },
-    { "id": "compost", "label": "Use the compost bin", "panel": "compost", "tiles": [[18, 9]] }
+    { "id": "compost", "label": "Use the compost bin", "panel": "compost", "tiles": [[18, 9]] },
+    { "id": "festival", "label": "Visit the festival booth", "panel": "festival", "tiles": [[56, 23], [57, 23]] }
   ],
   "paths": [
     { "x": 3, "y": 12, "w": 44, "h": 1 },
     { "x": 46, "y": 12, "w": 1, "h": 9 },
     { "x": 47, "y": 21, "w": 17, "h": 1 },
-    { "x": 13, "y": 11, "w": 1, "h": 1 }
+    { "x": 13, "y": 11, "w": 1, "h": 1 },
+    { "x": 64, "y": 21, "w": 18, "h": 1 },
+    { "x": 46, "y": 29, "w": 1, "h": 19 }
   ],
   "plots": [
     { "id": 0, "name": "Home Field", "x": 5, "y": 14, "w": 16, "h": 13, "baseCost": 0, "requiredLevel": 1, "startOwned": true },
     { "id": 1, "name": "East Field", "x": 23, "y": 14, "w": 11, "h": 13, "baseCost": 1750, "requiredLevel": 3 },
     { "id": 2, "name": "South Field", "x": 5, "y": 29, "w": 16, "h": 9, "baseCost": 3750, "requiredLevel": 5 },
     { "id": 3, "name": "Southeast Field", "x": 23, "y": 29, "w": 11, "h": 9, "baseCost": 6500, "requiredLevel": 7 },
-    { "id": 4, "name": "Hilltop Meadow", "x": 36, "y": 28, "w": 8, "h": 10, "baseCost": 17477, "requiredLevel": 9 }
+    { "id": 4, "name": "Hilltop Meadow", "x": 36, "y": 28, "w": 8, "h": 10, "baseCost": 17477, "requiredLevel": 9 },
+    { "id": 5, "name": "Eastwood Glade", "x": 74, "y": 24, "w": 14, "h": 10, "baseCost": 17800, "requiredLevel": 11, "materials": { "wood": 60, "stone": 40, "fiber": 30 } },
+    { "id": 6, "name": "Southmere Farm", "x": 40, "y": 47, "w": 15, "h": 11, "baseCost": 21500, "requiredLevel": 13, "materials": { "wood": 80, "stone": 60, "fiber": 40 } }
   ],
   "expansion": { "costScale": 1.35 },
   "time": {

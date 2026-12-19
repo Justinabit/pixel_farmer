@@ -2,6 +2,15 @@
  "_note": "Curated 'What's new' highlights shown once after an update (src/whatsnew.js). Keep entries in sync with CHANGELOG.md.",
  "entries": [
   {
+   "version": "1.6.0",
+   "title": "Festivals & a bigger valley",
+   "highlights": [
+    "Day 14 of every season brings a festival to the village-square booth: bring the requested crops, fish or forage to claim gold plus a bonus — one claim per festival day.",
+    "The valley has grown east and south: hidden lakes with new fishing spots, exploration roads, and two endgame fields (Eastwood Glade, Southmere Farm) that cost gold plus wood, stone and fiber.",
+    "Old saves migrate automatically — every tile of your farm is kept."
+   ]
+  },
+  {
    "version": "1.5.0",
    "title": "Your own farmhand",
    "highlights": [

@@ -108,7 +108,7 @@ for (const [id, [seedCost, days, price]] of Object.entries(expectedBalance)) {
 }
 
 console.log('--- 2. wide seeded world ---------------------------------------');
-ok(game.s.cols === 72 && game.s.rows === 44, 'world is wide (72x44)');
+ok(game.s.cols === 96 && game.s.rows === 64, 'world is wide (96x64)');
 eq(game.s.terrain.length, game.s.cols * game.s.rows, 'terrain grid covers the world');
 const countObjects = (s) => s.tiles.filter((t) => t.object).length;
 ok(countObjects(game.s) > 200, 'the farm starts heavily overgrown');

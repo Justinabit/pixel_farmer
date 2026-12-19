@@ -2,6 +2,15 @@
 
 All notable changes to Pixel Farmer are documented in this file.
 
+## [1.6.0] - 2026-12-18
+### Added
+- **Seasonal festivals:** Day 14 of every season the village-square festival booth opens — Spring Seedling Fair (8 Turnips), Summer Fishing Derby (3 fish), Autumn Harvest Potluck (10 potatoes) and Winter Lantern Fair (5 forage). Deliver once per festival day for gold plus bonus items; villagers have festival lines and bunting hangs over the square.
+- **Bigger valley:** the world grows from 72x44 to 96x64 with hidden east/south waters (new fishing spots), exploration roads, and two endgame land plots — Eastwood Glade (LV 11) and Southmere Farm (LV 13), both costing gold plus wood/stone/fiber materials.
+- Festival booth interact hint, morning-of toast, and a closed-booth message that names the next festival.
+
+### Changed
+- Save schema v3: existing saves migrate automatically on load — the farm is kept cell-for-cell, new land is generated from the save's own seed, and roads are overlaid to match a fresh save. Old saves import/backup exactly as before.
+
 ## [1.5.0] - 2026-12-18
 
 Hire Helper (Phase 16) — an NPC farmhand that works the fields alongside you.

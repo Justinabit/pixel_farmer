@@ -58,21 +58,63 @@ try {
   eq(fixture.version, data.config.version, 'fixture keeps the old config data version field');
   ok(!('saveVersion' in fixture), 'fixture has no saveVersion key (written by 1.2.0)');
   eq(fixture.time.day, 10, 'fixture progressed to day 10');
-  eq(fixture.tiles.length, data.config.world.cols * data.config.world.rows, 'fixture has a full tile grid');
+  eq(fixture.tiles.length, 72 * 44, 'fixture has the full 72x44 grid of its era');
 
   // ---- 2. Migration pipeline v1 -> v2 -------------------------------------
-  eq(SAVE_VERSION, 2, 'current save format is v2');
+  eq(SAVE_VERSION, 3, 'current save format is v3 (96x64 world)');
   const prep = prepareLoad(data, fixture);
   eq(prep.migrated, true, 'prepareLoad reports a migration');
   eq(prep.from, 1, 'migration started from v1');
   eq(prep.to, SAVE_VERSION, 'migration targets the current version');
-  eq(prep.applied.length, 1, 'one migration step ran');
-  eq(prep.state.saveVersion, SAVE_VERSION, 'migrated save is stamped saveVersion=2');
+  eq(prep.applied.length, 2, 'both migration steps ran (v1->v2, v2->v3)');
+  eq(prep.state.saveVersion, SAVE_VERSION, 'migrated save is stamped with the current saveVersion');
   eq(prep.state.cash, fixture.cash, 'cash survives migration');
   eq(prep.state.time.day, fixture.time.day, 'day survives migration');
-  eq(prep.state.tiles.length, fixture.tiles.length, 'tile grid survives migration');
+  eq(prep.state.tiles.length, data.config.world.cols * data.config.world.rows,
+    'tile grid expands to the full new world');
+  eq(prep.state.terrain.length, data.config.world.cols * data.config.world.rows,
+    'terrain expands to the full new world');
   eq(prep.state.version, fixture.version, 'config data version field is untouched');
   eq(detectSaveVersion(fixture), 1, 'prepareLoad does not mutate the original raw save');
+
+  // ---- 2b. v2 -> v3 world expansion (Phase 17) ----------------------------
+  // The migrated grid is the old farm, kept cell-for-cell, plus new generated
+  // land (96x64) with config.paths overlaid so roads match a fresh save.
+  const { generateWorld } = await import('../src/world.js');
+  const freshWorld = generateWorld(fixture.worldSeed, data.config);
+  const NC = data.config.world.cols, NR = data.config.world.rows;
+  eq(prep.state.cols, NC, 'migrated save carries the new column count');
+  eq(prep.state.rows, NR, 'migrated save carries the new row count');
+  const onPathCell = (x, y) => data.config.paths.some(
+    (p) => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h);
+  let oldKept = true;
+  for (let y = 0; y < 44 && oldKept; y++) {
+    for (let x = 0; x < 72; x++) {
+      // New roads may cross old land — those cells are allowed to differ.
+      if (onPathCell(x, y)) continue;
+      if (prep.state.terrain[y * NC + x] !== fixture.terrain[y * 72 + x]) { oldKept = false; break; }
+    }
+  }
+  ok(oldKept, 'every old terrain cell survives the expansion (off the new roads)');
+  let offPathDiffs = 0;
+  for (let y = 0; y < NR; y++) {
+    for (let x = 0; x < NC; x++) {
+      const i = y * NC + x;
+      if (prep.state.terrain[i] === freshWorld.terrain[i]) continue;
+      const onPath = data.config.paths.some((p) => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h);
+      if (!onPath) offPathDiffs++;
+    }
+  }
+  eq(offPathDiffs, 0, 'new land matches a fresh generation everywhere off the new roads');
+  const roadCell = data.config.paths[data.config.paths.length - 1];
+  const ri = roadCell.y * NC + roadCell.x;
+  eq(prep.state.terrain[ri], 'P', 'new roads are overlaid on the migrated map');
+  ok(prep.state.tiles.length === NC * NR, 'migrated tile grid covers the new world');
+  // v2 saves enter at the second step only.
+  const fromV2 = prepareLoad(data, { ...fixture, saveVersion: 2 });
+  eq(fromV2.applied.length, 1, 'a v2 save runs only the v2->v3 step');
+  eq(fromV2.state.terrain.length, NC * NR, 'v2 save terrain expands too');
+  eq(needsMigration(prep.state), false, 'the migrated save is current');
 
   // ---- 3. Loading & playing a migrated save -------------------------------
   const loaded = sanitizeState(data, prep.state);
@@ -108,7 +150,7 @@ try {
   ok(threw instanceof SaveVersionError, 'sanitizeState refuses a newer save too');
   eq(newer.saveVersion, SAVE_VERSION + 1, 'refused save keeps its original saveVersion (not overwritten)');
   eq(isNewerVersion(newer), true, 'isNewerVersion flags the save');
-  ok(newerVersionMessage(newer).includes('v3'), 'newerVersionMessage includes the found version');
+  ok(newerVersionMessage(newer).includes(`v${SAVE_VERSION + 1}`), 'newerVersionMessage includes the found version');
 
   // Import validation refuses newer saves with the same clear message.
   const newerEnvelope = JSON.stringify({ format: Save.SAVE_EXPORT_FORMAT, schemaVersion: 1, state: newer });
@@ -198,7 +240,7 @@ try {
   localStorage.clear();
   localStorage.setItem('pixelfarmer.v1.save.%40guest.0', '{"time":{"day":5}}');
   const firstUpdate = WhatsNew.unseenEntries(data, { seen: null });
-  eq(firstUpdate.map((e) => e.version), ['1.2.0', '1.3.0', '1.3.1', '1.4.0', '1.5.0'],
+  eq(firstUpdate.map((e) => e.version), ['1.2.0', '1.3.0', '1.3.1', '1.4.0', '1.5.0', '1.6.0'],
     'existing player updating sees all entries up to the current version');
   WhatsNew.markSeen();
   // A player updating from 1.2.0 only sees the 1.3.0 highlights.
@@ -216,7 +258,7 @@ try {
   WhatsNew.markSeen();
   eq(localStorage.getItem('pixelfarmer.v1.whatsNewSeen'), APP_VERSION, 'markSeen records the version');
 
-  // ---- 8. New states are v2 from birth ------------------------------------
+  // ---- 8. New states are current from birth -------------------------------
   const fresh = createNewState(data, { username: 'fresh', slot: 0 });
   eq(fresh.saveVersion, SAVE_VERSION, 'createNewState stamps saveVersion');
   eq(detectSaveVersion(fresh), SAVE_VERSION, 'fresh save is detected as current');

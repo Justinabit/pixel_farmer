@@ -21,6 +21,7 @@ import {createItemArt,worldItemId,dropItemId} from './art/items.js';
 import {createItemToolArt,ITEM_TOOL_GRIP} from './art/item-tools.js';
 import { createNpcArt, npcFrame } from './art/npcs.js';
 import { createHelperArt, helperFrame } from './art/helper.js';
+import * as Festivals from './systems/festivals.js';
 import { createEffectArt } from './art/effects.js';
 import { drawLighting } from './art/lighting.js';
 import {
@@ -654,6 +655,35 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
       if (f.phase === 'bite') {
         // Attention cue: an exclamation above the bobber (motion-independent).
         ctxFontText(px, '!', wx, by0 - 10, 10, C('--color-white'), 1, C(OUTLINE_TOKEN));
+      }
+    }
+  }
+
+  // ---- Phase 17: festival bunting across the village square ---------------
+  // Static flags strung over the plaza — only drawn on festival day, never
+  // animated (reduced-motion and low-quality safe by construction).
+  const festivalNow = Festivals.activeToday(data, s);
+  if (festivalNow) {
+    const bx0 = 47 * TILE;
+    const bx1 = 64 * TILE;
+    const by = 19 * TILE - 7;
+    if (!(bx1 < view.x || bx0 > view.x + view.w || by > view.y + view.h || by + 10 < view.y)) {
+      const rope = C('--color-wood-1');
+      px(bx0, by, bx1 - bx0, 1, rope);
+      const flagColors = [
+        C('--color-berry'), C('--color-sky-day'),
+        C('--color-hay'), C('--color-leaf')
+      ];
+      for (let i = 0; i * 10 + 6 < bx1 - bx0; i++) {
+        const fx0 = bx0 + 2 + i * 10;
+        ctx.fillStyle = flagColors[i % flagColors.length];
+        ctx.beginPath();
+        ctx.moveTo(fx0, by + 1);
+        ctx.lineTo(fx0 + 6, by + 1);
+        ctx.lineTo(fx0 + 3, by + 7);
+        ctx.closePath();
+        ctx.fill();
+        px(fx0 + 3, by + 7, 1, 1, C(OUTLINE_TOKEN));
       }
     }
   }

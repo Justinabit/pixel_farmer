@@ -1,6 +1,6 @@
 // Offline precache service worker for Pixel Farmer.
 // Keep CACHE_VERSION synced with package.json (tests/pwa.test.mjs enforces this).
-const CACHE_VERSION = '1.5.0';
+const CACHE_VERSION = '1.6.0';
 const CACHE_PREFIX = 'pixel-farmer-v';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 
@@ -16,6 +16,7 @@ const PRECACHE_URLS = [
   './data/items.json',
   './data/levels.json',
   './data/npcs.json',
+  './data/festivals.json',
   './data/fishing.json',
   './data/helper.json',
   './data/rebirth.json',
@@ -60,6 +61,7 @@ const PRECACHE_URLS = [
   './src/state.js',
   './src/systems/compost.js',
   './src/systems/economy.js',
+  './src/systems/festivals.js',
   './src/systems/fishing.js',
   './src/systems/helper.js',
   './src/systems/growth.js',

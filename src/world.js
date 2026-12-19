@@ -19,11 +19,23 @@ const FOREST_ZONES = [
   { x: 1, y: 1, w: 45, h: 6 },     // north forest band
   { x: 1, y: 7, w: 3, h: 31 },     // west forest strip
   { x: 1, y: 38, w: 70, h: 4 },    // south forest band
-  { x: 47, y: 31, w: 24, h: 7 }    // south-east forest
+  { x: 47, y: 31, w: 24, h: 7 },   // south-east forest
+  // Phase 17 wilderness (96x64): denser east forest around the hidden lake,
+  // an east-south belt under Eastwood Glade, and the deep-south treeline.
+  { x: 72, y: 1, w: 24, h: 20 },
+  { x: 72, y: 36, w: 24, h: 8 },
+  { x: 1, y: 58, w: 94, h: 5 }
 ];
 const VILLAGE_ZONE = { x: 45, y: 14, w: 26, h: 16 };
 const LAKE = { cx: 58, cy: 7, rx: 11, ry: 6 };
 const POND = { cx: 35, cy: 4, rx: 4, ry: 2.5 };
+// Phase 17 hidden waters — all beyond the old 72x44 bounds so existing saves'
+// generated region stays byte-identical after migration.
+const WATERS = [
+  { key: 'elake', cx: 84, cy: 14, rx: 7, ry: 5 },   // east wilderness lake
+  { key: 'spond', cx: 30, cy: 54, rx: 5, ry: 3 },   // south pond
+  { key: 'moss', cx: 60, cy: 50, rx: 4, ry: 2.5 }   // south-east mill pond
+];
 const PLAZA = { x: 47, y: 19, w: 17, h: 6 };
 
 // Per-zone scatter probabilities per tile (order matters: first hit wins).
@@ -82,6 +94,11 @@ export function generateWorld(seed, config) {
     for (let x = 0; x < cols; x++) {
       if (ellipseWobble(LAKE.cx, LAKE.cy, LAKE.rx, LAKE.ry, x, y, `${s}|lake`)) set(x, y, T.WATER);
       else if (ellipseWobble(POND.cx, POND.cy, POND.rx, POND.ry, x, y, `${s}|pond`)) set(x, y, T.WATER);
+      else {
+        for (const w of WATERS) {
+          if (ellipseWobble(w.cx, w.cy, w.rx, w.ry, x, y, `${s}|${w.key}`)) { set(x, y, T.WATER); break; }
+        }
+      }
     }
   }
   // ---- sandy shores around every water tile --------------------------------
