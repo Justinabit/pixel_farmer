@@ -13,6 +13,9 @@ import * as Journal from './systems/journal.js';
 import * as Requests from './systems/requests.js';
 import * as Sprinklers from './systems/sprinklers.js';
 import {itemSpriteHTML,inventoryGridHTML,inventoryGroups,inventoryDetailsHTML,sprinklerGridHTML} from './item-ui.js';
+import * as Fishing from './systems/fishing.js';
+import * as Festivals from './systems/festivals.js';
+import * as Animals from './systems/animals.js';
 import {worldItemId} from './art/items.js';
 import { APP_VERSION } from './version.js';
 import { ZOOM_STEPS, isValidZoom } from './art/view.js';
@@ -22,8 +25,12 @@ import {
   serializeSave, validateSaveText, saveExportFilename, downloadTextFile, copyTextToClipboard
 } from './save.js';
 import { sanitizeState } from './state.js';
+import { buildDebugInfo } from './errors.js';
 
 const TOKEN_SET = new Set(THEME_TOKENS);
+
+// Repo used by the prefilled "Report a bug" GitHub issue link (Phase 14).
+const FEEDBACK_ISSUE_URL = 'https://github.com/Justinabit/pixel_farmer/issues/new';
 
 const TEXT_SIZE_OPTIONS = [
   ['normal', 'Normal'],
@@ -133,6 +140,7 @@ export function createUI({
 
   let stack = [];
   let tab = 'sell';
+  let journalTab = 'crops';
   let inventorySelection = null;
   let panelOpener = null;
   let lastPanelName = '';
@@ -437,12 +445,16 @@ export function createUI({
       case 'pause': return pauseHTML(g);
       case 'backup': return backupHTML(g);
       case 'settings': return settingsHTML();
+      case 'about': return aboutHTML();
+      case 'whatsnew': return whatsnewHTML(p.entries);
       case 'levelup': return levelupHTML(p.info);
       case 'rebirth': return rebirthHTML(g);
       case 'sleep': return sleepHTML(g);
       case 'logout': return logoutHTML();
       case 'confirm': return confirmHTML(p);
       case 'sprinklerPrompt': return sprinklerPromptHTML(g, p);
+      case 'festival': return festivalHTML(g);
+      case 'animals': return animalsPanelHTML(g);
       default: return head('Panel') + '<p>Unknown panel.</p>';
     }
   }
@@ -497,6 +509,36 @@ export function createUI({
             <span class="row-num">x${n}</span>
             <button class="btn small" data-action="sell-resource" data-id="${id}" data-qty="1">Sell 1</button>
             <button class="btn small" data-action="sell-resource" data-id="${id}" data-qty="${n}">Sell all</button></div>`;
+        }).join('');
+      }
+      // Phase 18: animal goods (egg / milk) — fixed price x multiplier.
+      const animalGoods = Object.entries(s.inventory.goods || {})
+        .filter(([id, n]) => n > 0 && Animals.goodDef(data, id));
+      if (animalGoods.length) {
+        body += `<h3>Animal goods</h3>` + animalGoods.map(([id, n]) => {
+          const a = Animals.goodDef(data, id);
+          const unit = Animals.goodUnitValue(data, s, id, g.multiplier());
+          return `<div class="row">${swatch(a.product.swatch)}<div class="row-main"><b>${esc(a.product.name)}</b>
+            <small>base ${a.product.sell}g each · you get <b>${unit}g</b> (sale multiplier x${g.multiplier().toFixed(2)})</small></div>
+            <span class="row-num">x${n}</span>
+            <button class="btn small" data-action="sell-good" data-id="${id}" data-qty="1">Sell 1</button>
+            <button class="btn small" data-action="sell-good" data-id="${id}" data-qty="${n}">Sell all</button></div>`;
+        }).join('');
+      }
+      // Phase 15: quality-bucketed fish (normal / silver / gold).
+      const fishRows = Object.entries(s.inventory.fish || {}).filter(([id, st]) =>
+        Fishing.fishById(data, id) && ((st.n || 0) + (st.s || 0) + (st.g || 0) > 0));
+      if (fishRows.length) {
+        body += `<h3>Fresh catch <span class="muted">quality multiplies the price</span></h3>` + fishRows.map(([id, st]) => {
+          const q = g.getFishQuote(id);
+          if (!q) return '';
+          const counts = [`${st.n || 0} normal`, st.s ? `${st.s} silver` : '', st.g ? `${st.g} gold` : '']
+            .filter(Boolean).join(' · ');
+          return `<div class="row">${itemSpriteHTML(data, `fish:${id}`)}<div class="row-main"><b>${esc(q.fish.name)}</b>
+            <small>${counts} · you get <b>${q.normal}g</b> / ${q.silver}g silver / ${q.gold}g gold each</small>
+            <small class="muted">${esc(q.fish.blurb)}</small></div>
+            <span class="row-num">${formatMoney(q.total)}</span>
+            <button class="btn small" data-action="sell-fish" data-id="${id}" data-qty="all">Sell</button></div>`;
         }).join('');
       }
     } else if (tab === 'seeds') {
@@ -588,28 +630,117 @@ export function createUI({
         const info = g.upgradeInfo(tool);
         const label = data.items.toolLabels[tool];
         const next = info.next;
+        const missing = next ? Sprinklers.missingMaterials(s, data, next.materials) : [];
+        const canUp = !!next && !info.gated && s.cash >= next.cost && !missing.length;
+        const missNote = missing.length ? ` · Missing ${missing.map((m) => `${m.need - m.have} ${m.name}`).join(', ')}` : '';
         body += `<div class="row">${itemSpriteHTML(data,next?`upgrade:${tool}:${info.level+1}`:worldItemId(g,tool))}
-          <div class="row-main"><b>${esc(label)}</b><small>Tier ${info.level}${next ? ` → ${esc(next.name)}: ${esc(next.note)}` : ' · fully upgraded'}</small></div>
-          <span class="row-num">${next ? `${next.cost}g` : 'MAX'}</span>
-          ${next ? `<button class="btn small ${info.gated ? 'disabled' : ''}" data-action="buy-upgrade" data-tool="${tool}">${info.gated ? `Needs LV ${next.requiredLevel}` : 'Upgrade'}</button>` : ''}</div>`;
+          <div class="row-main"><b>${esc(label)}</b><small>Tier ${info.level}${next ? ` → ${esc(next.name)}: ${esc(next.note)}${missNote}` : ' · fully upgraded'}</small></div>
+          <span class="row-num">${next ? esc(Sprinklers.formatCost(data, next.cost, next.materials)) : 'MAX'}</span>
+          ${next ? `<button class="btn small ${canUp ? '' : 'disabled'}" data-action="buy-upgrade" data-tool="${tool}">${info.gated ? `Needs LV ${next.requiredLevel}` : missing.length ? 'Missing materials' : 'Upgrade'}</button>` : ''}</div>`;
       }
       const up = data.items.compostUpgrade;
-      body += `<div class="row">${itemSpriteHTML(data,'compostUpgrade')}<div class="row-main"><b>${esc(up.name)}</b><small>${esc(up.note)}</small></div>
-        <span class="row-num">${up.cost}g</span>
-        <button class="btn small ${s.compostUpgraded ? 'disabled' : ''}" data-action="buy-compost-upgrade">${s.compostUpgraded ? 'Owned' : `Buy (LV ${up.requiredLevel})`}</button></div>`;
+      const upMissing = Sprinklers.missingMaterials(s, data, up.materials);
+      const upLocked = s.level < up.requiredLevel;
+      const upCanBuy = !s.compostUpgraded && !upLocked && s.cash >= up.cost && !upMissing.length;
+      body += `<div class="row">${itemSpriteHTML(data,'compostUpgrade')}<div class="row-main"><b>${esc(up.name)}</b><small>${esc(up.note)}${upMissing.length ? ` · Missing ${upMissing.map((m) => `${m.need - m.have} ${m.name}`).join(', ')}` : ''}</small></div>
+        <span class="row-num">${esc(Sprinklers.formatCost(data, up.cost, up.materials))}</span>
+        <button class="btn small ${s.compostUpgraded || !upCanBuy ? 'disabled' : ''}" data-action="buy-compost-upgrade">${s.compostUpgraded ? 'Owned' : upLocked ? `Needs LV ${up.requiredLevel}` : `Buy (LV ${up.requiredLevel})`}</button></div>`;
+    } else if (tab === 'fishing') {
+      const fs = s.fishing || { skill: 1, xp: 0, rods: [] };
+      const need = Fishing.skillXpToNext(data, fs.skill);
+      const skillLine = fs.skill >= Fishing.skillMax(data)
+        ? `Fishing LV ${fs.skill} · MAX`
+        : `Fishing LV ${fs.skill} · ${fs.xp}/${need} XP`;
+      body = `<p class="hint-line">Equip a rod from your hotbar, stand at the shore and press E to cast. On a bite press E (or tap HOOK), then tap CATCH when the marker is inside the CATCH ZONE. Walking away reels the line in — bait and energy stay spent. Pond spots work at LV 1; the big lake needs Fishing ${data.fishing?.skill?.unlocks?.lake ?? 3}.</p>
+        <div class="pill-row"><span class="pill">${skillLine}</span><span class="pill">Casts ${fs.casts || 0}</span><span class="pill">Caught ${Object.values(fs.caught || {}).reduce((a, b) => a + b, 0)}</span></div>`;
+      body += `<h3>Rods <span class="muted">one-time · equipped like sprinklers</span></h3>`;
+      for (const rod of data.fishing?.rods || []) {
+        const owned = (fs.rods || []).includes(rod.id);
+        const gate = Fishing.rodGate(data, s, rod);
+        const missing = Sprinklers.missingMaterials(s, data, rod.materials || {});
+        const canBuy = !owned && gate.ok && s.cash >= rod.cost && !missing.length;
+        const costStr = Sprinklers.formatCost(data, rod.cost, rod.materials || {});
+        const missNote = !owned && missing.length ? ` · Missing ${missing.map((m) => `${m.need - m.have} ${m.name}`).join(', ')}` : '';
+        body += `<div class="row">${itemSpriteHTML(data, `rod:${rod.id}`)}
+          <div class="row-main"><b>${esc(rod.name)}</b>
+            <small>LV ${rod.requiredLevel} · Fishing ${rod.requiredSkill} · zone +${Math.round(rod.zoneBonus * 100)}% · bites ${Math.round((1 - rod.biteMult) * 100)}% sooner${rod.legendMult > 1 ? ` · legends ×${rod.legendMult}` : ''}</small>
+            <small>${esc(rod.note)}${missNote}</small></div>
+          <span class="row-num">${owned ? 'Owned' : esc(costStr)}</span>
+          ${owned
+            ? `<span class="muted">In bag</span>`
+            : `<button class="btn small ${canBuy ? 'primary' : ''}" data-action="buy-rod" data-id="${rod.id}" ${canBuy ? '' : 'disabled'}>${!gate.ok ? esc(gate.reason) : missing.length ? 'Missing materials' : s.cash < rod.cost ? `Need ${rod.cost - s.cash}g` : 'Buy'}</button>`}
+        </div>`;
+      }
+      body += `<h3>Bait <span class="muted">one consumed per cast · optional</span></h3>`;
+      for (const bait of data.fishing?.baits || []) {
+        const have = s.inventory.bait?.[bait.id] || 0;
+        body += `<div class="row">${itemSpriteHTML(data, `bait:${bait.id}`)}
+          <div class="row-main"><b>${esc(bait.name)}</b><small>${esc(bait.note)} · have ${have} · next cast: ${s.selectedBait === bait.id ? '<b>selected</b>' : 'not selected'}</small></div>
+          <span class="row-num">${bait.cost}g</span>
+          <button class="btn small" data-action="buy-bait" data-id="${bait.id}" data-qty="1" ${s.cash >= bait.cost ? '' : 'disabled'}>Buy 1</button>
+          <button class="btn small" data-action="buy-bait" data-id="${bait.id}" data-qty="5" ${s.cash >= bait.cost * 5 ? '' : 'disabled'}>Buy 5</button>
+        </div>`;
+      }
+      body += `<p class="hint-line">Select which bait the next cast spends from Inventory → Bait. No bait still works — bites just take longer (+40%). Selling fish happens in the Sell tab; catches fill the Fish Journal.</p>`;
+    } else if (tab === 'staff') {
+      const h = s.helper || { hired: false };
+      const cfgH = data.helper || {};
+      const name = cfgH.name || 'Rowan';
+      const role = cfgH.role || 'Farmhand';
+      const wage = cfgH.wage ?? 2000;
+      const locked = !(s.expansions || []).includes(cfgH.unlockPlot ?? 4);
+      body = `<p class="hint-line">${esc(name)} works your fields while you play: waters dry crops, harvests ripe ones, and clears weeds and branches on land you own — the loot lands on the ground for you to walk over. The ${wage}g wage is taken at each sleep for the coming day; if you can't pay it, the contract ends with no work and no charge.</p>
+        <div class="pill-row"><span class="pill">${h.hired ? 'On the job' : 'Not hired'}</span><span class="pill">${wage}g / day</span>${locked ? `<span class="pill">Needs Hilltop Meadow</span>` : ''}</div>
+        <div class="row">${swatch('--color-hay')}
+          <div class="row-main"><b>${esc(name)} — ${esc(role)}</b>
+            <small>Waters · harvests · clears weeds &amp; branches on owned fields</small>
+            <small>${h.hired
+              ? `Working now; the next ${wage}g wage is taken at tonight's sleep.`
+              : locked ? 'Own Hilltop Meadow to bring a farmhand on board.'
+              : 'Hire any time — the first wage is taken at tonight\'s sleep.'}</small></div>
+          <span class="row-num">${locked ? 'Locked' : h.hired ? 'Hired' : `${wage}g/day`}</span>
+          ${locked
+            ? `<button class="btn small" disabled>Needs Hilltop Meadow</button>`
+            : h.hired
+              ? `<button class="btn small" data-action="fire-helper">End contract</button>`
+              : `<button class="btn small primary" data-action="hire-helper">Hire</button>`}
+        </div>`;
+    } else if (tab === 'animals') {
+      body = `<p class="hint-line">Animals live in the coop and barn east of your fields (follow the path from the village road). Feed them <b>Potatoes</b> at the pens each day — a fed animal produces its goods while you sleep. Stock up in Spring and Autumn; potatoes keep all year in your barn.</p>`;
+      body += Animals.list(data).map((a) => {
+        const owned = Animals.countOf(s, a.id);
+        const gate = Animals.buyGate(data, s, a.id);
+        const afford = s.cash >= a.cost;
+        const feedName = data.cropsById?.[Animals.feedCropId(data)]?.name || 'crop';
+        const state = !gate.ok && /Level/.test(gate.reason || '')
+          ? `Locked · needs LV ${a.requiredLevel}`
+          : owned >= a.maxOwned ? `Full · ${owned}/${a.maxOwned}`
+          : `${owned}/${a.maxOwned} owned`;
+        return `<div class="row">${swatch(a.product.swatch)}
+          <div class="row-main"><b>${esc(a.name)}</b>
+            <small>${esc(a.blurb)}</small>
+            <small class="muted">${a.feedQty} ${esc(feedName)}${a.feedQty === 1 ? '' : 's'} per day · produces ${esc(a.product.name)} · sells ${a.product.sell}g</small></div>
+          <span class="row-num">${state}</span>
+          <button class="btn small ${gate.ok && afford ? 'primary' : ''}" ${gate.ok && afford ? '' : 'disabled'}
+            data-action="buy-animal" data-id="${a.id}">${!gate.ok ? esc(gate.reason) : afford ? `Buy ${a.cost}g` : `Need ${a.cost}g`}</button>
+        </div>`;
+      }).join('');
     } else {
       body = `<p class="hint-line">Every field you buy arrives overgrown: trees, rocks, weeds and branches cover it. Clear the land with your tools before you can till and plant. Prices scale with how many fields you already own.</p>`;
       body += data.plots.filter((p) => !p.startOwned).map((plot) => {
         const owned = s.expansions.includes(plot.id);
         const cost = Economy.expansionCost(data, s, plot);
+        const mats = plot.materials
+          ? ` + ${Sprinklers.formatMaterials(data, plot.materials).join(', ')}`
+          : '';
         return `<div class="row">${swatch('--color-grass-dark')}
-          <div class="row-main"><b>${esc(plot.name)}</b><small>${plot.w * plot.h} tiles · needs LV ${plot.requiredLevel}</small></div>
+          <div class="row-main"><b>${esc(plot.name)}</b><small>${plot.w * plot.h} tiles · needs LV ${plot.requiredLevel}${mats}</small></div>
           <span class="row-num">${owned ? 'Owned' : `${cost}g`}</span>
           ${owned ? '' : `<button class="btn small ${s.level < plot.requiredLevel ? 'disabled' : ''}" data-action="buy-expansion" data-id="${plot.id}">${s.level < plot.requiredLevel ? 'Locked' : 'Buy land'}</button>`}</div>`;
       }).join('');
     }
     return head('Market Stall', `Day ${s.time.day}, ${g.seasonName()} · ${formatMoney(s.cash)}`) +
-      tabsHtml([['sell', 'Sell'], ['seeds', 'Seeds'], ['supplies', 'Supplies & tools'], ['land', 'Land']], tab) +
+      tabsHtml([['sell', 'Sell'], ['seeds', 'Seeds'], ['supplies', 'Supplies & tools'], ['fishing', 'Fishing'], ['staff', 'Staff'], ['animals', 'Animals'], ['land', 'Land']], tab) +
       `<div class="panel-body">${body}</div>` +
       foot(`<span class="muted">Daily fluctuation: +/-${Math.round(data.config.economy.priceFluctuation * 100)}% (seeded by day)</span>
         <button class="btn" data-action="close-panel">Leave stall</button>`);
@@ -678,6 +809,7 @@ export function createUI({
   function journalHTML(g) {
     const s = g.s;
     const data = g.data;
+    if (journalTab === 'fish') return fishJournalHTML(g);
     const p = Journal.progress(data, s);
     const cards = data.crops.map((c) => {
       const found = Journal.isDiscovered(s, c.id);
@@ -693,8 +825,56 @@ export function createUI({
         <small class="muted">${esc(c.blurb)}</small></div>`;
     }).join('');
     return head('Crop Journal', `Discovered ${p.discovered} / ${p.total} · Harvested ${p.harvested} / ${p.total}`) + `
-      <div class="panel-body"><p class="hint-line">Plant a crop to discover it; harvest it once to complete the entry. This log is kept through rebirth. Tip: save daily stamina by upgrading sprinklers (Basic, Improved, Advanced) as you level up.</p>
+      <div class="panel-body">${journalTabsHtml()}
+      <p class="hint-line">Plant a crop to discover it; harvest it once to complete the entry. This log is kept through rebirth. Tip: save daily stamina by upgrading sprinklers (Basic, Improved, Advanced) as you level up.</p>
       <div class="card-grid">${cards}</div></div>` + foot(`<span class="muted">The journal grows with every new seed you discover.</span><button class="btn" data-action="close-panel">Close</button>`);
+  }
+
+  function journalTabsHtml() {
+    return `<div class="tabs">${[['crops', 'Crops'], ['fish', 'Fish']].map(([id, label]) =>
+      `<button class="tab ${journalTab === id ? 'active' : ''}" data-action="journal-tab" data-tab="${id}" aria-pressed="${journalTab === id}">${label}</button>`).join('')}</div>`;
+  }
+
+  function fishJournalHTML(g) {
+    const s = g.s;
+    const data = g.data;
+    const fs = s.fishing || { caught: {}, best: {}, rewards: [] };
+    const progress = Fishing.journalProgress(data, fs);
+    const caught = fs.caught || {};
+    const best = fs.best || {};
+    const claimed = fs.rewards || [];
+    const cards = (data.fishing?.fish || []).map((f) => {
+      const count = caught[f.id] || 0;
+      const spotLabel = f.spot === 'lake' ? 'North-East Lake' : 'Forest Pond';
+      if (!count) {
+        return `<div class="journal-card locked"><span class="silhouette"></span><b>???</b>
+          <small>${esc(spotLabel)} · ${esc(f.seasons.join(' / '))}</small>
+          <small class="req">Not caught yet</small></div>`;
+      }
+      const bestQ = best[f.id] === 'gold' ? 'Gold' : best[f.id] === 'silver' ? 'Silver' : 'Normal';
+      const legendLine = f.rarity === 'legend' ? '<small class="done">LEGENDARY</small>' : '';
+      return `<div class="journal-card">${itemSpriteHTML(data, `fish:${f.id}`)}<b>${esc(f.name)}</b>
+        <small>${esc(spotLabel)} · ${esc(f.seasons.join(' / '))} · ${f.sell}g</small>
+        <small class="done">Caught ${count} · best ${bestQ}</small>
+        ${legendLine}
+        <small class="muted">${esc(f.blurb)}</small></div>`;
+    }).join('');
+    const rewardLines = (data.fishing?.journalRewards || []).map((r) => {
+      const done = claimed.includes(r.id);
+      const set = progress.find((p) => p.key === r.set);
+      const bits = [r.cash ? `${r.cash}g` : '', ...(r.baits ? Object.entries(r.baits).map(([id, n]) => {
+        const b = Fishing.baitById(data, id);
+        return `${b ? b.name : id} ×${n}`;
+      }) : [])].filter(Boolean).join(' + ');
+      return `<li class="${done ? 'done' : ''}">${done ? 'Claimed' : 'Pending'} · ${esc(r.desc)} → ${bits}${r.badge ? ` · badge “${esc(r.badge)}”` : ''} (${set ? set.have : 0}/${set ? set.total : 0})</li>`;
+    }).join('');
+    const totals = progress.map((p) => `${esc(p.title)} ${p.have}/${p.total}`).join(' · ');
+    return head('Fish Journal', totals) + `
+      <div class="panel-body">${journalTabsHtml()}
+      <p class="hint-line">Catch each species to log it. One-time set rewards pay out automatically when a set completes. Quality (Normal / Silver / Gold) improves with Fishing level; legends need LV ${data.fishing?.skill?.unlocks?.legend ?? 7} and their own season.</p>
+      <div class="card-grid">${cards}</div>
+      <h3>Set rewards</h3><ul class="fish-rewards">${rewardLines}</ul></div>` +
+      foot(`<span class="muted">Kept through rebirth.</span><button class="btn" data-action="close-panel">Close</button>`);
   }
 
   function requestsHTML(g) {
@@ -720,7 +900,11 @@ export function createUI({
   function dialogueHTML(g, npc) {
     const s = g.s;
     const data = g.data;
-    const lines = npc.dialogue || ['The valley feels peaceful today.'];
+    const fest = Festivals.activeToday(data, s);
+    const festLine = fest?.lines?.[npc.id];
+    const lines = festLine
+      ? [festLine, ...(npc.dialogue || ['The valley feels peaceful today.'])]
+      : (npc.dialogue || ['The valley feels peaceful today.']);
     const line = lines[dialogueLine % lines.length];
     const req = s.requests.find((r) => r.npcId === npc.id && !r.completed);
     const have = req ? (s.inventory.crops[req.cropId] || 0) : 0;
@@ -735,6 +919,78 @@ export function createUI({
       </div>` + foot(`
         <button class="btn" data-action="dialogue-next">More talk</button>
         <button class="btn" data-action="close-panel">Goodbye</button>`);
+  }
+
+  function festivalHTML(g) {
+    const s = g.s;
+    const data = g.data;
+    const view = Festivals.boothView(s, data);
+    if (!view.active) {
+      const next = view.next;
+      return head('Festival Booth', 'Village square') + `
+        <div class="panel-body">
+          <p class="hint-line">${next
+            ? `The booth is closed today. <b>${esc(next.name)}</b> returns on Day ${next.day} of the season — bring ${esc(next.entryLabel)}.`
+            : 'The festival booth is quiet today.'}</p>
+          <p class="hint-line muted">Festivals fall on Day ${data.festivals.dayOfMonth} of every season. One claim per festival day.</p>
+        </div>` + foot(`<button class="btn" data-action="close-panel">Close</button>`);
+    }
+    const f = view.festival;
+    const rewardBits = [`${f.rewardCash} g`];
+    for (const r of f.rewardItems || []) {
+      if (r.kind === 'seed') rewardBits.push(`${r.qty} ${esc((data.cropsById[r.cropId]?.name || r.cropId))} Seed${r.qty === 1 ? '' : 's'}`);
+      else if (r.kind === 'energyDrink') rewardBits.push(`${r.qty} Energy Drink${r.qty === 1 ? '' : 's'}`);
+    }
+    const status = view.claimed
+      ? `<p class="hint-line">You claimed today's reward. See you at the next festival!</p>`
+      : `<div class="row"><div class="row-main"><b>${esc(f.entryLabel)}</b>
+            <small>Bring your ${esc(f.entryLabel)} — you have ${view.have}.</small></div>
+          <span class="row-num">${view.have}/${view.need}</span></div>`;
+    return head(esc(f.name), `Day ${s.time.day} · Village square booth`) + `
+      <div class="panel-body">
+        ${status}
+        <div class="row"><div class="row-main"><b>Reward</b>
+          <small>No entry is taken — you keep what you bring. One claim per festival day.</small></div>
+          <span class="row-num">${rewardBits.join(' + ')}</span></div>
+      </div>` + foot(view.claimed
+        ? `<button class="btn" data-action="close-panel">Close</button>`
+        : `<button class="btn primary ${view.ready ? '' : 'disabled'}" ${view.ready ? '' : 'disabled'} data-action="claim-festival">Claim reward</button>
+           <button class="btn" data-action="close-panel">Close</button>`);
+  }
+
+  function animalsPanelHTML(g) {
+    const s = g.s;
+    const data = g.data;
+    const view = Animals.penView(data, s);
+    const rows = view.types.map((t) => {
+      const pills = [
+        `<span class="pill">${t.count}/${t.maxOwned} owned</span>`,
+        `<span class="pill">${t.fed}/${t.count} fed today</span>`,
+        `<span class="pill">${t.product.sell}g ${esc(t.product.name)}</span>`
+      ];
+      if (t.locked) pills.push(`<span class="pill">Needs LV ${t.requiredLevel}</span>`);
+      let button;
+      if (t.count === 0) button = `<button class="btn small" disabled>Buy at Market</button>`;
+      else if (t.locked) button = `<button class="btn small" disabled>Needs LV ${t.requiredLevel}</button>`;
+      else if (t.unfed === 0) button = `<button class="btn small" disabled>All fed</button>`;
+      else button = `<button class="btn small primary" data-action="feed-animal" data-id="${t.id}">Feed ${t.unfed} (${esc(Animals.plural(view.feedCropName, t.unfed * t.feedQty))})</button>`;
+      return `<div class="row">${swatch(t.product.swatch)}
+        <div class="row-main"><b>${esc(t.name)} ×${t.count}</b>
+          <small>${t.unfed > 0 ? `${t.unfed} hungry — feed now for tomorrow's ${esc(t.product.name.toLowerCase())}.` : `Fed for today — ${esc(t.product.name.toLowerCase())} arrives with the morning.`}</small>
+          <small class="muted">${t.feedQty} ${esc(view.feedCropName)}${t.feedQty === 1 ? '' : 's'} per animal per day</small></div>
+        <span class="row-num">${t.fed}/${t.count}</span>${button}</div>`;
+    }).join('');
+    const goods = view.types
+      .filter((t) => (view.goods[t.product.id] || 0) > 0)
+      .map((t) => `${t.product.name} ×${view.goods[t.product.id]}`).join(' · ');
+    return head('Animal Pens', `Day ${s.time.day}, ${g.seasonName()} · feed: ${esc(view.feedCropName)} ×${view.feedHave}`) + `
+      <div class="panel-body">
+        <p class="hint-line">Feed today = produce tomorrow morning. Unfed animals rest for the day — they never run away. Sell goods from the Market's Sell tab.</p>
+        ${rows || '<p class="empty">No animals yet — visit the Market\'s Animals tab.</p>'}
+        <div class="row"><div class="row-main"><b>In storage</b>
+          <small>${goods || 'Nothing yet — fed animals fill this overnight.'}</small></div>
+          <span class="row-num">${esc(view.feedCropName)} ×${view.feedHave}</span></div>
+      </div>` + foot(`<button class="btn" data-action="close-panel">Close</button>`);
   }
 
   function pauseHTML(g) {
@@ -790,12 +1046,15 @@ export function createUI({
           <button class="btn" type="button" data-action="open-panel" data-panel="journal">Crop Journal</button>
           <button class="btn" type="button" data-action="open-panel" data-panel="requests">Requests</button>
           <button class="btn" type="button" data-action="open-panel" data-panel="rebirth">Rebirth</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="whatsnew">What's new</button>
+          <button class="btn" type="button" data-action="open-panel" data-panel="about">About / Privacy</button>
+          <button class="btn" type="button" data-action="report-bug" title="Report a bug or send feedback (opens a prefilled GitHub issue)">Report a bug</button>
           <button class="btn" type="button" data-action="open-panel" data-panel="logout">${guest ? 'Exit to title' : 'Logout'}</button>
         </div>
         <div class="setting pause-text-size"><span>Text size</span>${textSizeControlsHTML(settings)}</div>
         ${iosHint}
         <h3>Controls</h3>
-        <p class="hint-line">WASD / arrows move · E or Space interact (clear, plant, talk, forage) · Q drink Energy Drink · 1-9 equip hotbar slot (press again, 0, or Backspace for empty hands) · I inventory (assign/drag hotbar slots) · G goals · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click or tap a nearby tile to face and interact with it.</p>
+        <p class="hint-line">WASD / arrows move · E or Space interact (clear, plant, talk, forage) · with a rod equipped: cast at the water, HOOK on the bite, tap inside the CATCH ZONE · Q drink Energy Drink · 1-9 equip hotbar slot (press again, 0, or Backspace for empty hands) · I inventory (assign/drag hotbar slots) · G goals · J journal · R requests · C compost · M market · B rebirth · N sleep · P or Esc pause. Click or tap a nearby tile to face and interact with it.</p>
       </div>` + foot(`<span class="muted">Pixel Farmer v${APP_VERSION} · autosaves on pause, tab hide, sleep, and exit.</span>`);
   }
 
@@ -856,6 +1115,42 @@ export function createUI({
         <p class="hint-line">Low quality trims weather/ambient particles and lowers canvas scaling to save battery on older phones. Floating joystick appears wherever your thumb drags on the movement side of the screen (quick taps still interact with tiles).</p>
       </div>` + foot(`<button class="btn" type="button" data-action="open-panel" data-panel="pause">Back to menu</button>
         <button class="btn primary" type="button" data-action="close-panel">Done</button>`);
+  }
+
+  function aboutHTML() {
+    return head('About / Privacy', `Pixel Farmer v${APP_VERSION}`) + `
+      <div class="panel-body">
+        <p class="hint-line"><b>Your save never leaves this device.</b> Farms live in this browser's local storage only — there is no game server. Use <b>Menu &rarr; Backup / Import</b> to export a copy before clearing site data or switching devices.</p>
+        <h3>What is collected</h3>
+        <ul class="plain">
+          <li><b>Nothing leaves your device.</b> No analytics, no crash reports, no third-party scripts, no external requests.</li>
+          <li><b>Optional local accounts</b> store a salted password hash in this browser only, to keep save sets separate on one device. This is not online authentication.</li>
+          <li><b>Local error log:</b> the last 20 error messages are kept in this browser so <i>Copy debug info</i> and <i>Report a bug</i> can include them. They hold error text only — never your save data.</li>
+          <li><b>Debug info</b> contains the app version, browser, screen size and recent errors. It is copied only when you click the button, and posted to GitHub only if you choose to submit that issue yourself.</li>
+        </ul>
+        <h3>Offline &amp; credits</h3>
+        <p class="hint-line">The game works fully offline once installed (PWA). The Pixelify Sans font is self-hosted under the SIL Open Font License; code and original art are MIT licensed. Source code and issue tracker: <b>github.com/Justinabit/pixel_farmer</b>.</p>
+        <div class="backup-btn-row">
+          <button class="btn" type="button" data-action="open-panel" data-panel="whatsnew">See what's new</button>
+          <button class="btn" type="button" data-action="report-bug">Report a bug / feedback</button>
+        </div>
+      </div>` + foot(`<button class="btn" type="button" data-action="open-panel" data-panel="pause">Back to menu</button>
+        <button class="btn primary" type="button" data-action="close-panel">Done</button>`);
+  }
+
+  function whatsnewHTML(entries) {
+    const list = Array.isArray(entries) && entries.length
+      ? entries
+      : (getGame()?.data?.whatsnew || []);
+    const body = list.length
+      ? [...list].reverse().map((e) => `
+        <h3>Version ${esc(String(e.version))} &mdash; ${esc(e.title || '')}</h3>
+        <ul class="plain">${(e.highlights || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul>`).join('')
+      : '<p class="empty">You are up to date &mdash; nothing new to show.</p>';
+    return head("What's new", `You are playing v${APP_VERSION}`) +
+      `<div class="panel-body">${body}</div>` +
+      foot(`<button class="btn" type="button" data-action="open-panel" data-panel="pause">Back to menu</button>
+        <button class="btn primary" type="button" data-action="close-panel">Back to the farm</button>`);
   }
 
   function levelupHTML(info) {
@@ -1068,6 +1363,7 @@ export function createUI({
     if (hotbarEditMode) { hotbarEditMode = false; hotbarEditSource = null; renderHotbar(); }
     if (!stack.length) panelOpener = document.activeElement;
     if (name === 'market') tab = 'sell';
+    if (name === 'journal') journalTab = 'crops';
     if (name === 'rebirth') rebirthStep = 0;
     if (name === 'dialogue') dialogueLine = 0;
     if (name === 'backup') { backupStatus = { text: '', error: false }; pendingImport = null; }
@@ -1101,10 +1397,107 @@ export function createUI({
   }
 
   function showLevelUp(info) { pushPanel('levelup', { info }); }
+  function showWhatsNew(entries) { pushPanel('whatsnew', { entries }); }
   function showDialogue(npc) { openPanel('dialogue', { npc }); }
   function showConfirm(payload) { confirmState = payload || null; openPanel('confirm', payload); }
   function showSprinklerPrompt(payload) { openPanel('sprinklerPrompt', payload); }
   function showDay(info) { showBanner(`DAY ${info.day}  ·  ${info.season.toUpperCase()}${info.weather ? `  ·  ${info.weather.toUpperCase()}` : ''}`); }
+
+  // ---- fishing overlay (Phase 15) -----------------------------------------
+  // Not a panel: the game keeps running while the CATCH ZONE is on screen.
+  let fishingOverlay = null;
+  let fishingSync = { phase: 'idle', marker: -1, wait: -1, win: -1 };
+
+  function ensureFishingOverlay() {
+    if (fishingOverlay && fishingOverlay.isConnected) return fishingOverlay;
+    fishingOverlay = document.createElement('div');
+    fishingOverlay.id = 'fishing-overlay';
+    fishingOverlay.hidden = true;
+    fishingOverlay.setAttribute('aria-live', 'polite');
+    fishingOverlay.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-action]');
+      if (!el) return;
+      e.stopPropagation();
+      handleAction(el.dataset.action, el.dataset, el);
+    });
+    document.body.appendChild(fishingOverlay);
+    return fishingOverlay;
+  }
+
+  function fishingOverlayHtml(st) {
+    if (st.phase === 'wait') {
+      return `<div class="fish-wait" role="status">
+        <span class="fish-chip">Waiting for a bite…</span>
+        <div class="fish-wait-bar" aria-hidden="true"><i class="fish-wait-fill" style="width:${Math.round(st.waitProgress * 100)}%"></i></div>
+        <button class="btn small" type="button" data-action="fishing-cancel">Reel in</button>
+      </div>`;
+    }
+    if (st.phase === 'bite') {
+      return `<div class="fish-bite" role="alert">
+        <span class="fish-chip bite">Bite!</span>
+        <div class="fish-wait-bar bite-bar" aria-hidden="true"><i class="fish-bite-fill" style="width:${Math.round((1 - st.windowProgress) * 100)}%"></i></div>
+        <button class="btn primary fish-hook" type="button" data-action="fishing-hook">HOOK!</button>
+      </div>`;
+    }
+    if (st.phase === 'game') {
+      const zonePct = Math.round(st.zone * 100);
+      return `<div class="fish-game" role="group" aria-label="Catch mini-game">
+        <p class="fish-label">Tap <b>CATCH</b> (or Space) when the marker is inside the <b>CATCH ZONE</b></p>
+        <div class="fish-bar" data-action="fishing-catch" role="button" tabindex="0"
+          aria-label="Catch bar: tap when the marker is inside the zone">
+          <span class="fish-zone" style="width:${zonePct}%"></span>
+          <span class="fish-marker" style="left:${Math.round((st.marker?.pos ?? 0.5) * 100)}%"></span>
+        </div>
+        <button class="btn primary fish-catch" type="button" data-action="fishing-catch">CATCH!</button>
+      </div>`;
+    }
+    return '';
+  }
+
+  /** Called every frame from the main loop; cheap when nothing changed. */
+  function syncFishing(game) {
+    if (!game?.fishingStatus) return;
+    const st = game.fishingStatus();
+    const visible = st.phase === 'wait' || st.phase === 'bite' || st.phase === 'game';
+    if (!visible) {
+      if (fishingOverlay && !fishingOverlay.hidden) {
+        fishingOverlay.hidden = true;
+        fishingOverlay.innerHTML = '';
+      }
+      fishingSync = { phase: 'idle', marker: -1, wait: -1, win: -1 };
+      return;
+    }
+    const el = ensureFishingOverlay();
+    if (fishingSync.phase !== st.phase) {
+      fishingSync.phase = st.phase;
+      fishingSync.marker = -1;
+      fishingSync.wait = -1;
+      fishingSync.win = -1;
+      el.innerHTML = fishingOverlayHtml(st);
+      el.hidden = false;
+      return;
+    }
+    // Phase unchanged: only touch the moving parts.
+    if (st.phase === 'game' && st.marker) {
+      const pos = Math.round(st.marker.pos * 100);
+      if (pos !== fishingSync.marker) {
+        fishingSync.marker = pos;
+        el.querySelector('.fish-marker')?.style.setProperty('left', `${pos}%`);
+      }
+    } else if (st.phase === 'wait') {
+      const w = Math.round(st.waitProgress * 100);
+      if (w !== fishingSync.wait) {
+        fishingSync.wait = w;
+        el.querySelector('.fish-wait-fill')?.style.setProperty('width', `${w}%`);
+      }
+    } else if (st.phase === 'bite') {
+      const w = Math.round((1 - st.windowProgress) * 100);
+      if (w !== fishingSync.win) {
+        fishingSync.win = w;
+        el.querySelector('.fish-bite-fill')?.style.setProperty('width', `${w}%`);
+      }
+    }
+  }
 
   // ---- actions ------------------------------------------------------------
   function handleAction(action, d, el) {
@@ -1114,6 +1507,16 @@ export function createUI({
       case 'close-panel': closePanel(); return;
       case 'open-panel': openPanel(d.panel); return;
       case 'tab': tab = d.tab; audio?.play('click'); renderPanels(); return;
+      case 'journal-tab': journalTab = d.tab; audio?.play('click'); renderPanels(); return;
+      case 'buy-rod': g.buyRod(d.id); break;
+      case 'buy-bait': g.buyBait(d.id, Number(d.qty) || 1); break;
+      case 'hire-helper': g.hireHelper(); break;
+      case 'fire-helper': g.fireHelper(); break;
+      case 'select-bait': g.selectBait(d.id); return;
+      case 'sell-fish': g.sellFish(d.id, d.qty === 'all' ? Infinity : Number(d.qty)); return;
+      case 'fishing-hook': g.hookFish(); refresh(); return;
+      case 'fishing-catch': g.resolveMiniGame(); refresh(); return;
+      case 'fishing-cancel': g.cancelFishing(); refresh(); return;
       case 'inspect-item': inspectItem(d.inventoryKey); return;
       case 'inventory-equip': {
         const id = d.hotbarId;
@@ -1232,6 +1635,10 @@ export function createUI({
       case 'buy-upgrade': g.buyUpgrade(d.tool); break;
       case 'buy-compost-upgrade': g.buyCompostUpgrade(); break;
       case 'buy-expansion': g.buyExpansion(d.id); break;
+      case 'claim-festival': g.claimFestival(); break;
+      case 'buy-animal': g.buyAnimal(d.id); break;
+      case 'feed-animal': g.feedAnimals(d.id); break;
+      case 'sell-good': g.sellGood(d.id, Number(d.qty)); break;
       case 'locked-seed': {
         const c = g.data.cropsById[d.id];
         toast(`${c.name} unlocks at ${Economy.unlockRequirement(g.data, c)}.`, 'warn');
@@ -1253,6 +1660,25 @@ export function createUI({
         document.querySelectorAll('[data-save-reminder]').forEach((n) => n.classList.add('hidden'));
         if (stack.length && stack.at(-1)?.name === 'pause') renderPanels();
         return;
+      case 'report-bug': {
+        // Prefilled GitHub issue: opens a draft tab ONLY on this click.
+        // The debug report contains version/browser/screen/errors — no save data.
+        const info = buildDebugInfo();
+        const body = [
+          '### Describe the bug or feedback', '',
+          '<!-- What happened? What did you expect? Steps to reproduce? Screenshots help. -->', '',
+          '### Debug info (added by the game — no save data, no personal information)', '',
+          '```', info, '```'
+        ].join('\n');
+        const url = `${FEEDBACK_ISSUE_URL}?title=${encodeURIComponent('[Bug] ')}&body=${encodeURIComponent(body)}`;
+        try {
+          window.open(url, '_blank', 'noopener');
+          toast('Opened a prefilled GitHub issue draft. Nothing is sent until you press Submit there.');
+        } catch {
+          toast('Could not open the issue page. Use Copy debug info on the crash screen instead.', 'warn');
+        }
+        return;
+      }
       case 'export-save-file': {
         const info = getSlotInfo?.() || { username: 'guest', slot: 0 };
         const json = serializeSave(g.toJSON());
@@ -1615,6 +2041,6 @@ export function createUI({
   return {
     refresh, refreshClock, syncLayoutUI, toast, showBanner, openPanel, closePanel, togglePanel,
     pushPanel, handleEscape, isPanelOpen, showLevelUp, showDialogue, showConfirm, showSprinklerPrompt, showDay,
-    renderPanels, showSaveReminderIfNeeded, refreshTheme: () => { if (stack.length) renderPanels(); }
+    showWhatsNew, renderPanels, showSaveReminderIfNeeded, syncFishing, refreshTheme: () => { if (stack.length) renderPanels(); }
   };
 }

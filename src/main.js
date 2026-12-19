@@ -16,8 +16,12 @@ import { loadItemAtlas } from './art/item-atlas.js';
 import { loadNpcSheets } from './art/npcs.js';
 import { createWorldFx } from './systems/world-fx.js';
 import { FARMER_TOOLS_SHEET } from './art/farmer-tools.js';
+import { FISHING_SHEET } from './art/farmer-fishing.js';
 import * as Save from './save.js';
 import * as Auth from './auth.js';
+import { prepareLoad, needsMigration, SaveVersionError, SAVE_VERSION } from './migration.js';
+import { recordError, buildDebugInfo } from './errors.js';
+import { unseenEntries, markSeen } from './whatsnew.js';
 
 const STEP = 1 / 60;
 
@@ -34,6 +38,7 @@ let game = null;
 let sheet = null;
 let idleSheet = null;
 let toolSheet = null;
+let fishingSheet = null;
 let npcSheets = null;
 let itemAtlas = null;
 let currentUser = null;
@@ -65,6 +70,7 @@ function showCrashScreen(err) {
   try { audio?.suspend?.(); } catch {}
   try { input?.reset?.(); input?.setEnabled?.(false); } catch {}
   const msg = err instanceof Error ? err.message : String(err?.message || err || 'Unknown error');
+  try { recordError(err instanceof Error ? err : new Error(msg), 'fatal'); } catch { /* keep crashing safe */ }
   console.error('[PixelFarmer] fatal error (last save preserved):', err);
   const screen = document.getElementById('crash-screen');
   const detail = document.getElementById('crash-detail');
@@ -179,7 +185,15 @@ function onPlayGuest(username) {
 
 async function onImportSave(importedState) {
   if (!currentUser) return;
-  const clean = sanitizeState(data, { ...importedState, username: currentUser, slot: currentSlot, updatedAt: Date.now() });
+  let clean;
+  try {
+    clean = sanitizeState(data, { ...importedState, username: currentUser, slot: currentSlot, updatedAt: Date.now() });
+  } catch (err) {
+    if (err instanceof SaveVersionError) { ui?.toast?.(err.message, 'warn'); return; }
+    throw err;
+  }
+  // Keep a one-slot "last good" copy of whatever is in the slot first.
+  Save.backupSlotBeforeOverwrite(currentUser, currentSlot);
   const res = Save.writeSlotResult(currentUser, currentSlot, clean);
   if (!res.ok) warnStorage(res.message, true);
   else screens?.showStorageWarning?.('');
@@ -209,15 +223,49 @@ async function startGame(username, slot, rawState, opts = {}) {
   const loadedSheet = sheet ? await sheet.catch(() => null) : null;
   const loadedIdle = idleSheet ? await idleSheet.catch(() => null) : null;
   const loadedTools = toolSheet ? await toolSheet.catch(() => null) : null;
+  const loadedFishing = fishingSheet ? await fishingSheet.catch(() => null) : null;
   const loadedItems = itemAtlas ? await itemAtlas : null;
   const loadedNpcs = npcSheets ? await npcSheets.catch(() => ({})) : {};
   stopLoop();
+
+  // Decide the "What's new" notice BEFORE any slot write: hadPriorData() must
+  // not see the farm this very call is about to create.
+  let pendingWhatsNew = [];
+  try { pendingWhatsNew = unseenEntries(data); } catch { /* never block the game */ }
+
+  // ---- save-version pipeline (Phase 14) -----------------------------------
+  // 1. Newer-version saves are refused here, before anything is written.
+  // 2. A "last good" rollback copy of the original slot is kept BEFORE any
+  //    migration runs, so the pre-upgrade save is always recoverable.
+  let state;
+  let migratedFrom = 0;
+  let rollbackFailed = false;
+  try {
+    if (rawState) {
+      if (needsMigration(rawState)) {
+        const rb = Save.writeRollbackResult(username, slot, rawState);
+        rollbackFailed = !rb.ok;
+      }
+      const prep = prepareLoad(data, rawState);
+      migratedFrom = prep.migrated ? prep.from : 0;
+      state = sanitizeState(data, prep.state);
+    } else {
+      state = createNewState(data, { username, slot });
+    }
+  } catch (err) {
+    if (err instanceof SaveVersionError || err?.code === 'save-newer') {
+      try { recordError(err, 'load-save'); } catch { /* ignore */ }
+      console.warn('[PixelFarmer] refused newer-version save:', err.message);
+      screens?.showLoadError?.(err.message || 'This save is from a newer version of Pixel Farmer.');
+      return;
+    }
+    throw err;
+  }
   currentUser = username;
   currentSlot = slot;
-  const state = rawState
-    ? sanitizeState(data, rawState)
-    : createNewState(data, { username, slot });
-  if (!rawState) {
+  // Persist new farms immediately, and also right after a migration so the
+  // upgraded saveVersion sticks without waiting for the next autosave.
+  if (!rawState || migratedFrom) {
     const res = Save.writeSlotResult(username, slot, state);
     if (!res.ok) warnStorage(res.message, true);
   }
@@ -240,6 +288,7 @@ async function startGame(username, slot, rawState, opts = {}) {
       playerSheet: loadedSheet,
       playerIdleSheet: loadedIdle,
       playerToolSheet: loadedTools,
+      playerFishingSheet: loadedFishing,
       npcSheets: loadedNpcs,
       itemAtlas: loadedItems,
       zoom: settings.zoom,
@@ -254,11 +303,22 @@ async function startGame(username, slot, rawState, opts = {}) {
   ui.refresh();
   ui.showSaveReminderIfNeeded(!document.hidden);
   ui.showDay({ day: state.time.day, season: game.seasonName(), weather: state.weather });
+  if (migratedFrom) {
+    ui.toast(`Save upgraded to v${SAVE_VERSION} (was v${migratedFrom}). A rollback copy of the old save was kept.`, 'warn');
+    if (rollbackFailed) ui.toast('Warning: the rollback copy could not be stored (browser storage may be full). Export a backup from Menu → Backup / Import.', 'warn');
+  }
   ui.toast(opts.imported
     ? `Save imported into Slot ${slot + 1}.`
     : rawState
       ? `Welcome back to your farm. Today's weather: ${game.weatherLabel()}.`
       : 'Your farm is overgrown! Phase 1: clear space with your tools (1-9), then till and plant. Press G for Farm Goals.');
+  // "What's new" notice: shown once after an update (Phase 14).
+  if (pendingWhatsNew.length) {
+    try {
+      ui.showWhatsNew(pendingWhatsNew);
+      markSeen();
+    } catch { /* never block the game on the notice */ }
+  }
   if (!document.hidden) startLoop();
 }
 
@@ -283,6 +343,7 @@ function frame(ts) {
     hudTimer += dt;
     if (hudTimer >= 0.2) { hudTimer = 0; ui.refreshClock(); }
     renderer.render(game, ts / 1000, fx);
+    ui.syncFishing?.(game, ts / 1000);
     raf = requestAnimationFrame(frame);
   } catch (err) {
     showCrashScreen(err);
@@ -310,6 +371,7 @@ async function boot() {
   sheet = loadFarmerSheet();
   idleSheet = loadFarmerSheet({ src: './assets/sprites/farmer_idle.png' });
   toolSheet = loadFarmerSheet({ layout: FARMER_TOOLS_SHEET });
+  fishingSheet = loadFarmerSheet({ layout: FISHING_SHEET });
   npcSheets = loadNpcSheets();
   itemAtlas = loadItemAtlas(data).then(atlas=>{document.body.classList.toggle('item-atlas-ready',!!atlas.ready);return atlas;});
   document.body.classList.toggle('reduced-motion', isReducedMotion());
@@ -431,6 +493,16 @@ function installGlobalErrorHandlers() {
     Save.copyTextToClipboard(`Pixel Farmer error: ${detail}`).then((ok) => {
       const btn = document.getElementById('btn-crash-copy');
       if (btn) btn.textContent = ok ? 'Copied details' : 'Copy unavailable';
+    });
+  });
+  // Privacy-first debug report: version, browser, screen size and the local
+  // error log only. No save contents, no personal data, nothing is sent.
+  document.getElementById('btn-crash-debug')?.addEventListener('click', () => {
+    const detail = document.getElementById('crash-detail')?.textContent || '';
+    const info = buildDebugInfo({ extra: detail ? `Crash: ${detail}` : '' });
+    Save.copyTextToClipboard(info).then((ok) => {
+      const btn = document.getElementById('btn-crash-debug');
+      if (btn) btn.textContent = ok ? 'Copied debug info' : 'Copy unavailable';
     });
   });
   window.addEventListener('error', (event) => {

@@ -19,6 +19,9 @@ export function itemCatalog(data){
   const sp=data.items.sprinklers?.[tierId];
   if(sp)add(`sprinkler:${tierId}`,sp.name,'placeable',{tier:tierId});
  }
+ for(const rod of(data.fishing?.rods||[]))add(`rod:${rod.id}`,rod.name,'rod',{rod});
+ for(const bait of(data.fishing?.baits||[]))add(`bait:${bait.id}`,bait.name,'bait',{bait});
+ for(const fish of(data.fishing?.fish||[]))add(`fish:${fish.id}`,fish.name,'fish',{fish});
  return entries.map((e,i)=>({...e,x:i%ITEM_COLS*32,y:Math.floor(i/ITEM_COLS)*32,w:32,h:32}));
 }
 export function itemAlias(id){return ({'watering-can':'wateringCan','energy-drink':'energyDrink','sprinkler:basic':'sprinkler','sprinkler-basic':'sprinkler','sprinkler-improved':'sprinkler:improved','sprinkler-advanced':'sprinkler:advanced'})[id]||id;}
@@ -29,6 +32,7 @@ export function worldItemId(game,tool){
  if(tool==='fertilizer')return `fertilizer:${(resolved?.tool==='fertilizer'&&resolved.fertilizerTier)||game.s.selectedFertilizer}`;
  if(tool==='sprinkler'){const tier=resolved?.sprinklerTier||'basic';return tier==='basic'?'sprinkler':`sprinkler:${tier}`;}
  if(tool==='energyDrink')return 'energyDrink';
+ if(tool==='rod'){const tier=resolved?.rodTier||'bamboo';return `rod:${tier}`;}
  const tier=game.s.upgrades[tool]||0;return tier?`upgrade:${tool}:${tier}`:tool;
 }
 export function dropItemId(data,id){return data.cropsById[id]?`crop:${id}`:id;}
@@ -195,6 +199,39 @@ export function createItemArt(data,C){
     px(1,16,2,2,R('water',4));px(29,16,2,2,R('water',4));
     px(2,21,2,2,R('water',5));px(28,21,2,2,R('water',5));
     for(let i=0;i<3;i++){const x=16+i*5;px(x,25,3,5,ink);px(x-1,26,5,3,ink);px(x,26,3,3,C('--color-gold'));px(x,26,1,1,C('--color-cream'));}
+   }else if(e.kind==='fish'){
+    // Original fish: tail left, head right, palette-ramp body per species.
+    const a=e.fish.art||{},legend=e.fish.rarity==='legend';
+    const body=R(a.body||'water',a.shade??2),belly=R(a.body||'water',Math.min(4,(a.shade??2)+1)),fin=R(a.fin||'roof',a.finShade??4);
+    polygon([[9,16],[2,8+ (legend?0:1)],[2,24-(legend?0:1)]],fin);
+    line(9,16,2,9,ink,1);line(9,16,2,23,ink,1);line(2,9,2,23,ink,1);
+    ellipse(17,16,10,7,ink);ellipse(17,16,9,6,body);
+    ellipse(18,18,7,3,belly);
+    polygon([[12,10],[17,4],[22,10]],fin);line(12,10,17,4,ink,1);line(17,4,22,10,ink,1);line(12,10,22,10,ink,1);
+    polygon([[15,22],[18,26],[21,22]],fin);line(15,22,18,26,ink,1);line(18,26,21,22,ink,1);
+    ellipse(23,14,2,2,C('--color-white'));px(24,14,1,2,ink);
+    px(25,18,2,1,ink);
+    px(13,13,1,1,C('--color-white'));
+    if(legend){line(25,19,29,21,ink,1);line(25,19,28,22,R(a.body||'water',4),1);px(6,12,1,1,C('--color-white'));}
+   }else if(e.kind==='rod'){
+    line(4,27,27,5,ink,5);line(5,26,26,6,R('wood',3),3);line(6,25,25,7,R('wood',4),1);
+    line(4,27,11,20,ink,6);line(5,26,11,21,R('wood',1),4);line(6,26,9,23,C('--color-cream'),1);
+    ellipse(28,4,2,2,ink);ellipse(28,4,1,1,R('roof',4));
+   }else if(e.kind==='bait'){
+    if(e.bait?.id==='worm'){
+     line(7,22,14,12,ink,6);line(8,22,14,13,R('soil',3),4);line(9,21,13,15,R('soil',4),1);
+     px(13,11,3,3,ink);px(14,12,1,1,R('soil',4));
+    }else if(e.bait?.id==='cricket'){
+     ellipse(14,18,7,4,ink);ellipse(14,18,6,3,R('foliage',2));
+     ellipse(22,15,4,4,ink);ellipse(22,15,3,3,R('foliage',3));
+     line(24,12,27,8,ink,1);line(23,12,24,7,ink,1);
+     line(10,21,7,25,ink,1);line(14,22,13,26,ink,1);line(17,21,19,25,ink,1);
+     px(23,14,1,1,C('--color-white'));
+    }else{
+     ellipse(16,15,5,6,ink);ellipse(16,15,4,5,R('water',5));px(15,13,2,2,C('--color-white'));
+     line(16,21,16,25,ink,2);line(16,25,19,25,ink,2);line(19,25,19,23,ink,2);
+     px(7,8,2,2,R('water',5));px(24,9,1,1,C('--color-white'));px(8,7,1,1,C('--color-white'));
+    }
    }
   });
  }

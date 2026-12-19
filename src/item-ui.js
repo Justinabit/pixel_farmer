@@ -81,6 +81,29 @@ export function inventoryGroups(g){
  add('Forage',Object.entries(s.inventory.forage).filter(([id,n])=>n>0&&data.items.resources[id]).map(([id,n])=>({key:id,icon:id,name:data.items.resources[id].name,quantity:n,description:`Foraged in the wild. Base price ${data.items.resources[id].price}g each.`,actions:[action('Sell 1','sell-resource',`data-id="${id}" data-qty="1"`)]})));
  add('Fertilizer',Object.entries(data.items.fertilizers).map(([tier,f])=>({key:`fertilizer:${tier}`,icon:`fertilizer:${tier}`,hotbarId:`fertilizer:${tier}`,name:f.name,quantity:s.inventory.fertilizer[tier]||0,equipped:s.selectedFertilizer===tier||activeId===`fertilizer:${tier}`,description:`${f.note} Apply with the fertilizer tool after selecting.`,actions:[action('Select fertilizer','select-fert',`data-tier="${tier}"`)]})));
  add('Drinks',[{key:'energyDrink',icon:'energyDrink',hotbarId:'energyDrink',name:data.items.energyDrink.name,quantity:s.inventory.energyDrinks||0,equipped:activeId==='energyDrink',description:`Restores up to ${data.items.energyDrink.energy} energy, capped at your maximum. ${s.energyDrinkPurchases||0}/${data.items.energyDrink.maxPerDay} bought today.`,actions:[action('Drink','drink-energy','',!(s.inventory.energyDrinks>0)||s.stamina>=g.maxEnergy())]}]);
+ // Phase 15: rods (equippable), bait (selected per cast) and the catch itself.
+ const rodItems=(data.fishing?.rods||[]).filter(r=>(s.fishing?.rods||[]).includes(r.id)).map(r=>{
+  const hotbarId=`rod:${r.id}`;
+  return {key:hotbarId,icon:hotbarId,hotbarId,name:r.name,quantity:1,equipped:activeId===hotbarId,
+   description:`${r.note} Zone +${Math.round(r.zoneBonus*100)}% · bites ${Math.round((1-r.biteMult)*100)}% sooner${r.legendMult>1?` · legends ×${r.legendMult}`:''}. Stand at the shore and press E to cast.`,
+   actions:[action(activeId===hotbarId?'Unequip':'Equip','inventory-equip',`data-hotbar-id="${hotbarId}"`)]};
+ });
+ if(rodItems.length)add('Fishing rods',rodItems);
+ add('Bait',(data.fishing?.baits||[]).map(b=>{
+  const have=s.inventory.bait?.[b.id]||0;
+  return {key:`bait:${b.id}`,icon:`bait:${b.id}`,name:b.name,quantity:have,
+   description:`${b.note} Market price ${b.cost}g. One bait is spent per cast; the selected bait is used first.`,
+   actions:[action(s.selectedBait===b.id?'Selected':'Use this bait','select-bait',`data-id="${b.id}"`)]};
+ }));
+ const fishItems=Object.entries(s.inventory.fish||{}).filter(([id,st])=>(st.n||0)+(st.s||0)+(st.g||0)>0).map(([id,st])=>{
+  const f=data.fishing?.fish?.find(x=>x.id===id); if(!f)return null;
+  const q=g.getFishQuote?g.getFishQuote(id):null;
+  const counts=[`${st.n||0} normal`,st.s?`${st.s} silver`:'',st.g?`${st.g} gold`:''].filter(Boolean).join(' · ');
+  return {key:`fish:${id}`,icon:`fish:${id}`,name:f.name,quantity:(st.n||0)+(st.s||0)+(st.g||0),
+   description:`${f.blurb} ${counts}. You get ${q?`${q.normal}g normal / ${q.silver}g silver / ${q.gold}g gold`:''} each.`,
+   actions:[action('Sell all','sell-fish',`data-id="${id}" data-qty="all"`)]};
+ }).filter(Boolean);
+ if(fishItems.length)add('Fresh catch',fishItems);
  return groups;
 }
 function slotFallbackIcon(slot){

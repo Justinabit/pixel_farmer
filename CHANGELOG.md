@@ -2,6 +2,81 @@
 
 All notable changes to Pixel Farmer are documented in this file.
 
+## [1.7.0] - 2026-12-18
+### Added
+- **Animals:** buy chickens (LV 4, 450 g, cap 4) and cows (LV 7, 1,500 g, cap 2) from the new Market → Animals tab. They live in two new map buildings — a coop and a barn on the path east of East Field — with original procedural art.
+- **Daily care:** feed Potatoes to unfed animals at the pens (1 per chicken, 2 per cow, per day). Fed animals produce Egg / Milk into storage at each sleep; unfed animals simply produce nothing. Stock up in Spring and Autumn — stored potatoes feed the flock all year.
+- **Goods economy:** eggs (40 g) and milk (95 g) sell at the Market → Sell tab at a fixed price × rebirth multiplier. No XP from the care loop (approved).
+- Save schema v4: migration clears wild ground exactly where the new buildings stand; every farm cell is kept.
+
+## [1.6.0] - 2026-12-18
+### Added
+- **Seasonal festivals:** Day 14 of every season the village-square festival booth opens — Spring Seedling Fair (8 Turnips), Summer Fishing Derby (3 fish), Autumn Harvest Potluck (10 potatoes) and Winter Lantern Fair (5 forage). Deliver once per festival day for gold plus bonus items; villagers have festival lines and bunting hangs over the square.
+- **Bigger valley:** the world grows from 72x44 to 96x64 with hidden east/south waters (new fishing spots), exploration roads, and two endgame land plots — Eastwood Glade (LV 11) and Southmere Farm (LV 13), both costing gold plus wood/stone/fiber materials.
+- Festival booth interact hint, morning-of toast, and a closed-booth message that names the next festival.
+
+### Changed
+- Save schema v3: existing saves migrate automatically on load — the farm is kept cell-for-cell, new land is generated from the save's own seed, and roads are overlaid to match a fresh save. Old saves import/backup exactly as before.
+
+## [1.5.0] - 2026-12-18
+
+Hire Helper (Phase 16) — an NPC farmhand that works the fields alongside you.
+
+### Added
+- **Market → Staff tab:** hire **Rowan the farmhand** (unlocked by owning Hilltop Meadow). They work live during the day: water dry crops, harvest ripe ones into your inventory, and clear weeds & branches on fields you own — pausing with menus and hidden tabs like every other clock in the game.
+- **Wage model:** 2,000 g is taken at each sleep for the coming day; if cash runs short the contract ends with **no work and no charge**. End the contract any time from the Staff tab.
+- **Ground loot:** the farmhand's clearing drops wood, fiber and bonus seeds onto the ground — walk over them to collect (new bounded `ground` save field, defaulting empty for older saves).
+- Helper labor costs no player energy and grants no player XP; goals and stats still credit the work. All helper numbers live in `data/helper.json`.
+- Original procedural farmhand art (`src/art/helper.js`), generated from palette tokens like the village NPCs.
+
+
+
+Fishing (Phase 15) — a full side-activity that never out-earns the farm.
+
+### Added
+- **Fishing spots** at the forest pond and the north-east lake (existing water, no new terrain). Equip a rod, stand at the shore, press E to cast; walking away reels the line in (bait and energy stay spent).
+- **Click-threshold catch mini-game:** a bite opens a 1.5 s HOOK window (E / Space / tap), then a marker sweeps the CATCH ZONE bar - tap inside the zone to land the fish (three missed sweeps and it escapes).
+- **`assets/sprites/farmer_fishing.png`** - original cast-animation sheet (hold / windup / cast / reel, four directions), authored from the approved farmer source; bobber, line and bite cue are drawn in-canvas and pause with menus or a hidden tab.
+- **Fishing skill LV 1-10** (separate XP curve in `data/fishing.json`): +1.2% catch zone, -2% bite time, +1.6% Silver / +0.5% Gold odds per level; lake unlocks at 3, Carbon Rod and legendary fish at 7.
+- **12 regular fish + 4 seasonal legends** (Golden Koi, Thunder Pike, Ember Eel, Frost Sturgeon), with Normal/Silver/Gold quality tiers (x1 / x1.6 / x2.4) kept per-stack in `inventory.fish`.
+- **Market → Fishing tab:** Bamboo 500g, Fiberglass 3,400g, Carbon 15,000g rods (gold + wood/stone/fiber, LV + Fishing gates) and Worm 5g / Cricket 10g / Spark Lure 20g baits (one spent per cast; no-bait fishing works at +40% bite time).
+- **Fish Journal** (Crop Journal → Fish tab) with per-species counts, best quality and one-time set rewards: Pond 600g + 20 Crickets, Lake 1,500g + 8 Lures, all legends 5,000g + "Master Angler" badge.
+- **Income guardrail:** every full-energy fishing day lands at ≤62% of the stage-matched crop-only day (proof in `docs/15-fishing/DESIGN.md`); g/energy never exceeds the sprinklered-crop median.
+
+### Changed
+- Market Sell tab gained a **Fresh catch** section; Inventory gained **Fishing rods**, **Bait** (selected per cast) and **Fresh catch** groups.
+- Controls line extended with the rod / HOOK / CATCH ZONE flow.
+
+## [1.3.1] - 2026-12-18
+
+Progression re-pricing (Phase 14B) — slower, rewarding mid/late game.
+
+### Changed
+- **Full re-price of progression** (data-driven, approved from simulator results): tool upgrades T1/T2 now cost 1,050–3,400g (was 180–640g) **and** require wood/stone/fiber garnish materials; land plots cost 5–7.6x more (East 1,750 → Hilltop base 17,477, final 43,000g); sprinklers re-priced with invariants preserved (basic 900 + up1 1,700 = improved 2,600; improved + up2 40,000 = advanced 42,600) with material costs on every tier; compost bin 1,800g + materials; fertilizer 90/240g; energy drink 160g; late-game seeds 1.3–5x (corn 120 … frost pea 1,500) — every seed still pays back within one harvest.
+- **Required levels raised by +1** across gated purchases (tools L4/L7, sprinklers L4/L6/L9, land L3/L5/L7/L9, compost L6).
+- **Crop sell prices, XP curve and rebirth rewards unchanged** — pacing comes from upgrade costs, verified against `tools/pacing-sim.mjs`.
+- Market rows now show the **full price (gold + materials)**, disable when unaffordable, and shortfall toasts say exactly *Need X more gold (have Y)* / *Need N more Stone (have M)* for tools, compost, seeds, fertilizer, drinks, land and sprinklers.
+- Tool upgrades and the compost bin now **check and consume material costs** in-game (previously cash-only), matching the sprinkler purchase rules.
+
+### Added
+- **`tools/pacing-sim.mjs`** — deterministic simulator that plays the real game rules with efficient + casual policies and reports days-to-afford per progression event, cash/day by level band, season and rebirth tier, plus seed payback; proposal artifacts in `docs/14b/`.
+
+## [1.3.0] - 2026-12-18
+
+Save safety and public-site basics (Phase 14).
+
+### Added
+- **Save versioning & migration pipeline:** every save (and exported backup) now carries a `saveVersion`; older saves are upgraded in memory through a tested v1 → v2 pipeline and sanitized on load, while saves from a **newer** build are refused with a clear message instead of being overwritten.
+- **One-slot "last good" rollback copy** per slot, written automatically before a migration runs on load and before an import replaces a slot, so a bad upgrade or wrong paste is always recoverable.
+- **Local error log & debug info:** the last 20 errors are kept locally (message, time, context — never save contents), and the crash screen gained a **Copy debug info** button (app version, browser, screen size, recent errors; nothing personal, nothing sent anywhere).
+- **Report a bug / send feedback** menu link that opens a prefilled GitHub issue draft with the debug info — only on click; nothing is submitted automatically.
+- **About / Privacy panel** explaining that saves stay on this device, what is (and is not) collected, and that the game makes zero external requests.
+- **"What's new" notice** shown once after an update, driven by curated highlights in `data/whatsnew.json` (also readable anytime from Menu → What's new).
+- `tests/migration.test.mjs` covering the fixture migration, newer-version refusal, rollback copy, error log, debug info and the update notice.
+
+### Changed
+- `sanitizeState()` runs the migration pipeline before merging, and `validateSaveText()` refuses newer-version imports before validation proceeds.
+
 ## [1.2.0] - 2026-12-16
 
 Mobile, offline PWA, guest saves, performance, accessibility, and deployment release.

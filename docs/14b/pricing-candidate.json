@@ -1,0 +1,176 @@
+{
+ "toolUpgrades": {
+  "hoe": [
+   {
+    "cost": 1300,
+    "requiredLevel": 4,
+    "materials": {
+     "wood": 15,
+     "fiber": 10
+    }
+   },
+   {
+    "cost": 3400,
+    "requiredLevel": 7,
+    "materials": {
+     "wood": 25,
+     "fiber": 25
+    }
+   }
+  ],
+  "wateringCan": [
+   {
+    "cost": 1050,
+    "requiredLevel": 4,
+    "materials": {
+     "wood": 10,
+     "stone": 2
+    }
+   },
+   {
+    "cost": 2400,
+    "requiredLevel": 7,
+    "materials": {
+     "wood": 22,
+     "stone": 10
+    }
+   }
+  ],
+  "axe": [
+   {
+    "cost": 1300,
+    "requiredLevel": 4,
+    "materials": {
+     "stone": 2,
+     "fiber": 10
+    }
+   },
+   {
+    "cost": 2500,
+    "requiredLevel": 7,
+    "materials": {
+     "stone": 10,
+     "fiber": 25
+    }
+   }
+  ],
+  "pickaxe": [
+   {
+    "cost": 1100,
+    "requiredLevel": 4,
+    "materials": {
+     "wood": 8,
+     "fiber": 10
+    }
+   },
+   {
+    "cost": 2400,
+    "requiredLevel": 7,
+    "materials": {
+     "stone": 5,
+     "wood": 12
+    }
+   }
+  ]
+ },
+ "sprinklers": {
+  "basic": {
+   "cost": 900,
+   "stoneCost": 8,
+   "materials": {
+    "stone": 8,
+    "wood": 12
+   },
+   "requiredLevel": 4
+  },
+  "improved": {
+   "cost": 2600,
+   "materials": {
+    "stone": 10,
+    "wood": 20,
+    "fiber": 15
+   },
+   "requiredLevel": 6,
+   "upgradeCost": 1700,
+   "upgradeMaterials": {
+    "stone": 8,
+    "wood": 18,
+    "fiber": 12
+   }
+  },
+  "advanced": {
+   "cost": 42600,
+   "materials": {
+    "stone": 15,
+    "wood": 30,
+    "fiber": 25
+   },
+   "requiredLevel": 9,
+   "upgradeCost": 40000,
+   "upgradeMaterials": {
+    "stone": 12,
+    "wood": 30,
+    "fiber": 25
+   }
+  }
+ },
+ "sprinkler": {
+  "cost": 900,
+  "stoneCost": 8,
+  "requiredLevel": 4
+ },
+ "compostUpgrade": {
+  "cost": 1800,
+  "requiredLevel": 6,
+  "materials": {
+   "wood": 30,
+   "stone": 8
+  }
+ },
+ "plots": [
+  {
+   "id": 1,
+   "baseCost": 1750,
+   "requiredLevel": 3
+  },
+  {
+   "id": 2,
+   "baseCost": 3750,
+   "requiredLevel": 5
+  },
+  {
+   "id": 3,
+   "baseCost": 6500,
+   "requiredLevel": 7
+  },
+  {
+   "id": 4,
+   "baseCost": 17477,
+   "requiredLevel": 9
+  }
+ ],
+ "expansion": {
+  "costScale": 1.35
+ },
+ "fertilizers": {
+  "basic": {
+   "cost": 90
+  },
+  "quality": {
+   "cost": 240
+  }
+ },
+ "energyDrink": {
+  "cost": 160
+ },
+ "seedCosts": {
+  "corn": 120,
+  "pumpkin": 175,
+  "blueberry": 250,
+  "emberPepper": 225,
+  "melon": 160,
+  "starfruit": 420,
+  "moonbloom": 560,
+  "frostPea": 1500
+ }
+}

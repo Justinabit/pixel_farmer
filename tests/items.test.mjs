@@ -10,13 +10,13 @@ import{inventoryGroups,inventoryGridHTML,inventoryDetailsHTML,itemSpriteHTML}fro
 import{installFakeDOM,decodePNG,FakeCanvas}from'../tools/pixel-canvas.mjs';
 import{drawWorldScene}from'../src/renderer.js';
 const read=p=>readFileSync(new URL(`../${p}`,import.meta.url));
-const data=buildData(Object.fromEntries(['config','crops','items','levels','rebirth','npcs'].map(n=>[n,JSON.parse(read(`data/${n}.json`))])));
+const data=buildData(Object.fromEntries(['config','crops','items','levels','rebirth','npcs','fishing'].map(n=>[n,JSON.parse(read(`data/${n}.json`))])));
 const theme=Object.fromEntries([...read('styles/theme.css').toString().matchAll(/(--color-[\w-]+)\s*:\s*(#[0-9a-fA-F]{3,8})/g)].map(m=>[m[1],m[2]]));installFakeDOM(theme);
 const art=createItemArt(data,t=>theme[t]),map=JSON.parse(read('assets/sprites/items.json')),png=decodePNG(read('assets/sprites/items.png'));
 let checks=0;const ok=(a,m)=>{assert.ok(a,m);checks++},eq=(a,b,m)=>{assert.deepEqual(a,b,m);checks++};
 const hash=c=>{let h=2166136261;for(const b of c.data)h=Math.imul(h^b,16777619)>>>0;return h};
 console.log('--- full item atlas, shared world art and inventory model ----------');
-eq(art.entries.length,56,'catalog covers all 56 items/tools/upgrades/seeds/crops/sprinklers');ok(validateItemMapping(data,map),'exact catalog matches mapping');
+eq(art.entries.length,78,'catalog covers all 78 items/tools/upgrades/seeds/crops/sprinklers/fishing');ok(validateItemMapping(data,map),'exact catalog matches mapping');
 for(const e of itemCatalog(data)){
  const icon=art.icon(e.id);eq([icon.width,icon.height],[32,32],`${e.id}: native dimensions`);
  ok(icon.data.some((v,i)=>i%4===3&&v===255),`${e.id}: nonempty`);ok(icon.data.some((v,i)=>i%4===3&&v===0),`${e.id}: transparent`);
@@ -40,7 +40,7 @@ for(const mode of ['ready','wrong','error','bad-json','http','timeout','body-tim
  const g=new Game(data,createNewState(data,{username:'atlas-tests',slot:0}));
  g.s.inventory.crops={turnip:1};g.s.inventory.seeds.carrot=2;g.s.inventory.forage.herb=3;g.s.inventory.energyDrinks=1;g.s.stamina=30;
  const before=structuredClone(g.s),groups=inventoryGroups(g),all=groups.flatMap(g=>g.items);
- eq(groups.map(g=>g.name),['Tools','Seed packets','Harvest basket','Resources','Forage','Fertilizer','Drinks'],'grouped inventory');
+ eq(groups.map(g=>g.name),['Tools','Seed packets','Harvest basket','Resources','Forage','Fertilizer','Drinks','Bait'],'grouped inventory');
  for(const item of all){ok(!!art.icon(item.icon),`${item.key}: inventory points to real icon`);const details=inventoryDetailsHTML(g,item);ok(details.includes(item.name),'details contain accessible item name');ok(details.includes(`Quantity ${item.quantity}`),'details disclose count');}
  const view=inventoryGridHTML(g,'seed:carrot');eq(view.selectedKey,'seed:carrot','selection is a stable logical key');
  ok(view.html.includes('aria-pressed="true"')&&view.html.includes('aria-controls="inventory-details"'),'slots expose selection/details association');

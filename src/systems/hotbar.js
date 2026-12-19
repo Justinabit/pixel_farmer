@@ -14,7 +14,8 @@ import * as Economy from './economy.js';
 const ALIASES = Object.freeze({
   'watering-can': 'wateringCan',
   'energy-drink': 'energyDrink',
-  'sprinkler': 'sprinkler:basic'
+  'sprinkler': 'sprinkler:basic',
+  'rod': 'rod:bamboo'
 });
 
 export function hotbarSize(data) {
@@ -39,6 +40,10 @@ export function normalizeHotbarItem(data, rawId) {
   if (id.startsWith('fertilizer:')) {
     const tier = id.slice(11);
     return data.items?.fertilizers?.[tier] ? id : null;
+  }
+  if (id.startsWith('rod:')) {
+    const tier = id.slice(4);
+    return data.fishing?.rods?.some((r) => r.id === tier) ? id : null;
   }
   return null;
 }
@@ -99,6 +104,9 @@ export function parseHotbarItem(data, state, rawId) {
   if (id.startsWith('sprinkler:')) {
     return { itemId: id, tool: 'sprinkler', seedId: null, fertilizerTier: null, sprinklerTier: id.slice(10) };
   }
+  if (id.startsWith('rod:')) {
+    return { itemId: id, tool: 'rod', seedId: null, fertilizerTier: null, sprinklerTier: null, rodTier: id.slice(4) };
+  }
   if (id === 'energyDrink') {
     return { itemId: id, tool: 'energyDrink', seedId: null, fertilizerTier: null, sprinklerTier: null };
   }
@@ -120,6 +128,10 @@ export function itemLabel(data, state, rawId) {
   if (id.startsWith('fertilizer:')) {
     const f = data.items.fertilizers[id.slice(11)];
     return f ? f.name : id;
+  }
+  if (id.startsWith('rod:')) {
+    const rod = data.fishing?.rods?.find((r) => r.id === id.slice(4));
+    return rod ? rod.name : id;
   }
   const tier = state?.upgrades?.[id] || 0;
   const up = data.items.toolUpgrades?.[id]?.[tier - 1];
@@ -254,6 +266,15 @@ export function describeHotbarSlot(data, state, rawId, index) {
     iconId = 'energyDrink';
     count = Math.max(0, Number(state.inventory?.energyDrinks) || 0);
     stackable = true;
+  } else if (id.startsWith('rod:')) {
+    const rod = data.fishing?.rods?.find((r) => r.id === id.slice(4));
+    const owned = Array.isArray(state.fishing?.rods) && state.fishing.rods.includes(id.slice(4));
+    label = rod ? rod.name : 'Rod';
+    compactLabel = abbreviateCompact(rod ? rod.name.replace(/ Rod$/i, '') : 'Rod');
+    fullLabel = rod ? rod.name : id;
+    iconId = id;
+    count = owned ? 1 : 0;
+    stackable = false;
   } else {
     const tier = state.upgrades?.[id] || 0;
     const up = data.items.toolUpgrades?.[id]?.[tier - 1];
@@ -276,7 +297,7 @@ export function describeHotbarSlot(data, state, rawId, index) {
     fullLabel,
     count,
     stackable,
-    depleted: stackable && count <= 0,
+    depleted: (stackable && count <= 0) || (id.startsWith('rod:') && count <= 0),
     empty: false
   };
 }

@@ -107,6 +107,12 @@ export function createScreens({ onStartGame, onPlayGuest, onLeaveGame, setHomepa
 
   function showGame() { showScreen('game'); }
 
+  /** Refuse a newer-version save with a clear message on the slot menu (Phase 14). */
+  function showLoadError(message) {
+    try { showMenu(); } catch { showAuth(); }
+    if (menuError) menuError.textContent = String(message || 'This save could not be loaded.');
+  }
+
   function seasonName(index) {
     return seasons?.[index]?.name || 'Spring';
   }
@@ -193,6 +199,8 @@ export function createScreens({ onStartGame, onPlayGuest, onLeaveGame, setHomepa
     const res = Save.validateSaveText(rawText, data, sanitizeState);
     if (!res.ok) { setBackupStatus(res.error, true); return; }
     const payload = { ...res.state, username, slot, updatedAt: Date.now() };
+    // One-slot "last good" rollback copy of the slot being replaced (Phase 14).
+    Save.backupSlotBeforeOverwrite(username, slot);
     const saved = Save.writeSlotResult(username, slot, payload);
     if (!saved.ok) {
       showStorageWarning(saved.message);
@@ -284,5 +292,5 @@ export function createScreens({ onStartGame, onPlayGuest, onLeaveGame, setHomepa
     }
   });
 
-  return { showAuth, showMenu, showGame, renderSlots, showStorageWarning, get username() { return username; } };
+  return { showAuth, showMenu, showGame, renderSlots, showStorageWarning, showLoadError, get username() { return username; } };
 }

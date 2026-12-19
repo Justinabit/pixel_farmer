@@ -1,0 +1,62 @@
+{
+  "_TODO": "Phase 17 seasonal festivals: one village-square booth event on day 14 of each 28-day season. All numbers (entry qty, cash, items) live here; festivals.js holds the rules only.",
+  "dayOfMonth": 14,
+  "seasons": [
+    {
+      "season": 0,
+      "name": "Spring Seedling Fair",
+      "entry": { "slot": "crops", "itemId": "turnip", "qty": 8 },
+      "entryLabel": "8 Turnips",
+      "rewardCash": 300,
+      "rewardItems": [{ "kind": "seed", "cropId": "carrot", "qty": 2 }],
+      "rewardLabel": "300 g + 2 Carrot Seeds",
+      "lines": {
+        "mara": "The Seedling Fair is on! Bring a basket of turnips to the square booth.",
+        "fen": "Eight turnips for the potluck judges. No cheating, sprout.",
+        "pip": "Ooh, carrot seeds as a prize! I'm trading my turnips in!"
+      }
+    },
+    {
+      "season": 1,
+      "name": "Summer Fishing Derby",
+      "entry": { "slot": "fish", "itemId": null, "qty": 3 },
+      "entryLabel": "3 Fish",
+      "rewardCash": 400,
+      "rewardItems": [{ "kind": "energyDrink", "cropId": null, "qty": 1 }],
+      "rewardLabel": "400 g + 1 Energy Drink",
+      "lines": {
+        "mara": "Derby day! Any three fish will do — the dock booth is judging.",
+        "fen": "Three fish on the scale by dusk. I've already sharpened my hook.",
+        "pip": "I caught a tin can once. Does a tin can count? Pip says no."
+      }
+    },
+    {
+      "season": 2,
+      "name": "Autumn Harvest Potluck",
+      "entry": { "slot": "crops", "itemId": "potato", "qty": 10 },
+      "entryLabel": "10 Potatoes",
+      "rewardCash": 600,
+      "rewardItems": [{ "kind": "seed", "cropId": "potato", "qty": 2 }],
+      "rewardLabel": "600 g + 2 Potato Seeds",
+      "lines": {
+        "mara": "Potluck tables need ten good potatoes. The square booth takes donations.",
+        "fen": "Potatoes, potatoes, potatoes. Bring ten and I'll call it even.",
+        "pip": "A stew for everyone! Pip brought a spoon. A big spoon."
+      }
+    },
+    {
+      "season": 3,
+      "name": "Winter Lantern Fair",
+      "entry": { "slot": "forage", "itemId": null, "qty": 5 },
+      "entryLabel": "5 Forage",
+      "rewardCash": 500,
+      "rewardItems": [{ "kind": "energyDrink", "cropId": null, "qty": 1 }],
+      "rewardLabel": "500 g + 1 Energy Drink",
+      "lines": {
+        "mara": "Lantern Fair tonight — five wild plants for the wreaths, please.",
+        "fen": "Cold night, warm lanterns. Five forageables by the booth and we light up.",
+        "pip": "Five flowers for the lanterns! Pip already hung the first one!"
+      }
+    }
+  ]
+}

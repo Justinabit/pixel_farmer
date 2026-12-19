@@ -1146,3 +1146,97 @@ body.reduced-motion *, body.reduced-motion *::before, body.reduced-motion *::aft
   .inventory-details { position: static; padding: 10px; min-height: 0; }
   .inventory-actions .btn { min-height: 44px; }
 }
+
+/* ---- Phase 15: fishing overlay (CATCH ZONE) ---------------------------- */
+#fishing-overlay {
+  position: fixed;
+  left: 50%;
+  bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  pointer-events: auto;
+}
+#fishing-overlay[hidden] { display: none; }
+#fishing-overlay .fish-wait,
+#fishing-overlay .fish-bite,
+#fishing-overlay .fish-game {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: var(--color-wood-1);
+  border: 2px solid var(--color-ink);
+  border-radius: 10px;
+  padding: 8px 12px;
+  box-shadow: 0 3px 0 var(--color-ink);
+  max-width: min(94vw, 420px);
+}
+#fishing-overlay .fish-chip {
+  color: var(--color-cream);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+#fishing-overlay .fish-chip.bite { color: var(--color-gold); }
+#fishing-overlay .fish-wait-bar {
+  width: min(70vw, 260px);
+  height: 8px;
+  background: var(--color-ink);
+  border: 1px solid var(--color-cream);
+  border-radius: 4px;
+  overflow: hidden;
+}
+#fishing-overlay .fish-wait-bar i {
+  display: block;
+  height: 100%;
+  background: var(--color-water-4);
+}
+#fishing-overlay .fish-wait-bar.bite-bar i { background: var(--color-red); }
+#fishing-overlay .fish-label {
+  margin: 0;
+  color: var(--color-cream);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+#fishing-overlay .fish-bar {
+  position: relative;
+  width: min(84vw, 360px);
+  height: 34px;
+  background: var(--color-ink);
+  border: 2px solid var(--color-cream);
+  border-radius: 6px;
+  cursor: pointer;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+#fishing-overlay .fish-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--color-water-2);
+  border-left: 2px dashed var(--color-cream);
+  border-right: 2px dashed var(--color-cream);
+  box-sizing: border-box;
+}
+#fishing-overlay .fish-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  margin-left: -2px;
+  background: var(--color-white);
+  border-left: 1px solid var(--color-ink);
+  border-right: 1px solid var(--color-ink);
+}
+#fishing-overlay .fish-hook,
+#fishing-overlay .fish-catch {
+  min-width: 132px;
+  min-height: 44px;
+  font-size: var(--text-md);
+}
+@media (max-width: 420px) {
+  #fishing-overlay { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+}

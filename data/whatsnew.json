@@ -1,0 +1,73 @@
+{
+ "_note": "Curated 'What's new' highlights shown once after an update (src/whatsnew.js). Keep entries in sync with CHANGELOG.md.",
+ "entries": [
+  {
+   "version": "1.7.0",
+   "title": "Chickens & cows",
+   "highlights": [
+    "Buy chickens (LV 4) and cows (LV 7) at the new Market → Animals tab — they live in the coop and barn by the path east of East Field.",
+    "Feed them Potatoes at the pens each day: a fed animal adds its goods (eggs, milk) to storage while you sleep. Unfed animals just take the day off.",
+    "Sell eggs and milk at the Market → Sell tab. Stock potatoes in spring and autumn to feed the flock all year."
+   ]
+  },
+  {
+   "version": "1.6.0",
+   "title": "Festivals & a bigger valley",
+   "highlights": [
+    "Day 14 of every season brings a festival to the village-square booth: bring the requested crops, fish or forage to claim gold plus a bonus — one claim per festival day.",
+    "The valley has grown east and south: hidden lakes with new fishing spots, exploration roads, and two endgame fields (Eastwood Glade, Southmere Farm) that cost gold plus wood, stone and fiber.",
+    "Old saves migrate automatically — every tile of your farm is kept."
+   ]
+  },
+  {
+   "version": "1.5.0",
+   "title": "Your own farmhand",
+   "highlights": [
+    "Hire Rowan the farmhand from the new Market → Staff tab (unlocked with Hilltop Meadow): they water dry crops, harvest ripe ones, and clear weeds and branches on your fields while you play.",
+    "The 2,000g wage is taken at each sleep for the coming day — if you can't pay, the contract ends with no work and no charge. End it any time from the Staff tab.",
+    "Clearing loot lands on the ground: walk over wood, fiber or seeds the farmhand drops to pick them up."
+   ]
+  },
+  {
+   "version": "1.4.0",
+   "title": "Fishing has arrived",
+   "highlights": [
+    "New fishing spots at the forest pond and the north-east lake: equip a rod, cast from the shore, HOOK on the bite, then tap inside the CATCH ZONE to land the fish.",
+    "A new Fishing skill (LV 1-10) widens your catch zone, speeds up bites and improves Silver/Gold quality odds; the big lake unlocks at Fishing 3 and legendary fish at Fishing 7.",
+    "12 regular fish plus four seasonal legends, a rod and bait shop in the market, quality-based prices, and a Fish Journal with one-time set rewards.",
+    "Fishing is deliberately slower money than farming at every stage - crops stay the best way to earn."
+   ]
+  },
+  {
+   "version": "1.3.1",
+   "title": "Slower, deeper progression",
+   "highlights": [
+    "Progression re-priced end to end: tool tiers, land, sprinklers, compost, fertilizer and late-game seeds now cost meaningfully more and some take wood, stone or fiber on top of gold — the full run now lasts through most of a year instead of a few weeks.",
+    "Tool upgrades, the compost bin and every market purchase now show their full price (gold + materials) up front, disable when you cannot afford them, and tell you exactly how much more gold or which material you still need.",
+    "Crop sell prices, XP and rebirth rewards are unchanged — the slower pace comes from what upgrades cost, not from what your harvest is worth.",
+    "Every seed stays profitable: you earn its cost back on the first harvest."
+   ]
+  },
+  {
+   "version": "1.3.0",
+   "title": "Save safety & site basics",
+   "highlights": [
+    "Versioned saves with an automatic migration pipeline and a one-slot 'last good' rollback copy before any migration or import.",
+    "Newer-version saves are refused with a clear message instead of being overwritten.",
+    "Crash screen now has 'Copy debug info' (version, browser, screen size, recent errors — no save data) and a local log of the last 20 errors.",
+    "Report a bug / send feedback link and an About / Privacy panel in the menu.",
+    "Nothing ever leaves your device: no analytics, no crash reports, no third-party requests."
+   ]
+  },
+  {
+   "version": "1.2.0",
+   "title": "Mobile, offline & performance",
+   "highlights": [
+    "Full mobile & tablet layout with D-pad or floating joystick and left-handed mode.",
+    "Installable offline PWA that keeps working without a connection.",
+    "Play as guest with save slots, JSON backup export/import and autosave.",
+    "Normal / Low render quality, text size options and reduced-motion support."
+   ]
+  }
+ ]
+}

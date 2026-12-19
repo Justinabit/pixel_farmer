@@ -127,24 +127,24 @@ function makeFlatField() {
   eq(basic.cost + imp.upgradeCost, imp.cost, 'basic + upgrade = improved buy cost');
   eq(imp.cost + adv.upgradeCost, adv.cost, 'improved + upgrade = advanced buy cost');
 
-  // Buy improved: gated by level, cash, stone, wood.
-  g.s.level = 4; g.s.cash = imp.cost; g.s.resources = { stone: 20, wood: 15, fiber: 0 };
-  eq(g.buySprinkler('improved'), false, 'improved blocked below LV 5');
-  g.s.level = 5; g.s.resources.wood = 14;
+  // Buy improved: gated by level, cash, and its material set (from data).
+  g.s.level = imp.requiredLevel - 1; g.s.cash = imp.cost; g.s.resources = { ...imp.materials };
+  eq(g.buySprinkler('improved'), false, `improved blocked below LV ${imp.requiredLevel}`);
+  g.s.level = imp.requiredLevel; g.s.resources.wood = imp.materials.wood - 1;
   eq(g.buySprinkler('improved'), false, 'improved blocked without enough wood');
-  g.s.resources.wood = 15;
-  ok(g.buySprinkler('improved'), 'improved bought at LV 5 with exact resources');
+  g.s.resources.wood = imp.materials.wood;
+  ok(g.buySprinkler('improved'), `improved bought at LV ${imp.requiredLevel} with exact resources`);
   eq(g.s.inventory.sprinklers.improved, 1, '1 improved sprinkler added');
-  eq([g.s.cash, g.s.resources.stone, g.s.resources.wood], [0, 0, 0], 'exact cost deducted');
+  eq([g.s.cash, g.s.resources.stone, g.s.resources.wood, g.s.resources.fiber], [0, 0, 0, 0], 'exact cost and materials deducted');
 
   // Upgrade in inventory: basic -> improved.
   g.s.inventory.sprinklers.basic = 1;
   g.s.cash = imp.upgradeCost;
-  g.s.resources = { ...imp.upgradeMaterials, fiber: 0 };
+  g.s.resources = { ...imp.upgradeMaterials };
   ok(g.upgradeInventorySprinkler('basic'), 'upgrade basic -> improved in inventory');
   eq(g.s.inventory.sprinklers.basic, 0, 'basic consumed');
   eq(g.s.inventory.sprinklers.improved, 2, 'improved incremented');
-  eq([g.s.cash, g.s.resources.stone, g.s.resources.wood], [0, 0, 0], 'upgrade cost deducted');
+  eq([g.s.cash, g.s.resources.stone, g.s.resources.wood, g.s.resources.fiber], [0, 0, 0, 0], 'upgrade cost and materials deducted');
 
   // Place & pick up preserving tier across all 3 tiers.
   const px = plot.x + 5, py = plot.y + 5;
@@ -161,10 +161,10 @@ function makeFlatField() {
 
   // Upgrade placed sprinkler in place: improved -> advanced.
   ok(g.placeSprinklerAt(px, py, 'improved'), 'place improved');
-  g.s.level = 7; g.s.cash = adv.upgradeCost; g.s.resources = { ...adv.upgradeMaterials };
-  eq(g.upgradePlacedSprinkler(px, py), false, 'in-place upgrade to advanced blocked below LV 8');
-  g.s.level = 8;
-  ok(g.upgradePlacedSprinkler(px, py), 'in-place upgrade to advanced succeeds at LV 8');
+  g.s.level = adv.requiredLevel - 1; g.s.cash = adv.upgradeCost; g.s.resources = { ...adv.upgradeMaterials };
+  eq(g.upgradePlacedSprinkler(px, py), false, `in-place upgrade to advanced blocked below LV ${adv.requiredLevel}`);
+  g.s.level = adv.requiredLevel;
+  ok(g.upgradePlacedSprinkler(px, py), `in-place upgrade to advanced succeeds at LV ${adv.requiredLevel}`);
   eq(g.tile(px, py).object.tier, 'advanced', 'placed sprinkler is now advanced');
   eq(g.upgradePlacedSprinkler(px, py), false, 'cannot upgrade past advanced');
   ok(g.pickupSprinkler(px, py), 'pick up upgraded advanced sprinkler');

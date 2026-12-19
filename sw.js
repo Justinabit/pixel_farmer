@@ -1,6 +1,6 @@
 // Offline precache service worker for Pixel Farmer.
 // Keep CACHE_VERSION synced with package.json (tests/pwa.test.mjs enforces this).
-const CACHE_VERSION = '1.2.0';
+const CACHE_VERSION = '1.7.0';
 const CACHE_PREFIX = 'pixel-farmer-v';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 
@@ -16,7 +16,12 @@ const PRECACHE_URLS = [
   './data/items.json',
   './data/levels.json',
   './data/npcs.json',
+  './data/animals.json',
+  './data/festivals.json',
+  './data/fishing.json',
+  './data/helper.json',
   './data/rebirth.json',
+  './data/whatsnew.json',
   './src/art/buildings.js',
   './src/art/characters.js',
   './src/art/crop-samples.js',
@@ -24,6 +29,8 @@ const PRECACHE_URLS = [
   './src/art/falling-trees.js',
   './src/art/farmer-motion.js',
   './src/art/farmer-tools.js',
+  './src/art/farmer-fishing.js',
+  './src/art/helper.js',
   './src/art/item-atlas.js',
   './src/art/item-samples.js',
   './src/art/item-tools.js',
@@ -41,11 +48,13 @@ const PRECACHE_URLS = [
   './src/audio.js',
   './src/auth.js',
   './src/config.js',
+  './src/errors.js',
   './src/game.js',
   './src/homepage.js',
   './src/input.js',
   './src/item-ui.js',
   './src/main.js',
+  './src/migration.js',
   './src/pwa.js',
   './src/renderer.js',
   './src/save.js',
@@ -53,6 +62,10 @@ const PRECACHE_URLS = [
   './src/state.js',
   './src/systems/compost.js',
   './src/systems/economy.js',
+  './src/systems/animals.js',
+  './src/systems/festivals.js',
+  './src/systems/fishing.js',
+  './src/systems/helper.js',
   './src/systems/growth.js',
   './src/systems/hotbar.js',
   './src/systems/journal.js',
@@ -70,6 +83,7 @@ const PRECACHE_URLS = [
   './src/ui.js',
   './src/util.js',
   './src/version.js',
+  './src/whatsnew.js',
   './src/world.js',
   './assets/fonts/pixelify-sans-latin-400-normal.woff',
   './assets/fonts/pixelify-sans-latin-400-normal.woff2',
@@ -90,6 +104,7 @@ const PRECACHE_URLS = [
   './assets/sprites/farmer.png',
   './assets/sprites/farmer_idle.png',
   './assets/sprites/farmer_tools.png',
+  './assets/sprites/farmer_fishing.png',
   './assets/sprites/items.json',
   './assets/sprites/items.png',
   './assets/sprites/npc_fen.png',

@@ -1,0 +1,29 @@
+{
+  "_TODO": "Phase 18 animals. Feed is potatoes only (approved): stock up in Spring/Autumn to feed year-round. Products sell at a fixed price x rebirth multiplier. All numbers live here.",
+  "feedCrop": "potato",
+  "goodsCap": 99,
+  "animals": [
+    {
+      "id": "chicken",
+      "name": "Chicken",
+      "home": "coop",
+      "requiredLevel": 4,
+      "cost": 450,
+      "maxOwned": 4,
+      "feedQty": 1,
+      "product": { "id": "egg", "name": "Egg", "sell": 40, "swatch": "--color-hay" },
+      "blurb": "Lays one egg each morning it was fed. One potato a day."
+    },
+    {
+      "id": "cow",
+      "name": "Cow",
+      "home": "barn",
+      "requiredLevel": 7,
+      "cost": 1500,
+      "maxOwned": 2,
+      "feedQty": 2,
+      "product": { "id": "milk", "name": "Milk", "sell": 95, "swatch": "--color-white" },
+      "blurb": "One milk each morning it was fed. Two potatoes a day."
+    }
+  ]
+}

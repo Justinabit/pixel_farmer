@@ -11,6 +11,7 @@
 // =============================================================================
 
 import { defaultZoom, isValidZoom } from './art/view.js';
+import { SAVE_VERSION as CURRENT_SAVE_VERSION } from './migration.js';
 
 const PREFIX = 'pixelfarmer.v1';
 const K = {
@@ -169,6 +170,38 @@ export function slotKey(username, slot) {
   return `${PREFIX}.save.${encodeURIComponent(username)}.${slot}`;
 }
 
+// ---- one-slot "last good" rollback copy (Phase 14) --------------------------
+// Kept per slot. Written before a migration runs on load and before an import
+// overwrites a slot, so a bad upgrade or a wrong paste is always recoverable.
+export function rollbackKey(username, slot) {
+  return `${PREFIX}.rollback.${encodeURIComponent(username)}.${slot}`;
+}
+
+export function writeRollbackResult(username, slot, state) {
+  if (!state || typeof state !== 'object') return { ok: false, code: 'empty', message: 'Nothing to roll back.' };
+  const payload = { ...state, rollbackAt: Date.now(), rollbackSlot: Number(slot) };
+  return writeResult(rollbackKey(username, slot), payload);
+}
+
+/** Back up whatever is currently in the slot before it is replaced. */
+export function backupSlotBeforeOverwrite(username, slot) {
+  const current = readSlot(username, slot);
+  if (!current) return { ok: true, code: null, message: '', backedUp: false };
+  const res = writeRollbackResult(username, slot, current);
+  return { ...res, backedUp: res.ok };
+}
+
+export function readRollback(username, slot) {
+  try {
+    const raw = localStorage.getItem(rollbackKey(username, slot));
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+
+export function hasRollback(username, slot) {
+  return !!readRollback(username, slot);
+}
+
 export function readSlot(username, slot) {
   try {
     const raw = localStorage.getItem(slotKey(username, slot));
@@ -298,6 +331,15 @@ export function validateSaveText(rawText, data, sanitizeFn) {
     candidate = parsed.state;
   }
 
+  // Refuse saves from a newer build BEFORE anything can touch them (Phase 14).
+  const incomingVersion = Number(candidate.saveVersion);
+  if (Number.isFinite(incomingVersion) && incomingVersion > CURRENT_SAVE_VERSION) {
+    return {
+      ok: false,
+      error: `This save was created by a newer version of Pixel Farmer (save v${Math.floor(incomingVersion)}, this game supports up to v${CURRENT_SAVE_VERSION}). Update Pixel Farmer to open it — nothing has been imported.`
+    };
+  }
+
   const day = Number(candidate.time?.day);
   const cash = Number(candidate.cash);
   const level = Number(candidate.level);
@@ -318,9 +360,14 @@ export function validateSaveText(rawText, data, sanitizeFn) {
   if (!hasTerrain && !hasTiles) {
     return { ok: false, error: 'Save is missing farm map data.' };
   }
-  if (hasTiles && data?.config?.world) {
-    const expected = data.config.world.cols * data.config.world.rows;
-    if (candidate.tiles.length !== expected) {
+  const expected = data?.config?.world
+    ? data.config.world.cols * data.config.world.rows : 0;
+  if (hasTiles && expected) {
+    // Older saves carry the smaller map of their era — the migration pipeline
+    // expands them. Only refuse a wrong size when no migration will run.
+    const incoming = Number(candidate.saveVersion);
+    const migrates = !Number.isFinite(incoming) || incoming < CURRENT_SAVE_VERSION;
+    if (candidate.tiles.length !== expected && !migrates) {
       return { ok: false, error: 'Save map size does not match this version of Pixel Farmer.' };
     }
   }
@@ -332,6 +379,9 @@ export function validateSaveText(rawText, data, sanitizeFn) {
     } catch {
       return { ok: false, error: 'Save could not be migrated safely.' };
     }
+  }
+  if (expected && Array.isArray(clean?.tiles) && clean.tiles.length !== expected) {
+    return { ok: false, error: 'Save could not be migrated safely.' };
   }
   return {
     ok: true,

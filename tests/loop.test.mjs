@@ -97,9 +97,9 @@ console.log('--- 1b. 1.1.0 crop balance -------------------------------------');
 const expectedBalance = {
   turnip: [12, 2, 30], potato: [18, 3, 30], winterRoot: [14, 2, 34],
   carrot: [26, 3, 40], strawberry: [40, 4, 27], tomato: [55, 4, 50],
-  corn: [70, 5, 120], pumpkin: [95, 5, 295], blueberry: [60, 4, 140],
-  emberPepper: [90, 5, 190], melon: [120, 6, 280], starfruit: [180, 6, 420],
-  moonbloom: [240, 7, 560], frostPea: [300, 6, 640]
+  corn: [120, 5, 120], pumpkin: [175, 5, 295], blueberry: [250, 4, 140],
+  emberPepper: [225, 5, 190], melon: [160, 6, 280], starfruit: [420, 6, 420],
+  moonbloom: [560, 7, 560], frostPea: [1500, 6, 640]
 };
 for (const [id, [seedCost, days, price]] of Object.entries(expectedBalance)) {
   const crop = data.cropsById[id];
@@ -108,7 +108,7 @@ for (const [id, [seedCost, days, price]] of Object.entries(expectedBalance)) {
 }
 
 console.log('--- 2. wide seeded world ---------------------------------------');
-ok(game.s.cols === 72 && game.s.rows === 44, 'world is wide (72x44)');
+ok(game.s.cols === 96 && game.s.rows === 64, 'world is wide (96x64)');
 eq(game.s.terrain.length, game.s.cols * game.s.rows, 'terrain grid covers the world');
 const countObjects = (s) => s.tiles.filter((t) => t.object).length;
 ok(countObjects(game.s) > 200, 'the farm starts heavily overgrown');
@@ -354,7 +354,7 @@ ok(events.levelup.some((e) => e.unlocks.length > 0), 'level-ups list real unlock
 ok(Economy.isCropUnlocked(data, game.s, data.cropsById.pumpkin), 'level 7 crop unlocked');
 ok(!Economy.isCropUnlocked(data, game.s, data.cropsById.blueberry), 'rebirth-1 crop still locked');
 
-game.s.cash = 5000;
+game.s.cash = 8000;
 const ownedBefore = game.s.expansions.length;
 ok(game.buyExpansion(1), 'buy a farm expansion');
 eq(game.s.expansions.length, ownedBefore + 1, 'expansion recorded');
@@ -363,10 +363,16 @@ ok(game.isTillable(eastTile.x, eastTile.y), 'new field is tillable once cleared'
 const cost1 = Economy.expansionCost(data, game.s, data.plots[2]);
 const cost2 = Economy.expansionCost(data, { ...game.s, expansions: [...game.s.expansions, 2] }, data.plots[3]);
 ok(cost2 > cost1, 'land cost scales per expansion');
+game.s.resources = { wood: 0, stone: 0, fiber: 0 };
+ok(!game.buyUpgrade('axe'), 'tool upgrade blocked without materials');
+game.s.resources = { wood: 60, stone: 40, fiber: 30 };
 ok(game.buyUpgrade('axe'), 'axe upgrade purchased (faster chopping)');
 ok(game.buyUpgrade('hoe'), 'hoe upgrade purchased');
 eq(game.aoeTiles(8, 8, 'hoe').length, 3, 'upgrade increases area of effect');
 ok(game.buyCompostUpgrade(), 'compost bin upgrade purchased');
+eq([game.s.resources.wood, game.s.resources.stone, game.s.resources.fiber],
+  [60 - 15 - 30, 40 - 2 - 8, 30 - 10 - 10],
+  'tool and compost upgrade materials are deducted');
 
 console.log('--- 13. daily request --------------------------------------------');
 // Villager copy is written, not placeholder text.
@@ -453,16 +459,16 @@ console.log('--- 13b. regrowing crops (strawberry / tomato) -----------------');
 console.log('--- 13c. sprinklers ---------------------------------------------');
 {
   const item = data.items.sprinkler;
-  eq([item.cost, item.stoneCost, item.requiredLevel], [150, 10, 3],
+  eq([item.cost, item.stoneCost, item.requiredLevel], [900, 8, 4],
     'sprinkler price, stone cost and level gate come from data');
   const sg = new Game(data, createNewState(data, { username: 'sprinkler', slot: 5 }));
   sg.s.cash = item.cost;
-  sg.s.resources.stone = item.stoneCost;
-  ok(!sg.buySprinkler(), 'the market gates sprinklers at level 3');
-  sg.s.level = 3;
-  ok(sg.buySprinkler(), 'sprinkler bought at level 3');
-  eq([sg.s.cash, sg.s.resources.stone, sg.s.inventory.sprinklers.basic], [0, 0, 1],
-    'cash and stone are deducted and the sprinkler is stored');
+  sg.s.resources = { ...item.materials };
+  ok(!sg.buySprinkler(), 'the market gates sprinklers at level 4');
+  sg.s.level = 4;
+  ok(sg.buySprinkler(), 'sprinkler bought at level 4');
+  eq([sg.s.cash, sg.s.resources.stone, sg.s.resources.wood, sg.s.inventory.sprinklers.basic], [0, 0, 0, 1],
+    'cash, stone and wood are deducted and the sprinkler is stored');
   ok(!sg.buySprinkler(), 'a second buy without resources is rejected');
 
   let place = null;

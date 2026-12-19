@@ -8,6 +8,9 @@ import { generateWorld, worldSeedFor, spawnDailyForage } from './world.js';
 import { maxEnergy } from './systems/progression.js';
 import { defaultHotbar, sanitizeHotbar, hotbarSize } from './systems/hotbar.js';
 import * as Sprinklers from './systems/sprinklers.js';
+import * as Fishing from './systems/fishing.js';
+import * as Animals from './systems/animals.js';
+import { prepareLoad, SAVE_VERSION } from './migration.js';
 
 export function createNewState(data, meta = {}) {
   const c = data.config;
@@ -18,6 +21,7 @@ export function createNewState(data, meta = {}) {
 
   const state = {
     version: c.version,
+    saveVersion: SAVE_VERSION,
     username: meta.username || 'guest',
     slot: meta.slot ?? 0,
     createdAt: now,
@@ -51,17 +55,28 @@ export function createNewState(data, meta = {}) {
       fertilizer: deepClone(c.startingFertilizer),
       forage: {},
       energyDrinks: 0,
-      sprinklers: Sprinklers.emptyInventory(data)
+      sprinklers: Sprinklers.emptyInventory(data),
+      fish: {},
+      bait: {},
+      goods: Animals.sanitizeGoods(data, null)
     },
     resources: { wood: 0, stone: 0, fiber: 0 },
     compost: [],
     compostUpgraded: false,
     journal: { discovered: [], harvested: [] },
+    // Phase 15: fishing skill, journal and owned rods (baits live in inventory).
+    fishing: Fishing.emptyFishing(),
+    selectedBait: 'none',
+    // Phase 16: hired farmhand contract + loot it leaves on the ground.
+    helper: { hired: false },
+    ground: [],
+    // Phase 18: animal counts + potatoes-fed-today (per configured type).
+    animals: Animals.emptyAnimals(data),
     upgrades: { hoe: 0, wateringCan: 0, axe: 0, pickaxe: 0 },
     requests: [],
     stats: {
       totalHarvested: 0, totalEarned: 0, totalSold: 0, totalDays: 0, totalRebirths: 0,
-      cleared: 0, tilled: 0, planted: 0, watered: 0, chopped: 0, mined: 0, foraged: 0
+      cleared: 0, tilled: 0, planted: 0, watered: 0, chopped: 0, mined: 0, foraged: 0, fished: 0
     },
     goals: { index: 0, progress: 0, done: [] },
     hotbar: [],
@@ -78,8 +93,17 @@ export function createNewState(data, meta = {}) {
   return state;
 }
 
-/** Merge a loaded save over a fresh state so missing fields never crash the game. */
+/**
+ * Merge a loaded save over a fresh state so missing fields never crash the
+ * game. First runs the save-version migration pipeline (Phase 14): older saves
+ * are upgraded in memory, and saves from a newer build throw SaveVersionError
+ * instead of being silently overwritten. Always stamps the current saveVersion.
+ */
 export function sanitizeState(data, raw) {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const prep = prepareLoad(data, raw);
+    raw = prep.state;
+  }
   const base = createNewState(data, {
     username: raw?.username, slot: raw?.slot,
     worldSeed: typeof raw?.worldSeed === 'number' ? raw.worldSeed : undefined
@@ -111,12 +135,40 @@ export function sanitizeState(data, raw) {
     fertilizer,
     forage: { ...(raw.inventory?.forage || {}) },
     energyDrinks: Math.max(0, Number(raw.inventory?.energyDrinks) || 0),
-    sprinklers: Sprinklers.sanitizeInventory(data, raw.inventory?.sprinklers)
+    sprinklers: Sprinklers.sanitizeInventory(data, raw.inventory?.sprinklers),
+    fish: Fishing.sanitizeFishInventory(data, raw.inventory?.fish),
+    bait: Fishing.sanitizeBaitInventory(data, raw.inventory?.bait),
+    goods: Animals.sanitizeGoods(data, raw.inventory?.goods)
   };
   out.resources = { ...base.resources, ...(raw.resources || {}) };
   out.journal = {
     discovered: Array.isArray(raw.journal?.discovered) ? [...raw.journal.discovered] : [],
     harvested: Array.isArray(raw.journal?.harvested) ? [...raw.journal.harvested] : []
+  };
+  // Phase 15 additions: older saves simply receive the defaults above.
+  out.fishing = Fishing.sanitizeFishing(data, raw.fishing);
+  // Phase 16 additions: contract flag + bounded, shape-checked ground loot.
+  out.helper = { hired: !!raw.helper?.hired };
+  out.ground = Array.isArray(raw.ground)
+    ? raw.ground.filter((g) => g && Number.isInteger(g.x) && Number.isInteger(g.y)
+      && typeof g.itemId === 'string' && g.itemId.length > 0
+      && ['resource', 'forage', 'seed'].includes(g.slot)
+      && Number.isFinite(g.qty) && g.qty > 0)
+      .slice(0, 150)
+      .map((g) => ({ x: g.x, y: g.y, itemId: g.itemId, qty: Math.min(999, Math.floor(g.qty)), slot: g.slot }))
+    : [];
+  out.selectedBait = raw.selectedBait === 'none' || Fishing.baitById(data, raw.selectedBait)
+    ? raw.selectedBait : 'none';
+  // Phase 17: festival claim history — absolute day numbers, bounded + sorted.
+  // Phase 18: animal counters (count bounded by cap, fed bounded by count).
+  out.animals = Animals.sanitizeAnimals(data, raw.animals);
+  out.festivals = {
+    claimed: Array.isArray(raw.festivals?.claimed)
+      ? [...new Set(raw.festivals.claimed
+          .filter((d) => Number.isFinite(d) && d >= 1)
+          .map((d) => Math.floor(d)))]
+          .sort((a, b) => a - b).slice(-120)
+      : []
   };
   out.upgrades = { ...base.upgrades, ...(raw.upgrades || {}) };
   out.stats = { ...base.stats, ...(raw.stats || {}) };

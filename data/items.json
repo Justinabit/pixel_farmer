@@ -6,7 +6,7 @@
   ],
   "energyDrink": {
     "name": "Energy Drink",
-    "cost": 40,
+    "cost": 160,
     "energy": 40,
     "maxPerDay": 3,
     "swatch": "--color-gold",
@@ -14,9 +14,10 @@
   },
   "sprinkler": {
     "name": "Basic Sprinkler",
-    "cost": 150,
-    "stoneCost": 10,
-    "requiredLevel": 3,
+    "cost": 900,
+    "stoneCost": 8,
+    "materials": { "stone": 8, "wood": 12 },
+    "requiredLevel": 4,
     "swatch": "--color-water-4",
     "note": "Waters the 4 adjacent tilled tiles every morning. Place it on an owned, empty tile; unequip tools to pick it up or upgrade it."
   },
@@ -31,10 +32,10 @@
       "radius": 1,
       "tiles": 4,
       "offsets": [[0, -1], [1, 0], [0, 1], [-1, 0]],
-      "cost": 150,
-      "stoneCost": 10,
-      "materials": { "stone": 10 },
-      "requiredLevel": 3,
+      "cost": 900,
+      "stoneCost": 8,
+      "materials": { "stone": 8, "wood": 12 },
+      "requiredLevel": 4,
       "upgradeFrom": null,
       "upgradeCost": 0,
       "upgradeMaterials": {},
@@ -55,12 +56,12 @@
         [-1, 0],           [1, 0],
         [-1, 1],  [0, 1],  [1, 1]
       ],
-      "cost": 400,
-      "materials": { "stone": 20, "wood": 15 },
-      "requiredLevel": 5,
+      "cost": 2600,
+      "materials": { "stone": 10, "wood": 20, "fiber": 15 },
+      "requiredLevel": 6,
       "upgradeFrom": "basic",
-      "upgradeCost": 250,
-      "upgradeMaterials": { "stone": 10, "wood": 15 },
+      "upgradeCost": 1700,
+      "upgradeMaterials": { "stone": 8, "wood": 18, "fiber": 12 },
       "swatch": "--color-wood-4",
       "tintToken": "--color-leaf",
       "note": "Waters all 8 surrounding tilled tiles (3x3) every morning. Wide stepped base with a 4-nozzle cross head."
@@ -80,12 +81,12 @@
         [-2, 1],  [-1, 1],  [0, 1],  [1, 1],  [2, 1],
         [-2, 2],  [-1, 2],  [0, 2],  [1, 2],  [2, 2]
       ],
-      "cost": 900,
-      "materials": { "stone": 35, "wood": 30, "fiber": 25 },
-      "requiredLevel": 8,
+      "cost": 42600,
+      "materials": { "stone": 15, "wood": 30, "fiber": 25 },
+      "requiredLevel": 9,
       "upgradeFrom": "improved",
-      "upgradeCost": 500,
-      "upgradeMaterials": { "stone": 15, "wood": 15, "fiber": 25 },
+      "upgradeCost": 40000,
+      "upgradeMaterials": { "stone": 12, "wood": 30, "fiber": 25 },
       "swatch": "--color-gold",
       "tintToken": "--color-gold",
       "note": "Waters all 24 surrounding tilled tiles (5x5) every morning. Tripod pedestal with a crowned turret head."
@@ -93,11 +94,11 @@
   },
   "fertilizers": {
     "basic": {
-      "name": "Basic Fertilizer", "cost": 18, "growthReduction": 0.2,
+      "name": "Basic Fertilizer", "cost": 90, "growthReduction": 0.2,
       "swatch": "--color-soil", "note": "Growth time -20%."
     },
     "quality": {
-      "name": "Quality Fertilizer", "cost": 45, "growthReduction": 0.4,
+      "name": "Quality Fertilizer", "cost": 240, "growthReduction": 0.4,
       "swatch": "--color-gold", "note": "Growth time -40%."
     }
   },
@@ -112,24 +113,24 @@
   },
   "toolUpgrades": {
     "hoe": [
-      { "name": "Sturdy Hoe", "cost": 180, "requiredLevel": 3, "area": { "w": 3, "h": 1 }, "note": "Tills a 3x1 row." },
-      { "name": "Broad Hoe", "cost": 520, "requiredLevel": 6, "area": { "w": 3, "h": 3 }, "note": "Tills a 3x3 patch." }
+      { "name": "Sturdy Hoe", "cost": 1300, "requiredLevel": 4, "materials": { "wood": 15, "fiber": 10 }, "area": { "w": 3, "h": 1 }, "note": "Tills a 3x1 row." },
+      { "name": "Broad Hoe", "cost": 3400, "requiredLevel": 7, "materials": { "wood": 25, "fiber": 25 }, "area": { "w": 3, "h": 3 }, "note": "Tills a 3x3 patch." }
     ],
     "wateringCan": [
-      { "name": "Copper Can", "cost": 200, "requiredLevel": 3, "area": { "w": 3, "h": 1 }, "note": "Waters a 3x1 row." },
-      { "name": "Rain Can", "cost": 560, "requiredLevel": 6, "area": { "w": 3, "h": 3 }, "note": "Waters a 3x3 patch." }
+      { "name": "Copper Can", "cost": 1050, "requiredLevel": 4, "materials": { "wood": 10, "stone": 2 }, "area": { "w": 3, "h": 1 }, "note": "Waters a 3x1 row." },
+      { "name": "Rain Can", "cost": 2400, "requiredLevel": 7, "materials": { "wood": 22, "stone": 10 }, "area": { "w": 3, "h": 3 }, "note": "Waters a 3x3 patch." }
     ],
     "axe": [
-      { "name": "Iron Axe", "cost": 260, "requiredLevel": 3, "area": { "w": 1, "h": 1 }, "note": "Chops trees in half the swings." },
-      { "name": "Steel Axe", "cost": 640, "requiredLevel": 6, "area": { "w": 1, "h": 1 }, "note": "Fells trees in a single swing." }
+      { "name": "Iron Axe", "cost": 1300, "requiredLevel": 4, "materials": { "stone": 2, "fiber": 10 }, "area": { "w": 1, "h": 1 }, "note": "Chops trees in half the swings." },
+      { "name": "Steel Axe", "cost": 2500, "requiredLevel": 7, "materials": { "stone": 10, "fiber": 25 }, "area": { "w": 1, "h": 1 }, "note": "Fells trees in a single swing." }
     ],
     "pickaxe": [
-      { "name": "Iron Pickaxe", "cost": 260, "requiredLevel": 3, "area": { "w": 1, "h": 1 }, "note": "Cracks rocks in half the swings." },
-      { "name": "Steel Pickaxe", "cost": 640, "requiredLevel": 6, "area": { "w": 1, "h": 1 }, "note": "Breaks rocks in a single swing." }
+      { "name": "Iron Pickaxe", "cost": 1100, "requiredLevel": 4, "materials": { "wood": 8, "fiber": 10 }, "area": { "w": 1, "h": 1 }, "note": "Cracks rocks in half the swings." },
+      { "name": "Steel Pickaxe", "cost": 2400, "requiredLevel": 7, "materials": { "stone": 5, "wood": 12 }, "area": { "w": 1, "h": 1 }, "note": "Breaks rocks in a single swing." }
     ]
   },
   "compostUpgrade": {
-    "name": "Rich Compost Bin", "cost": 300, "requiredLevel": 5,
+    "name": "Rich Compost Bin", "cost": 1800, "requiredLevel": 6, "materials": { "wood": 30, "stone": 8 },
     "yieldMultiplier": 2, "note": "Doubles fertilizer produced by the compost bin."
   },
   "resources": {

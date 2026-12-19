@@ -11,9 +11,15 @@ Play on desktop, phone, or tablet — right in the browser or installed offline 
 - **Wide overgrown valley (72×44 tiles):** clear trees, stumps, branches, rocks, weeds, and bushes to gather Wood, Stone, and Fiber; expand into four unlockable fields; visit the lake, pond, market stall, and living village with Mara, Old Fen, and Pip.
 - **14 seasonal crops & full farming loop:** till, plant, water, fertilize, sleep to advance days (with seeded sun, rain, and winter snow), harvest regrowing crops (strawberry and tomato), sell at fluctuating daily prices, compost into fertilizer, complete Farm Goals & daily requests, upgrade tools, and rebirth.
 - **Customizable 9-slot hotbar & 3-tier sprinklers:** drag/edit any slot, switch to empty hands (`0` / `HANDS`) to pick up or upgrade placed sprinklers in place, and inspect grouped 32×32 inventory slots with accessible keyboard navigation.
+- **Fishing (side-activity):** rods and bait in the market, pond and lake spots, an original cast animation, a click-threshold **CATCH ZONE** mini-game (keyboard, mouse and touch), a 1-10 Fishing skill, Normal/Silver/Gold fish quality, four seasonal legends, and a Fish Journal with set rewards — tuned so crops stay the better earner at every stage.
+- **Animals:** chickens and cows live in the coop and barn east of your fields — buy them at Market → Animals, feed them potatoes at the pens each day, and sell the eggs and milk at Market → Sell. Stock up in spring and autumn to feed the flock all year.
+- **Seasonal Festivals:** on Day 14 of each season the village-square festival booth opens — bring the season's entry (turnips, fish, potatoes or forage) for gold plus a bonus, once per festival day. The valley also expands to 96x64 with hidden lakes, exploration roads and two endgame fields that cost gold plus materials.
+- **Hire Helper:** the Market's Staff tab (with Hilltop Meadow) hires a farmhand who waters, harvests and clears weeds & branches on your fields in real time for 2,000g a day — paid at each sleep, and they leave kindly if you can't pay. Their drops land on the ground for you to collect.
 - **Mobile & tablet ready:** compact HUD, swipe/arrow-paged hotbar, `100dvh` safe-area layout, transparent floating landscape touch overlay, choice of **D-pad** or **floating thumb joystick**, left-handed layout swap, auto-hiding minimap toggle, and fullscreen button where supported.
-- **Offline PWA:** installs via Web App Manifest and precaches all 90 runtime assets (including the self-hosted `Pixelify Sans` font — zero external requests). Prompts **Update ready - reload** cleanly when a new version arrives without losing saves.
+- **Offline PWA:** installs via Web App Manifest and precaches all 101 runtime assets (including the self-hosted `Pixelify Sans` font — zero external requests). Prompts **Update ready - reload** cleanly when a new version arrives without losing saves.
 - **Local saves with backup & import:** three slots stored in `localStorage`, automatic save on Pause, tab hide, sleep, and exit, JSON file download and copy/paste export/import with validation and overwrite confirmation, persistent storage request (`navigator.storage.persist()`), and clear warnings when storage is full or blocked.
+- **Save safety (versioned saves):** every save carries a `saveVersion` upgraded through a migration pipeline on load; saves from a newer build are refused with a clear message instead of being overwritten; a one-slot **"last good" rollback copy** is kept automatically before any migration or import; older saves always keep loading.
+- **Privacy-first diagnostics:** a local log of the last 20 errors (never save contents), a **Copy debug info** button on the crash screen (version, browser, screen size, recent errors), a prefilled **Report a bug / feedback** GitHub issue link, an **About / Privacy** panel, and a one-time **What's new** notice after updates. No analytics, no crash reporting, no third-party requests — nothing ever leaves the device.
 - **Performance, robustness & accessibility:** capped `devicePixelRatio` and backing-store pixels on phones, **Normal / Low** render-quality setting, **Normal / Large / Extra large** text size, WCAG AA contrast (48/48 verified pairs), reduced motion (in-game toggle + OS `prefers-reduced-motion`), keyboard focus trap/restore in modals, and a global crash overlay (*"Something went wrong - your save is safe"*) that preserves the last clean save.
 
 ---
@@ -25,13 +31,13 @@ Play on desktop, phone, or tablet — right in the browser or installed offline 
 | Input | Action |
 | --- | --- |
 | `W A S D` / Arrow keys | Move |
-| `E` / `Space` / Click adjacent tile | Interact (clear, till, plant, water, harvest, forage, talk, use station, place/upgrade sprinkler) |
+| `E` / `Space` / Click adjacent tile | Interact (clear, till, plant, water, harvest, forage, talk, use station, place/upgrade sprinkler) · with a rod: cast at the water, **HOOK** on the bite, **CATCH** inside the CATCH ZONE |
 | `1`–`9` | Select hotbar slot |
 | `0` | Empty hands (`Hands`) |
 | `Q` | Drink an Energy Drink |
 | `G` | Farm Goals |
 | `I` | Inventory |
-| `J` | Crop Journal |
+| `J` | Crop & Fish Journal |
 | `R` | Daily Requests |
 | `C` / `M` / `B` | Compost Bin / Market / Rebirth |
 | `N` | Sleep / advance a day |
@@ -40,7 +46,7 @@ Play on desktop, phone, or tablet — right in the browser or installed offline 
 ### Phone & tablet (touch)
 
 - **Move:** on-screen D-pad, or enable **Floating joystick** in **Menu → Settings** (drag anywhere on the movement side; quick taps still interact with tiles). Enable **Left-handed touch layout** to mirror movement and action buttons.
-- **Actions:** `HANDS` (unequip), `TOOL` (cycle hotbar), `ACT` (interact), `DRINK` (energy drink), or tap an adjacent tile directly.
+- **Actions:** `HANDS` (unequip), `TOOL` (cycle hotbar), `ACT` (interact), `DRINK` (energy drink), or tap an adjacent tile directly. Fishing uses the same `ACT` button: cast at the water, tap **HOOK** on the bite, tap **CATCH** inside the zone.
 - **Hotbar:** tap a slot to equip, swipe or tap `<` / `>` to page slots, and tap **Edit** to customize slots.
 - **HUD buttons:** speaker icon (mute/unmute — audio unlocks automatically on the first tap), map icon (toggle minimap), fullscreen icon (where supported), and **Menu** (Pause, Save slots, Backup / Import, Settings).
 
@@ -62,7 +68,7 @@ Set `PORT` to change the port (for example, `PORT=8080 npm start`).
 ## Testing & verification
 
 ```bash
-npm test                          # 20 headless Node test suites (zero dependencies)
+npm test                          # 21 headless Node test suites (zero dependencies)
 node tools/contrast-audit.mjs     # verifies 48 WCAG AA palette pairs
 ```
 
@@ -74,6 +80,7 @@ PLAYWRIGHT_DIR=/tmp/pw node tools/mobile-audit.mjs    # mobile layout, touch & r
 PLAYWRIGHT_DIR=/tmp/pw node tools/pwa-audit.mjs       # manifest, SW cache, offline & live update
 PLAYWRIGHT_DIR=/tmp/pw node tools/phase11-audit.mjs   # guest flow, backup/import, autosave & quota errors
 PLAYWRIGHT_DIR=/tmp/pw node tools/phase12-audit.mjs   # 4x CPU throttle perf, DPR cap, crash screen & a11y
+PLAYWRIGHT_DIR=/tmp/pw node tools/phase14-audit.mjs   # save migration & rollback, what's new, About/Privacy, feedback link, crash debug info (5 viewports)
 PLAYWRIGHT_DIR=/tmp/pw node tools/soak-test.mjs       # 10-minute memory/DOM/listener soak test
 ```
 
@@ -139,7 +146,7 @@ pixel_farmer/
 │   ├── input.js / renderer.js # Keyboard/mouse/touch input & integer-scaled Canvas 2D renderer
 │   ├── art/                   # Procedural & sprite-sheet art modules, view scaling & DPR cap
 │   └── systems/               # Pure DOM-free gameplay systems (15 modules)
-├── tests/                     # 20 headless Node assertion suites
+├── tests/                     # 21 headless Node assertion suites
 ├── tools/                     # Smoke, mobile, PWA, contrast, readability, soak & art generators
 └── docs/screenshots/          # Historical phase verification screenshots & sample sheets
 ```
