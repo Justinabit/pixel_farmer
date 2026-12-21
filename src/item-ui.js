@@ -1,7 +1,26 @@
 import {itemCatalog,itemAlias} from './art/items.js';
+import * as Animals from './systems/animals.js';
 import * as Sprinklers from './systems/sprinklers.js';
 import {esc} from './util.js';
 const catalogs=new WeakMap();
+let atlasReady=false;
+let atlasValidIds=new Set();
+
+/** Called once the optional atlas has finished validating at boot. */
+export function setItemAtlasStatus(atlas){
+ atlasReady=!!atlas?.ready;
+ atlasValidIds=atlas?.validIds instanceof Set
+  ? atlas.validIds
+  : new Set(Array.isArray(atlas?.validIds)?atlas.validIds:[]);
+}
+
+/** Every logical item ID that an item-specific UI may render. */
+export function displayableItemIds(data){
+ return [...new Set([
+  ...itemCatalog(data).map(entry=>entry.id),
+  ...Animals.list(data).map(animal=>animal.product?.id).filter(Boolean)
+ ])];
+}
 export function sprinklerGridHTML(data,tier='basic'){
  const def=Sprinklers.getTierDef(data,tier);
  const offsets=new Set((def?.offsets||[]).map(([dx,dy])=>`${dx},${dy}`));
@@ -13,11 +32,35 @@ export function sprinklerGridHTML(data,tier='basic'){
  const label=def?`${def.name} coverage: ${def.patternLabel}`:'Sprinkler coverage';
  return `<span class="sprinkler-grid tier-${esc(def?.id||'basic')}" role="img" aria-label="${esc(label)}">${cells.join('')}</span>`;
 }
+function fallbackItemClass(entry,id){
+ if(!entry){
+  if(id==='egg'||id==='milk')return id;
+  return 'animal-good';
+ }
+ if(entry.kind==='seed')return 'seed';
+ if(entry.kind==='crop')return 'crop';
+ if(entry.kind==='upgrade')return entry.tool==='wateringCan'?'watering-can':entry.tool||'fertilizer';
+ if(entry.kind==='fertilizer')return 'fertilizer';
+ if(entry.kind==='rod')return 'rod';
+ if(entry.kind==='bait')return 'bait';
+ if(entry.kind==='fish')return 'fish';
+ if(entry.kind==='animalGood')return id;
+ if(id==='wateringCan')return 'watering-can';
+ if(id==='energyDrink')return 'energy-drink';
+ if(id==='sprinkler:improved')return 'sprinkler-improved';
+ if(id==='sprinkler:advanced')return 'sprinkler-advanced';
+ if(entry.kind==='resource'&&!['wood','stone','fiber'].includes(id))return 'crop';
+ return id;
+}
+
 export function itemSpriteHTML(data,id){
  id=itemAlias(id);let map=catalogs.get(data);if(!map){map=new Map(itemCatalog(data).map(e=>[e.id,e]));catalogs.set(data,map);}
- const e=map.get(id);if(!e)return '';
- const fallback=e.kind==='seed'?'seed':e.kind==='crop'?'crop':e.kind==='upgrade'?(e.tool==='wateringCan'?'watering-can':e.tool||'fertilizer'):e.kind==='fertilizer'?'fertilizer':id==='wateringCan'?'watering-can':id==='energyDrink'?'energy-drink':id==='sprinkler:improved'?'sprinkler-improved':id==='sprinkler:advanced'?'sprinkler-advanced':e.kind==='resource'&&!['wood','stone','fiber'].includes(id)?'crop':id;
- return `<span class="item-sprite" style="--item-x:${-e.x}px;--item-y:${-e.y}px" aria-hidden="true"><span class="pixel-icon icon-${esc(fallback)}"></span></span>`;
+ const entry=map.get(id),animal=entry?null:Animals.goodDef(data,id);
+ if(!entry&&!animal)return '';
+ const fallback=fallbackItemClass(entry,id);
+ const useAtlas=!!entry&&atlasReady&&atlasValidIds.has(id);
+ const coords=entry?` style="--item-x:${-entry.x}px;--item-y:${-entry.y}px"`:'';
+ return `<span class="item-sprite${useAtlas?' atlas-ready':''}" data-item-id="${esc(id)}"${coords} aria-hidden="true"><span class="pixel-icon icon-${esc(fallback)}"></span></span>`;
 }
 function slotIndexOf(g,hotbarId){
  if(!hotbarId||!Array.isArray(g.s.hotbar))return -1;
@@ -79,6 +122,12 @@ export function inventoryGroups(g){
  }));
  add('Resources',['wood','stone','fiber'].map(id=>({key:id,icon:id,name:data.items.resources[id].name,quantity:s.resources[id]||0,description:`Gathered by clearing the land. Market base price ${data.items.resources[id].price}g each.`,actions:[action('Sell 1','sell-resource',`data-id="${id}" data-qty="1"`,!(s.resources[id]>0))]})));
  add('Forage',Object.entries(s.inventory.forage).filter(([id,n])=>n>0&&data.items.resources[id]).map(([id,n])=>({key:id,icon:id,name:data.items.resources[id].name,quantity:n,description:`Foraged in the wild. Base price ${data.items.resources[id].price}g each.`,actions:[action('Sell 1','sell-resource',`data-id="${id}" data-qty="1"`)]})));
+ const animalGoods=Object.entries(s.inventory.goods||{}).filter(([id,n])=>n>0&&Animals.goodDef(data,id)).map(([id,n])=>{
+  const animal=Animals.goodDef(data,id);
+  return {key:`good:${id}`,icon:id,name:animal.product.name,quantity:n,
+   description:`Produced by your ${animal.name.toLowerCase()}s. Sell from Market → Sell.`,actions:[]};
+ });
+ if(animalGoods.length)add('Animal goods',animalGoods);
  add('Fertilizer',Object.entries(data.items.fertilizers).map(([tier,f])=>({key:`fertilizer:${tier}`,icon:`fertilizer:${tier}`,hotbarId:`fertilizer:${tier}`,name:f.name,quantity:s.inventory.fertilizer[tier]||0,equipped:s.selectedFertilizer===tier||activeId===`fertilizer:${tier}`,description:`${f.note} Apply with the fertilizer tool after selecting.`,actions:[action('Select fertilizer','select-fert',`data-tier="${tier}"`)]})));
  add('Drinks',[{key:'energyDrink',icon:'energyDrink',hotbarId:'energyDrink',name:data.items.energyDrink.name,quantity:s.inventory.energyDrinks||0,equipped:activeId==='energyDrink',description:`Restores up to ${data.items.energyDrink.energy} energy, capped at your maximum. ${s.energyDrinkPurchases||0}/${data.items.energyDrink.maxPerDay} bought today.`,actions:[action('Drink','drink-energy','',!(s.inventory.energyDrinks>0)||s.stamina>=g.maxEnergy())]}]);
  // Phase 15: rods (equippable), bait (selected per cast) and the catch itself.

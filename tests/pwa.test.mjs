@@ -147,14 +147,21 @@ const requiredRuntime = [
   ...walk('assets/icons').filter((f) => f.endsWith('.png') && !f.endsWith('og-preview.png')).map((f) => `./${f}`)
 ];
 const precacheSet = new Set(precache);
+eq(new Set(requiredRuntime).size, requiredRuntime.length, 'runtime asset audit list has no duplicates');
+eq(precache.length, requiredRuntime.length, 'precache contains every required runtime asset and no docs, tests, samples or build output');
 for (const req of requiredRuntime) {
   ok(precacheSet.has(req), `sw.js precaches ${req}`);
 }
+const precacheBytes = precache.filter((entry) => entry !== './')
+  .reduce((total, entry) => total + statSync(resolve(ROOT, entry.replace(/^\.\//, ''))).size, 0);
+ok(precacheBytes < 2 * 1024 * 1024, `offline precache stays under 2 MiB uncompressed (${precacheBytes} bytes)`);
 
 const installBlock = (/addEventListener\('install'[\s\S]*?\n\}\);/.exec(sw)?.[0] || '')
   .replace(/\/\/[^\n]*/g, '')
   .replace(/\/\*[\s\S]*?\*\//g, '');
 ok(!installBlock.includes('skipWaiting'), 'sw.js does NOT auto-skipWaiting during install');
+ok(installBlock.includes("new Request(url, { cache: 'reload' })"),
+  'precache installation bypasses stale browser HTTP cache for stable asset URLs');
 ok(sw.includes("SKIP_WAITING") && sw.includes('self.skipWaiting()'), 'sw.js calls skipWaiting on SKIP_WAITING message');
 ok(sw.includes('caches.keys()') && sw.includes('caches.delete('), 'sw.js prunes older versioned caches on activate');
 ok(sw.includes("request.method !== 'GET'") && sw.includes('url.origin !== self.location.origin'), 'sw.js only intercepts same-origin GET');
@@ -201,6 +208,9 @@ ok(!/#[0-9a-fA-F]{3,8}\b/.test(sw), 'sw.js contains no literal hex colors');
 
   let reloaded = 0;
   let saved = 0;
+  let updateChecks = 0;
+  let registeredOptions = null;
+  const updateIntervals = [];
   const events = [];
   const toasts = [];
   const installBtn = makeEl(true);
@@ -211,7 +221,13 @@ ok(!/#[0-9a-fA-F]{3,8}\b/.test(sw), 'sw.js contains no literal hex colors');
   const win = {
     ...makeEmitter(),
     location: { protocol: 'https:', reload: () => { reloaded++; events.push('reload'); } },
-    matchMedia: () => ({ matches: false })
+    matchMedia: () => ({ matches: false }),
+    setInterval: (callback, ms) => {
+      const timer = { callback, ms, cleared: false };
+      updateIntervals.push(timer);
+      return timer;
+    },
+    clearInterval: (timer) => { timer.cleared = true; }
   };
   const doc = {
     ...makeEmitter(),
@@ -219,11 +235,15 @@ ok(!/#[0-9a-fA-F]{3,8}\b/.test(sw), 'sw.js contains no literal hex colors');
     querySelectorAll: (sel) => (sel === '[data-pwa-install]' ? [installBtn] : sel === '[data-ios-install-hint]' ? [iosHint] : []),
     getElementById: (id) => (id === 'update-banner' ? updateBanner : null)
   };
-  const reg = { ...makeEmitter(), installing: null, waiting: null, update: async () => {} };
+  const reg = { ...makeEmitter(), installing: null, waiting: null, update: async () => { updateChecks++; } };
   const swContainer = {
     ...makeEmitter(),
     controller: { state: 'activated' },
-    register: async (url, opts) => { events.push(`register:${url}:${opts.scope}`); return reg; }
+    register: async (url, opts) => {
+      registeredOptions = opts;
+      events.push(`register:${url}:${opts.scope}`);
+      return reg;
+    }
   };
   const nav = { userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/120.0 Mobile Safari/537.36', serviceWorker: swContainer };
 
@@ -259,6 +279,17 @@ ok(!/#[0-9a-fA-F]{3,8}\b/.test(sw), 'sw.js contains no literal hex colors');
   // Simulate SW registration & safe update flow.
   await pwa.registerServiceWorker();
   eq(events.includes('register:./sw.js:./'), true, 'registers ./sw.js with scope ./');
+  eq(registeredOptions?.updateViaCache, 'none', 'checks SW script imports without reusing the HTTP cache');
+  eq(updateIntervals.length, 1, 'keeps a periodic update check while the page stays visible');
+  eq(updateIntervals[0].ms, 30 * 60 * 1000, 'periodic update checks run every 30 minutes');
+  updateIntervals[0].callback();
+  eq(updateChecks, 1, 'periodic check asks the active registration for updates');
+  doc.hidden = true;
+  doc.emit('visibilitychange', {});
+  eq(updateIntervals[0].cleared, true, 'stops periodic update checks while hidden');
+  doc.hidden = false;
+  doc.emit('visibilitychange', {});
+  eq(updateIntervals.length, 2, 'restarts periodic update checks when visible again');
   // Unsolicited controllerchange before user asks to reload must NOT reload.
   swContainer.emit('controllerchange', {});
   eq(reloaded, 0, 'controllerchange without user reload request does not reload');
@@ -289,6 +320,7 @@ ok(!/#[0-9a-fA-F]{3,8}\b/.test(sw), 'sw.js contains no literal hex colors');
   eq(reloaded, 1, 'controllerchange triggers exactly one reload');
   ok(saved >= 1, 'save hook ran before reload');
   pwa.destroy();
+  eq(updateIntervals[1].cleared, true, 'destroy clears the active periodic update timer');
 
   // iOS Safari tip shows and persists dismissal.
   const iosNav = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Version/17.0 Mobile Safari/604.1' };

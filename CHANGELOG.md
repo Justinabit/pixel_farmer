@@ -2,6 +2,21 @@
 
 All notable changes to Pixel Farmer are documented in this file.
 
+## [Unreleased]
+
+## [1.7.1] - 2026-12-19
+### Fixed
+- Item-atlas mapping checks now isolate broken item IDs: valid rectangles stay on the atlas, while only bad entries use their CSS fallbacks. A single console warning and accessible in-game warning toast name the broken IDs.
+- Market → Sell, Market → Animals, Animal Pens, and Inventory now use the shared item-icon component for eggs and milk; both use approved atlas art with CSS fallbacks retained for atlas failures.
+- Service-worker precaching bypasses the browser HTTP cache for stable asset URLs, item atlas files explicitly revalidate, and visible sessions recheck for updates every 30 minutes. New registrations bypass cached imports and old versioned caches are still removed on activation.
+
+### Added
+- Phase 20 approved original artwork is now integrated: the 8 selected master samples, species-specific fish and fishing rods, distinct fertilizer art, and Egg/Milk fill an 80-entry runtime atlas without changing the original 78 IDs, rectangles, or save format. The two animal goods use the atlas in all shared item-icon contexts.
+- Full-catalog item-art quality gate and native/4× review sheets check every icon for theme palette, hard alpha, clear frame, centered mass, empty/clipped pixels, and exact duplicates.
+- Browser item-art audit covers fresh and deliberately stale cache profiles, item-list contexts, atlas-per-ID fallback behavior, and console errors; CI runs it with the four-viewport smoke test and real offline/service-worker update audit.
+- Headless coverage now includes every catalog ID and every item ID the UI can display, including animal goods. The offline precache audit verifies exact runtime-asset coverage and a 2 MiB uncompressed budget.
+- README includes force-refresh steps that warn players to export local saves before clearing site data.
+
 ## [1.7.0] - 2026-12-18
 ### Added
 - **Animals:** buy chickens (LV 4, 450 g, cap 4) and cows (LV 7, 1,500 g, cap 2) from the new Market → Animals tab. They live in two new map buildings — a coop and a barn on the path east of East Field — with original procedural art.

@@ -11,6 +11,7 @@ import { createAudio } from './audio.js';
 import { createUI } from './ui.js';
 import { createScreens } from './screens.js';
 import { createPwa } from './pwa.js';
+import { setItemAtlasStatus } from './item-ui.js';
 import { loadFarmerSheet } from './art/sheets.js';
 import { loadItemAtlas } from './art/item-atlas.js';
 import { loadNpcSheets } from './art/npcs.js';
@@ -41,6 +42,7 @@ let toolSheet = null;
 let fishingSheet = null;
 let npcSheets = null;
 let itemAtlas = null;
+let itemAtlasWarningShown = false;
 let currentUser = null;
 let currentSlot = 0;
 
@@ -319,6 +321,10 @@ async function startGame(username, slot, rawState, opts = {}) {
       markSeen();
     } catch { /* never block the game on the notice */ }
   }
+  if (loadedItems?.warning && !itemAtlasWarningShown) {
+    itemAtlasWarningShown = true;
+    ui.toast(`Item atlas fallback — broken IDs: ${loadedItems.brokenIds.join(', ')}`, 'warn');
+  }
   if (!document.hidden) startLoop();
 }
 
@@ -373,7 +379,11 @@ async function boot() {
   toolSheet = loadFarmerSheet({ layout: FARMER_TOOLS_SHEET });
   fishingSheet = loadFarmerSheet({ layout: FISHING_SHEET });
   npcSheets = loadNpcSheets();
-  itemAtlas = loadItemAtlas(data).then(atlas=>{document.body.classList.toggle('item-atlas-ready',!!atlas.ready);return atlas;});
+  itemAtlas = loadItemAtlas(data).then(atlas=>{
+    setItemAtlasStatus(atlas);
+    document.body.classList.toggle('item-atlas-ready',!!atlas.ready);
+    return atlas;
+  });
   document.body.classList.toggle('reduced-motion', isReducedMotion());
   reducedMotionMq?.addEventListener?.('change', () => {
     const reduced = isReducedMotion();

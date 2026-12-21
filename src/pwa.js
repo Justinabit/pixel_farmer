@@ -58,6 +58,7 @@ export function createPwa({
   let installed = isStandalone(win, nav);
   let iosHintDismissed = readFlag(storage, IOS_HINT_DISMISSED_KEY);
   let lastUpdateCheck = 0;
+  let updateCheckTimer = null;
 
   const canInstall = () => !installed && !!deferredPrompt;
   const shouldShowIosHint = () => !installed && !deferredPrompt && !iosHintDismissed && isIosSafari(nav);
@@ -158,13 +159,36 @@ export function createPwa({
     reloadPage();
   };
 
+  function stopPeriodicUpdateCheck() {
+    if (updateCheckTimer === null) return;
+    try { win?.clearInterval?.(updateCheckTimer); } catch { /* ignore */ }
+    updateCheckTimer = null;
+  }
+
+  function startPeriodicUpdateCheck() {
+    if (updateCheckTimer !== null || doc?.hidden || !registration?.update
+      || typeof win?.setInterval !== 'function') return;
+    updateCheckTimer = win.setInterval(() => {
+      if (doc?.hidden || !registration?.update) return;
+      lastUpdateCheck = Date.now();
+      try { Promise.resolve(registration.update()).catch(() => {}); } catch { /* ignore */ }
+    }, UPDATE_CHECK_INTERVAL_MS);
+    // Avoid keeping headless Node tests alive if a test exits before destroy().
+    updateCheckTimer?.unref?.();
+  }
+
   const onVisibilityChange = () => {
-    if (!doc?.hidden && registration && typeof registration.update === 'function') {
+    if (doc?.hidden) {
+      stopPeriodicUpdateCheck();
+      return;
+    }
+    if (registration && typeof registration.update === 'function') {
       const now = Date.now();
       if (now - lastUpdateCheck >= UPDATE_CHECK_INTERVAL_MS) {
         lastUpdateCheck = now;
-        registration.update().catch(() => {});
+        try { Promise.resolve(registration.update()).catch(() => {}); } catch { /* ignore */ }
       }
+      startPeriodicUpdateCheck();
     }
   };
 
@@ -200,8 +224,9 @@ export function createPwa({
 
     sw.addEventListener?.('controllerchange', onControllerChange);
     try {
-      registration = await sw.register(url, { scope: './' });
+      registration = await sw.register(url, { scope: './', updateViaCache: 'none' });
       lastUpdateCheck = Date.now();
+      startPeriodicUpdateCheck();
       if (registration?.waiting && sw.controller) {
         markWaiting(registration.waiting);
       }
@@ -221,6 +246,7 @@ export function createPwa({
   }
 
   function destroy() {
+    stopPeriodicUpdateCheck();
     win?.removeEventListener?.('beforeinstallprompt', onBeforeInstallPrompt);
     win?.removeEventListener?.('appinstalled', onAppInstalled);
     doc?.removeEventListener?.('visibilitychange', onVisibilityChange);

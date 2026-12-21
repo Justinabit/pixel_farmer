@@ -13,10 +13,11 @@ Play on desktop, phone, or tablet — right in the browser or installed offline 
 - **Customizable 9-slot hotbar & 3-tier sprinklers:** drag/edit any slot, switch to empty hands (`0` / `HANDS`) to pick up or upgrade placed sprinklers in place, and inspect grouped 32×32 inventory slots with accessible keyboard navigation.
 - **Fishing (side-activity):** rods and bait in the market, pond and lake spots, an original cast animation, a click-threshold **CATCH ZONE** mini-game (keyboard, mouse and touch), a 1-10 Fishing skill, Normal/Silver/Gold fish quality, four seasonal legends, and a Fish Journal with set rewards — tuned so crops stay the better earner at every stage.
 - **Animals:** chickens and cows live in the coop and barn east of your fields — buy them at Market → Animals, feed them potatoes at the pens each day, and sell the eggs and milk at Market → Sell. Stock up in spring and autumn to feed the flock all year.
+- **Original item art:** an 80-icon, 32×32 atlas covers every inventory ID, including Egg/Milk, distinctive rod tiers, and species-specific fish; an offline quality review checks palette, transparency, framing, centering and duplicate pixels.
 - **Seasonal Festivals:** on Day 14 of each season the village-square festival booth opens — bring the season's entry (turnips, fish, potatoes or forage) for gold plus a bonus, once per festival day. The valley also expands to 96x64 with hidden lakes, exploration roads and two endgame fields that cost gold plus materials.
 - **Hire Helper:** the Market's Staff tab (with Hilltop Meadow) hires a farmhand who waters, harvests and clears weeds & branches on your fields in real time for 2,000g a day — paid at each sleep, and they leave kindly if you can't pay. Their drops land on the ground for you to collect.
 - **Mobile & tablet ready:** compact HUD, swipe/arrow-paged hotbar, `100dvh` safe-area layout, transparent floating landscape touch overlay, choice of **D-pad** or **floating thumb joystick**, left-handed layout swap, auto-hiding minimap toggle, and fullscreen button where supported.
-- **Offline PWA:** installs via Web App Manifest and precaches all 101 runtime assets (including the self-hosted `Pixelify Sans` font — zero external requests). Prompts **Update ready - reload** cleanly when a new version arrives without losing saves.
+- **Offline PWA:** installs via Web App Manifest and precaches all 106 runtime assets (including the self-hosted `Pixelify Sans` font — zero external requests). Prompts **Update ready - reload** cleanly when a new version arrives without losing saves.
 - **Local saves with backup & import:** three slots stored in `localStorage`, automatic save on Pause, tab hide, sleep, and exit, JSON file download and copy/paste export/import with validation and overwrite confirmation, persistent storage request (`navigator.storage.persist()`), and clear warnings when storage is full or blocked.
 - **Save safety (versioned saves):** every save carries a `saveVersion` upgraded through a migration pipeline on load; saves from a newer build are refused with a clear message instead of being overwritten; a one-slot **"last good" rollback copy** is kept automatically before any migration or import; older saves always keep loading.
 - **Privacy-first diagnostics:** a local log of the last 20 errors (never save contents), a **Copy debug info** button on the crash screen (version, browser, screen size, recent errors), a prefilled **Report a bug / feedback** GitHub issue link, an **About / Privacy** panel, and a one-time **What's new** notice after updates. No analytics, no crash reporting, no third-party requests — nothing ever leaves the device.
@@ -68,8 +69,10 @@ Set `PORT` to change the port (for example, `PORT=8080 npm start`).
 ## Testing & verification
 
 ```bash
-npm test                          # 21 headless Node test suites (zero dependencies)
+npm test                          # 27 headless Node test suites (zero dependencies)
 node tools/contrast-audit.mjs     # verifies 48 WCAG AA palette pairs
+node tools/phase20-item-samples.mjs # regenerate the approved native/4x master-sample preview
+node tools/item-atlas.mjs         # rebuild the 80-icon atlas and Phase 20 quality review
 ```
 
 Browser checks (Playwright is kept outside `package.json` to preserve zero dependencies; point `PLAYWRIGHT_DIR` to a directory where `playwright` is installed):
@@ -78,11 +81,22 @@ Browser checks (Playwright is kept outside `package.json` to preserve zero depen
 PLAYWRIGHT_DIR=/tmp/pw node tools/smoke-test.mjs      # 4 viewports (desktop, phone portrait/landscape, tablet)
 PLAYWRIGHT_DIR=/tmp/pw node tools/mobile-audit.mjs    # mobile layout, touch & rotate checks
 PLAYWRIGHT_DIR=/tmp/pw node tools/pwa-audit.mjs       # manifest, SW cache, offline & live update
+PLAYWRIGHT_DIR=/tmp/pw node tools/item-art-audit.mjs  # fresh/stale cache and item-list icon coverage
 PLAYWRIGHT_DIR=/tmp/pw node tools/phase11-audit.mjs   # guest flow, backup/import, autosave & quota errors
 PLAYWRIGHT_DIR=/tmp/pw node tools/phase12-audit.mjs   # 4x CPU throttle perf, DPR cap, crash screen & a11y
 PLAYWRIGHT_DIR=/tmp/pw node tools/phase14-audit.mjs   # save migration & rollback, what's new, About/Privacy, feedback link, crash debug info (5 viewports)
 PLAYWRIGHT_DIR=/tmp/pw node tools/soak-test.mjs       # 10-minute memory/DOM/listener soak test
 ```
+
+### If item art looks stale
+
+The game offers **Update ready - reload** when a new service worker is installed; choose **Reload** to save the active farm and switch to the new cache. If item art still appears old, close every game tab/PWA window first.
+
+- **Chrome / Edge desktop:** open DevTools → **Application** → **Cache Storage**, delete the `pixel-farmer-v…` cache, then **Service Workers → Unregister** and reload the game URL. Delete only the service-worker cache if you want to keep the local save; do **not** use “Clear site data” unless you have a backup.
+- **Android Chrome:** Settings → Site settings → All sites → select the game’s site → **Clear & reset**. This also deletes local saves.
+- **iPhone / iPad Safari:** Settings → Apps → Safari → Advanced → Website Data → select the game’s site → **Delete**. This also deletes local saves; remove/reopen an installed web app after clearing.
+
+Farms live only in this browser. Before clearing site data, export a backup from **Menu → Backup / Import** and keep the downloaded/copied JSON somewhere safe. A hard reload alone may continue to be controlled by the existing service worker.
 
 ---
 
@@ -93,7 +107,7 @@ Pixel Farmer is preconfigured for static hosting on **Vercel** via [`vercel.json
 - Automatic **HTTPS** and **gzip/brotli** compression (provided by Vercel Edge Network).
 - `Cache-Control: no-cache` on `/` and `/index.html`, and `no-cache, no-store, must-revalidate` on `/sw.js` so players always receive updates promptly.
 - `application/manifest+json; charset=utf-8` on `/manifest.webmanifest`.
-- Long-lived caching on self-hosted fonts (`immutable`, 1 year) and sprites/icons (30 days with `stale-while-revalidate`).
+- Long-lived caching on self-hosted fonts (`immutable`, 1 year) and non-atlas sprites/icons (30 days with `stale-while-revalidate`); the stable-name item atlas JSON/PNG explicitly revalidate. Service-worker precaching also bypasses the browser HTTP cache during install.
 
 ### Option A — Vercel Git integration (recommended)
 
@@ -127,7 +141,7 @@ pixel_farmer/
 ├── server.js                  # Zero-dependency local static server
 ├── vercel.json / .vercelignore # Vercel static hosting & cache headers
 ├── CHANGELOG.md / LICENSE     # Version history (shown in Pause menu) & MIT license
-├── .github/workflows/         # ci.yml (tests + 4-viewport smoke) & deploy.yml (Vercel)
+├── .github/workflows/         # ci.yml (tests, contrast, smoke, PWA & item-art audits) & deploy.yml (Vercel)
 ├── styles/
 │   ├── theme.css              # @theme + :root palette (ONLY file with literal colors) & font scale
 │   ├── ui-icons.css           # Token-only pixel UI icons & 32px item sprite sheet helpers
@@ -136,7 +150,7 @@ pixel_farmer/
 ├── assets/
 │   ├── fonts/                 # Self-hosted Pixelify Sans (.woff2/.woff) + OFL-LICENSE.txt
 │   ├── icons/                 # Favicon, Apple touch icon, 192/512/maskable PWA icons, OG preview
-│   └── sprites/               # farmer*.png, npc_*.png, items.png & items.json (56 32x32 icons)
+│   └── sprites/               # farmer*.png, npc_*.png, items.png & items.json (78 32x32 item-atlas entries)
 ├── src/
 │   ├── main.js                # Bootstrap, fixed-timestep loop, lifecycle hooks & crash handler
 │   ├── game.js / state.js     # DOM-free simulation core & state migration/sanitization
@@ -146,8 +160,8 @@ pixel_farmer/
 │   ├── input.js / renderer.js # Keyboard/mouse/touch input & integer-scaled Canvas 2D renderer
 │   ├── art/                   # Procedural & sprite-sheet art modules, view scaling & DPR cap
 │   └── systems/               # Pure DOM-free gameplay systems (15 modules)
-├── tests/                     # 21 headless Node assertion suites
-├── tools/                     # Smoke, mobile, PWA, contrast, readability, soak & art generators
+├── tests/                     # 25 headless Node assertion suites
+├── tools/                     # Smoke, item-art, mobile, PWA, contrast, readability, soak & art generators
 └── docs/screenshots/          # Historical phase verification screenshots & sample sheets
 ```
 
@@ -161,6 +175,6 @@ pixel_farmer/
 
 ## Credits & license
 
-- **Code & original pixel art:** authored for Pixel Farmer (player walk/idle/tool sheets, villager sheets, 56-icon item atlas, PWA icons, and procedural world/building/crop art). No third-party game art was used.
+- **Code & original pixel art:** authored for Pixel Farmer (player walk/idle/tool sheets, villager sheets, 80-entry item atlas, PWA icons, and procedural world/building/crop art). No third-party game art was used.
 - **Font:** [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) by The Pixelify Sans Project Authors, self-hosted in `assets/fonts/` under the **SIL Open Font License 1.1** (see [`assets/fonts/OFL-LICENSE.txt`](assets/fonts/OFL-LICENSE.txt)).
 - **License:** MIT — see [`LICENSE`](LICENSE).

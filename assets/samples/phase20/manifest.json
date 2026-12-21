@@ -1,0 +1,72 @@
+{
+  "status": "approved-integrated",
+  "runtimeAtlas": "assets/sprites/items.png",
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "items": [
+    {
+      "id": "fish:bluegill",
+      "name": "Bluegill",
+      "brief": "Common pond fish",
+      "src": "bluegill.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "id": "fish:goldenKoi",
+      "name": "Golden Koi",
+      "brief": "Legendary spring fish",
+      "src": "golden-koi.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "id": "rod:bamboo",
+      "name": "Bamboo Rod",
+      "brief": "Starter fishing rod",
+      "src": "bamboo-rod.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "id": "bait:lure",
+      "name": "Spark Lure",
+      "brief": "Legend-weighted bait",
+      "src": "spark-lure.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "id": "upgrade:axe:2",
+      "name": "Steel Axe",
+      "brief": "Axe tier 2",
+      "src": "steel-axe.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "id": "sprinkler:advanced",
+      "name": "Advanced Sprinkler",
+      "brief": "Tier 3 sprinkler",
+      "src": "advanced-sprinkler.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "id": "fiber",
+      "name": "Fiber",
+      "brief": "Gathered material",
+      "src": "fiber.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "id": "milk",
+      "name": "Milk",
+      "brief": "Cow product",
+      "src": "milk.png",
+      "width": 32,
+      "height": 32
+    }
+  ]
+}

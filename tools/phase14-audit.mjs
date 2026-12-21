@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SAVE_VERSION } from '../src/migration.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PKG = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'));
@@ -253,7 +254,8 @@ try {
     }, { saveKey: SAVE_KEY, rollbackKey: ROLLBACK_KEY });
 
     check(!result.crashed, 'game boots without the crash screen');
-    check(result.slotVersion === 2, `migrated slot carries saveVersion=2 (got ${result.slotVersion})`);
+    check(result.slotVersion === SAVE_VERSION,
+      `migrated slot carries current saveVersion=${SAVE_VERSION} (got ${result.slotVersion})`);
     check(result.rollbackVersion === null || result.rollbackVersion === 1,
       `rollback copy keeps the original v1 save (got ${result.rollbackVersion})`);
     check(result.day === 10, `migrated save keeps day 10 (got ${result.day})`);
@@ -319,7 +321,13 @@ try {
     await page.evaluate((k) => localStorage.setItem(k, '1.3.0'), SEEN_KEY);
     await page.reload({ waitUntil: 'networkidle' });
     await enterGame(page);
-    await page.click('#hud-menu-btn');
+    // The update notice can remain open while enterGame's panel selector resolves;
+    // close it explicitly before opening the pause menu so it cannot intercept the tap.
+    if (await page.locator('#panel-layer:not(.hidden) .panel').count()) {
+      await page.locator('#panel-layer .panel-head [data-action="close-panel"]').click();
+      await page.waitForSelector('#panel-layer:not(.hidden)', { state: 'detached' });
+    }
+    await page.locator('#hud-menu-btn').click();
     await page.waitForSelector('.panel');
 
     const measure = () => page.evaluate(() => ({
@@ -392,7 +400,8 @@ try {
     }));
     check(layout.over <= 0, `${vp.name}: no horizontal overflow (diff=${layout.over})`);
     check(!layout.crashed, `${vp.name}: crash screen stayed hidden`);
-    check(layout.saveVersion === 2, `${vp.name}: new save written as saveVersion=2`);
+    check(layout.saveVersion === SAVE_VERSION,
+      `${vp.name}: new save written as saveVersion=${SAVE_VERSION}`);
     await shot(page, `viewport-${vp.name}`);
 
     // Pause menu reachable and shows the new entries + version.

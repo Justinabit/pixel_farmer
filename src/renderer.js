@@ -56,6 +56,11 @@ const R = (material, index) => (_rampC ? ramp(_rampC, material, index) : '');
 // format stays byte-for-byte unchanged. A theme change creates a fresh cache.
 const SCENE_ART = new WeakMap();
 const THEME_KEYS = new WeakMap();
+function itemAtlasRect(atlas,id) {
+  if (!atlas?.ready || !atlas.image) return null;
+  if (atlas.validIds && typeof atlas.validIds.has === 'function' && !atlas.validIds.has(id)) return null;
+  return atlas.map?.items?.[id] || null;
+}
 function themeKeyOf(theme) {
   if (theme && typeof theme === 'object') {
     const hit = THEME_KEYS.get(theme);
@@ -368,7 +373,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   for (const gi of game.s.ground || []) {
     const id = dropItemId(data, gi.itemId);
     const icon = art.items.icon(id) || art.effects.drop(gi.itemId);
-    const rect = atlas?.ready && atlas.image && atlas.map?.items[id];
+    const rect = itemAtlasRect(atlas,id);
     const gxc = Math.round((gi.x + 0.5) * TILE);
     const gyc = Math.round((gi.y + 0.75) * TILE);
     const bob = reduced ? 0 : Math.sin(t * 2.4 + gi.x * 1.7 + gi.y) * 1.5;
@@ -752,7 +757,7 @@ function drawFx(ctx, px, fx, TILE, C, t, p, effects, reduced, items, atlas, data
     const opacity = f.physics ? clamp(f.life / Math.min(f.maxLife, 0.35), 0, 1) : a;
     if (f.kind === 'drop') {
       const id=dropItemId(data,f.itemId),icon=items.icon(id)||effects.drop(f.itemId);
-      const rect=atlas?.ready&&atlas.image&&atlas.map?.items[id];
+      const rect=itemAtlasRect(atlas,id);
       px(ax - 3, ay + 2, 6, 1, alphaOf(C(OUTLINE_TOKEN), 0.16));
       ctx.save();
       ctx.globalAlpha = f.stage === 'static' ? clamp(f.life / 0.15, 0, 1) : 1;

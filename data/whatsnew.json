@@ -2,6 +2,15 @@
  "_note": "Curated 'What's new' highlights shown once after an update (src/whatsnew.js). Keep entries in sync with CHANGELOG.md.",
  "entries": [
   {
+   "version": "1.7.1",
+   "title": "Fresh item art",
+   "highlights": [
+    "The full 80-icon item atlas now includes distinct handcrafted art for all 16 fish species, three fishing rods, item variants and more.",
+    "Egg and Milk have dedicated atlas icons in Inventory, Market and Animal Pens; safe CSS fallbacks remain available if an atlas entry fails.",
+    "The atlas refreshes with the offline cache. Existing saves and all original item IDs remain unchanged."
+   ]
+  },
+  {
    "version": "1.7.0",
    "title": "Chickens & cows",
    "highlights": [
