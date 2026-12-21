@@ -4,6 +4,21 @@ All notable changes to Pixel Farmer are documented in this file.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-21
+### Added
+- **Sleep cutscenes (Phases 22A–22C):** going to sleep now plays a short cinematic instead of an instant fade. **Type 1 "Bedtime at home"** starts at the bed-station Sleep button — the farmer comes in, hangs the hat, climbs into bed and the lamp clicks off; **Type 2 "Long way home"** starts from Menu / `N` anywhere on the farm — the farmer walks the A* path home (speeding up when far), fumbles in, flops on the bed and kicks off the boots. Both play a window time-lapse, a dawn stir and a walk back out to the day card; control returns at the door facing down.
+- **Farmhouse interior diorama:** every interior shot is a Canvas 2D HD-2D room — a raycast room box (plank floor, rug, plaster-and-beam walls, ceiling beams) in real perspective, upright pixel-art furniture and farmer billboards, blob shadows, flickering lamp, stove fire glow, a moon/dawn shaft across the wall and floor, rack-focus dim, vignette and drifting dust, with a live sky (stars, moon arc, clouds, rain/snow) through the window and the open doorway. Original art drawn in the game's palette tokens (`src/cutscene/room-art.js`); the 64×192 sleep sprite sheet (`assets/sprites/farmer_sleep.png`) is generated from the same drawers and precached offline.
+- **Auto 2:00 AM sleep:** the forced midnight sleep plays a condensed Type 2 (quick fade-walk + scaled interior, ~6.5 s), then reports the day and weather once control returns.
+- **Settings → Sleep cutscenes:** choose **Full**, **Short** or **Off** (default Full). After the 5th sleep a one-time offer suggests Short if you would rather keep them brief. During any cutscene: **Skip** (Esc / Space / Enter / F) finishes it, hold to fast-forward 3×; keyboard and touch both work, and the Skip button is reachable for screen readers.
+- **Schedule-safe flow:** the single `sleep()` call happens at the blink dip, the game autosaves immediately after, and the day banner, toasts and sounds that `sleep()` raises are held and replayed after control returns — existing saves, timings and gameplay are unchanged. A watchdog fail-safe guarantees the cutscene can never block the game.
+- **Timing data (`data/cutscenes.json`):** every duration, shot, camera key, cue and sound lives in one data file; `tools/cutscene-e2e.mjs`, `tools/cutscene-filmstrip.mjs` and `tools/cutscene-stills.mjs` re-run the browser checks and regenerate the review sheets.
+
+### Fixed
+- Portrait and tablet interiors keep the 180 px short side (180×390 / 180×240 buffers) and every per-pixel renderer buffer now grows with them, so no black band appears below the room on tall screens.
+
+### Tests
+- New headless suites: projection (58 assertions), timeline (606), director flow (225) and the diorama renderer (5353), plus a 4-viewport browser E2E, filmstrip and look-still generator. All of `npm test`, the 48/48 contrast audit, the 4-viewport smoke test, the mobile audit and the cutscene E2E pass with zero console errors.
+
 ## [1.7.1] - 2026-12-19
 ### Fixed
 - Item-atlas mapping checks now isolate broken item IDs: valid rectangles stay on the atlas, while only bad entries use their CSS fallbacks. A single console warning and accessible in-game warning toast name the broken IDs.

@@ -1,6 +1,6 @@
 # Phase 22B — sleep cutscene flow, state machine and safety
 
-**Status:** implemented, tested, waiting for approval before 22C (room/camera/lighting tech + original art).
+**Status:** implemented, tested, approved. Continued in 22C (room/camera/lighting tech + original art), released as v1.9.0.
 
 ## What is in this phase
 

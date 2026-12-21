@@ -188,7 +188,7 @@ optional: a failed/blocked AudioContext never blocks the cutscene.
 5. New setting key (`cutsceneMode`: `full|short|off`) plus a one-time "offered" flag:
    `tests/sprites.test.mjs` `normalizeSettings` literal and `tools/contrast-audit.mjs`
    `UI_PAIRS` will be updated in the same phase as the UI.
-6. Version bump target 1.9.0 at FINISH (1.7.1 → 1.8.0 has not been released).
+6. Version bump 1.9.0 at FINISH (1.7.1 → 1.8.0 was never released). **Done — v1.9.0 (2026-12-21).**
 
 ## 9. Prototype verdict & recommendation
 

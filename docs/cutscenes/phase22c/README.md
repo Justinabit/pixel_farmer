@@ -1,6 +1,6 @@
 # Phase 22C — farmhouse sleep diorama (room, camera, lighting, original art)
 
-**Status:** implemented, tested, waiting for **look approval** before the 22C FINISH (version bump, docs, score card).
+**Status:** implemented, tested, **look approved**, FINISHed as **v1.9.0** (2026-12-21).
 
 Where 22B drew the flat ink cover for every interior shot, 22C replaces it with a real
 HD-2D interior: a hand-written perspective camera over a raycast room box, upright
@@ -128,8 +128,8 @@ the 180 px short side and shows more room above and below (the ink letterbox is 
   - the renderer reuses one `ImageData` buffer across frames;
   - source hygiene: no literal hex / rgb / hsl colours and no CSS gradients in `room.js`
     or `room-art.js`.
-- Phase 22C totals: projection 606, director 225, room 5353 assertions; all of `npm test`
-  passes.
+- Phase 22 totals: projection 58, timeline 606, director 225, room 5353 assertions; all of `npm test`
+  (31 suites) passes.
 
 ## How to re-run
 
@@ -154,7 +154,7 @@ never touches the frozen 22B artifacts.
 
 ## Verification run for this phase
 
-- `npm test` — all suites pass (projection 606, timeline included, director 225, room 5353).
+- `npm test` — all 31 suites pass (projection 58, timeline 606, director 225, room 5353).
 - `tools/contrast-audit.mjs` — 48/48 pairs pass WCAG AA.
 - `tools/smoke-test.mjs` — 0 failures across the 4 viewports.
 - `tools/mobile-audit.mjs` — 0 failures (incl. phone-compact-360x640).
@@ -164,6 +164,28 @@ never touches the frozen 22B artifacts.
 - `tools/cutscene-stills.mjs` — 4 stills 1280×720, `STILLS: 0 failures`.
 - Viewed: all 4 look stills + contact sheet, all 4 filmstrip sheets, and the e2e interior
   captures at desktop, phone portrait, phone landscape and tablet.
+
+## FINISH checklist (v1.9.0)
+
+- Version bumped to **1.9.0** in all three parity-checked files: `package.json`, `src/version.js`, `sw.js` (`CACHE_VERSION`).
+- `CHANGELOG.md` — new `[1.9.0] - 2026-12-21` section covering the cutscenes, the diorama, the settings, the 2:00 AM sleep, the flow guarantees, the portrait fix and the tests.
+- `data/whatsnew.json` — new `1.9.0` "Sleep cutscenes" entry (the migration/What's-new test now expects `… 1.7.1, 1.9.0`); `1.8.0` was never released.
+- `README.md` — Sleep cutscenes highlight, precache count 114, 31 test suites, cutscene browser commands, `src/cutscene/` and `docs/cutscenes/` in the project tree.
+- `sw.js` `PRECACHE_URLS` — already lists `data/cutscenes.json`, `src/cutscene/{projection,director,walk,view,room,room-art}.js` and `assets/sprites/farmer_sleep.png` (114 entries total, under the 2 MiB budget).
+
+### Manual QA checklist (real hardware)
+
+- [ ] Play a Type 1 sleep on a desktop at 1280×720: the room fills the frame, the farmer climbs in, the lamp clicks off, the window time-lapse plays, dawn wakes him and the day card appears.
+- [ ] Play a Type 2 sleep from the far side of the farm: the walk speeds up / time-lapses the sky, arrives at the door, flops on the bed, then dawns.
+- [ ] Phone portrait (390×844): the room fills the tall buffer with no black band below the floor; the Skip chip stays inside the frame.
+- [ ] Phone landscape (844×390) and tablet (810×1080): same framing, integer-scaled pixels, no blur.
+- [ ] Settings → Sleep cutscenes: Full / Short / Off take effect on the next sleep; the Short offer appears once after the 5th sleep.
+- [ ] Skip (tap / Esc / Space / Enter) returns control at the door with the day advanced once; hold Skip fast-forwards; no double `sleep()`.
+- [ ] Forced 2:00 AM sleep plays the condensed Type 2 and replays the 2:00 AM toast once after control returns.
+- [ ] Rain and snow nights show streaks / flakes inside the window; open doors show daylight at dawn.
+- [ ] Reduced motion: static interior frame, cuts instead of dollies, outside end fades.
+- [ ] Screen reader: the cutscene dialog is announced once and focus moves to Skip, then back to the game.
+- [ ] A 10-minute soak of repeated sleeps shows no memory growth (extend `tools/soak-test.mjs` with 50 sleeps, planned for the 22F pass).
 
 ## Known limits / not verified in this environment
 
