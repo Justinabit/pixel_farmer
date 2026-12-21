@@ -518,7 +518,7 @@ export function createUI({
         body += `<h3>Animal goods</h3>` + animalGoods.map(([id, n]) => {
           const a = Animals.goodDef(data, id);
           const unit = Animals.goodUnitValue(data, s, id, g.multiplier());
-          return `<div class="row">${swatch(a.product.swatch)}<div class="row-main"><b>${esc(a.product.name)}</b>
+          return `<div class="row">${itemSpriteHTML(data,a.product.id)}<div class="row-main"><b>${esc(a.product.name)}</b>
             <small>base ${a.product.sell}g each · you get <b>${unit}g</b> (sale multiplier x${g.multiplier().toFixed(2)})</small></div>
             <span class="row-num">x${n}</span>
             <button class="btn small" data-action="sell-good" data-id="${id}" data-qty="1">Sell 1</button>
@@ -716,7 +716,7 @@ export function createUI({
           ? `Locked · needs LV ${a.requiredLevel}`
           : owned >= a.maxOwned ? `Full · ${owned}/${a.maxOwned}`
           : `${owned}/${a.maxOwned} owned`;
-        return `<div class="row">${swatch(a.product.swatch)}
+        return `<div class="row">${itemSpriteHTML(data,a.product.id)}
           <div class="row-main"><b>${esc(a.name)}</b>
             <small>${esc(a.blurb)}</small>
             <small class="muted">${a.feedQty} ${esc(feedName)}${a.feedQty === 1 ? '' : 's'} per day · produces ${esc(a.product.name)} · sells ${a.product.sell}g</small></div>
@@ -974,7 +974,7 @@ export function createUI({
       else if (t.locked) button = `<button class="btn small" disabled>Needs LV ${t.requiredLevel}</button>`;
       else if (t.unfed === 0) button = `<button class="btn small" disabled>All fed</button>`;
       else button = `<button class="btn small primary" data-action="feed-animal" data-id="${t.id}">Feed ${t.unfed} (${esc(Animals.plural(view.feedCropName, t.unfed * t.feedQty))})</button>`;
-      return `<div class="row">${swatch(t.product.swatch)}
+      return `<div class="row">${itemSpriteHTML(data,t.product.id)}
         <div class="row-main"><b>${esc(t.name)} ×${t.count}</b>
           <small>${t.unfed > 0 ? `${t.unfed} hungry — feed now for tomorrow's ${esc(t.product.name.toLowerCase())}.` : `Fed for today — ${esc(t.product.name.toLowerCase())} arrives with the morning.`}</small>
           <small class="muted">${t.feedQty} ${esc(view.feedCropName)}${t.feedQty === 1 ? '' : 's'} per animal per day</small></div>

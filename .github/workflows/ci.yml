@@ -23,7 +23,7 @@ jobs:
         run: node tools/contrast-audit.mjs
 
   browser-smoke:
-    name: Playwright smoke test (4 viewports)
+    name: Playwright smoke, PWA & item-art audits
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +40,14 @@ jobs:
         env:
           PLAYWRIGHT_DIR: /tmp/pw-ci
         run: node tools/smoke-test.mjs --screenshots test-results/smoke
+      - name: Verify offline and service-worker update behavior
+        env:
+          PLAYWRIGHT_DIR: /tmp/pw-ci
+        run: node tools/pwa-audit.mjs
+      - name: Verify item atlas cache behavior and item-list icons
+        env:
+          PLAYWRIGHT_DIR: /tmp/pw-ci
+        run: node tools/item-art-audit.mjs
       - name: Upload smoke screenshots on failure
         if: failure()
         uses: actions/upload-artifact@v4

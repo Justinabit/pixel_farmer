@@ -35,8 +35,14 @@ ok(headerFor('/manifest.webmanifest', 'content-type').includes('application/mani
   '/manifest.webmanifest sets manifest content-type');
 ok(headerFor('/assets/fonts/(.*)', 'cache-control').includes('immutable'),
   'self-hosted fonts use long immutable caching');
-ok(headerFor('/assets/(sprites|icons)/(.*)', 'cache-control').includes('max-age='),
-  'sprites and icons use long cache header');
+const itemAtlasRule = vercel.headers.find((h) => h.source.includes('/assets/sprites/') && h.source.includes('items'));
+ok(itemAtlasRule?.headers?.some((h) => h.key.toLowerCase() === 'cache-control'
+  && h.value.includes('no-cache') && h.value.includes('must-revalidate')),
+'item atlas JSON and PNG revalidate rather than serving stale HTTP-cached art');
+ok(headerFor('/assets/sprites/(farmer.*|npc_.*)', 'cache-control').includes('max-age='),
+  'non-atlas farmer and NPC sprites keep their long cache header');
+ok(headerFor('/assets/icons/(.*)', 'cache-control').includes('max-age='),
+  'app icons keep their long cache header');
 eq(headerFor('/(.*)', 'x-content-type-options'), 'nosniff', 'sets X-Content-Type-Options: nosniff');
 
 ok(has('.vercelignore'), '.vercelignore exists');
@@ -58,8 +64,9 @@ ok(read('CHANGELOG.md').includes(`[${pkg.version}]`), `CHANGELOG.md includes ent
 
 ok(has('.github/workflows/ci.yml'), 'CI workflow exists');
 const ci = read('.github/workflows/ci.yml');
-ok(ci.includes('npm test') && ci.includes('tools/contrast-audit.mjs') && ci.includes('tools/smoke-test.mjs'),
-  'CI runs unit tests, contrast audit, and Playwright smoke test');
+ok(ci.includes('npm test') && ci.includes('tools/contrast-audit.mjs') && ci.includes('tools/smoke-test.mjs')
+  && ci.includes('tools/pwa-audit.mjs') && ci.includes('tools/item-art-audit.mjs'),
+  'CI runs unit, contrast, smoke, PWA update, and item-art browser audits');
 
 ok(has('.github/workflows/deploy.yml'), 'Vercel deploy workflow exists');
 const deploy = read('.github/workflows/deploy.yml');

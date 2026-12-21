@@ -48,7 +48,19 @@
       ]
     },
     {
-      "source": "/assets/(sprites|icons)/(.*)",
+      "source": "/assets/sprites/(items\\.png|items\\.json)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/assets/sprites/(farmer.*|npc_.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=2592000, stale-while-revalidate=86400" }
+      ]
+    },
+    {
+      "source": "/assets/icons/(.*)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=2592000, stale-while-revalidate=86400" }
       ]

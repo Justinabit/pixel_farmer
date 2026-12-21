@@ -57,12 +57,26 @@
 .hud-chip .pixel-icon { width: 16px; height: 16px; flex-basis: 16px; transform: scale(.82); transform-origin: center; }
 .slot > .pixel-icon { width: 24px; height: 24px; flex-basis: 24px; }
 
-/* Approved 32px item atlas. Existing CSS symbols remain underneath until both
-   mapping and image validate; a missing/stale atlas never hides the fallback. */
+/* Approved 32px item atlas. Each entry hides its CSS fallback only after its
+   own rectangle and the shared image have validated successfully. */
 .item-sprite { position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;border-radius:0;image-rendering:pixelated;vertical-align:middle; }
-.item-atlas-ready .item-sprite { background-image:url('../assets/sprites/items.png');background-position:var(--item-x) var(--item-y);background-repeat:no-repeat; }
-.item-atlas-ready .item-sprite > .pixel-icon { visibility:hidden; }
+.item-sprite.atlas-ready { background-image:url('../assets/sprites/items.png');background-position:var(--item-x) var(--item-y);background-repeat:no-repeat; }
+.item-sprite.atlas-ready > .pixel-icon { visibility:hidden; }
 .item-sprite > .pixel-icon { transform:none;width:18px;height:18px;flex-basis:18px; }
+
+/* Compact CSS-only safety icons for new and unavailable item-atlas entries. */
+.icon-egg::before { left: 5px; top: 3px; width: 8px; height: 11px; background: var(--color-cream); border: 2px solid var(--color-ink); border-radius: 45% 45% 35% 35%; }
+.icon-egg::after { left: 8px; top: 5px; width: 2px; height: 4px; background: var(--color-white); }
+.icon-milk::before { left: 4px; top: 6px; width: 10px; height: 10px; background: var(--color-white); border: 2px solid var(--color-ink); }
+.icon-milk::after { left: 7px; top: 3px; width: 5px; height: 4px; background: var(--color-water-3); border: 2px solid var(--color-ink); }
+.icon-animal-good::before { left: 4px; top: 5px; width: 10px; height: 10px; background: var(--color-cream); border: 2px solid var(--color-ink); }
+.icon-animal-good::after { left: 7px; top: 8px; width: 4px; height: 4px; background: var(--color-gold); }
+.icon-fish::before { left: 5px; top: 5px; width: 8px; height: 8px; background: var(--color-water-3); border: 2px solid var(--color-ink); }
+.icon-fish::after { left: 2px; top: 7px; width: 4px; height: 4px; background: var(--color-roof-4); border: 1px solid var(--color-ink); }
+.icon-rod::before { left: 7px; top: 1px; width: 3px; height: 16px; background: var(--color-wood-3); border: 1px solid var(--color-ink); transform: rotate(28deg); }
+.icon-rod::after { left: 12px; top: 3px; width: 4px; height: 4px; border: 1px solid var(--color-water-4); border-radius: 50%; }
+.icon-bait::before { left: 4px; top: 8px; width: 9px; height: 4px; background: var(--color-roof-4); border: 2px solid var(--color-ink); transform: rotate(-28deg); }
+.icon-bait::after { left: 10px; top: 5px; width: 3px; height: 3px; background: var(--color-cream); border: 1px solid var(--color-ink); }
 .icon-crop::before { left:3px;top:6px;width:13px;height:11px;border:2px solid var(--color-ink);background:var(--color-cream);border-radius:5px; }
 .icon-crop::after { left:8px;top:1px;width:3px;height:7px;background:var(--color-leaf);box-shadow:3px 1px 0 var(--color-grass-dark); }
 .icon-sprinkler::before { left:7px; top: 5px; width: 4px; height: 11px; background: var(--color-stone-3); border: 2px solid var(--color-ink); }

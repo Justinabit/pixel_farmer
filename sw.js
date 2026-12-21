@@ -1,6 +1,6 @@
 // Offline precache service worker for Pixel Farmer.
 // Keep CACHE_VERSION synced with package.json (tests/pwa.test.mjs enforces this).
-const CACHE_VERSION = '1.7.0';
+const CACHE_VERSION = '1.7.1';
 const CACHE_PREFIX = 'pixel-farmer-v';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 
@@ -33,6 +33,7 @@ const PRECACHE_URLS = [
   './src/art/helper.js',
   './src/art/item-atlas.js',
   './src/art/item-samples.js',
+  './src/art/phase20-items.js',
   './src/art/item-tools.js',
   './src/art/items.js',
   './src/art/lighting.js',
@@ -116,7 +117,11 @@ self.addEventListener('install', (event) => {
   // Do NOT call skipWaiting() automatically: let the page prompt the player
   // ("Update ready - reload") and save safely before activating the new version.
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(
+      // Runtime URLs are stable, not content-hashed. Bypass the browser's HTTP
+      // cache during installation so a new version cannot inherit stale art.
+      PRECACHE_URLS.map((url) => new Request(url, { cache: 'reload' }))
+    ))
   );
 });
 
