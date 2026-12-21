@@ -3,11 +3,11 @@
 // Boots the real app, triggers a cutscene through the real Sleep button, then
 // steps the director by hand (fixed timestamps, not wall-clock) and captures
 // one frame per timestamp. Writes:
-//   docs/cutscenes/phase22b/sheets/filmstrip-type1.png  (Bedtime at home, full)
-//   docs/cutscenes/phase22b/sheets/filmstrip-type2.png  (Long way home, from the village, full)
-//   docs/cutscenes/phase22b/sheets/filmstrip-auto.png   (forced 2:00 AM, condensed Type 2)
-//   docs/cutscenes/phase22b/sheets/filmstrip-off.png    (Short cutscenes = Off)
-// plus the raw frames in docs/cutscenes/phase22b/frames/.
+//   docs/cutscenes/phase22c/sheets/filmstrip-type1.png  (Bedtime at home, full)
+//   docs/cutscenes/phase22c/sheets/filmstrip-type2.png  (Long way home, from the village, full)
+//   docs/cutscenes/phase22c/sheets/filmstrip-auto.png   (forced 2:00 AM, condensed Type 2)
+//   docs/cutscenes/phase22c/sheets/filmstrip-off.png    (Short cutscenes = Off)
+// plus the raw frames in docs/cutscenes/phase22c/frames/.
 // Usage: PLAYWRIGHT_DIR=/tmp/pw node tools/cutscene-filmstrip.mjs [--only type1]
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -16,7 +16,9 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = resolve(ROOT, 'docs/cutscenes/phase22b');
+// --out switches the phase folder (Phase 22C renders into docs/cutscenes/phase22c).
+const outIdx = process.argv.indexOf('--out');
+const OUT = resolve(ROOT, outIdx >= 0 ? process.argv[outIdx + 1] : 'docs/cutscenes/phase22c');
 const SHEETS = resolve(OUT, 'sheets');
 const FRAMES = resolve(OUT, 'frames');
 const PW_DIR = process.env.PLAYWRIGHT_DIR || '/tmp/pf-tools';
@@ -216,7 +218,7 @@ try {
     const mont = spawnSync('montage', [...labelled, '-tile', `${row.sc.cols}x`, '-geometry', '+4+4', '-background', '#231710', sheet]);
     for (const f of labelled) rmSync(f, { force: true }); // label copies are intermediates
     if (mont.status !== 0) { console.error(String(mont.stderr)); failed = true; }
-    else { console.log(`wrote docs/cutscenes/phase22b/sheets/${row.sc.file}`); sheets.push(`sheets/${row.sc.file}`); }
+    else { console.log(`wrote ${OUT.replace(ROOT + '/', '')}/sheets/${row.sc.file}`); sheets.push(`sheets/${row.sc.file}`); }
   }
   writeFileSync(resolve(OUT, 'filmstrip-report.json'), JSON.stringify({
     generatedAt: new Date().toISOString(), step: STEP, sheets,

@@ -744,6 +744,9 @@ body.touch-joystick.left-handed #touch-joystick-zone { left: auto; right: 0; }
   overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none;
 }
 #cutscene-layer.hidden { display: none; }
+/* Interior diorama frames letterbox against ink; world-camera frames stay clear
+   so the live game frame shows through. */
+#cutscene-layer.cutscene-interior { background: var(--color-outline); }
 #cutscene-canvas {
   position: absolute; inset: 0; width: 100%; height: 100%;
   display: block; image-rendering: pixelated; pointer-events: none;

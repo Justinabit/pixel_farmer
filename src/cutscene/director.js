@@ -64,6 +64,10 @@ export function pickTrigger(cfg, { fromBed = false, auto = false, player } = {})
   return near ? 'type1' : 'type2';
 }
 
+function keyedCamera(def) {
+  return !!def && !!def.camera && typeof def.camera === 'object';
+}
+
 function segDur(def, mode, scale = 1) {
   const d = mode === 'short' && def.shortDur !== undefined ? def.shortDur : def.dur;
   return Math.max(0.05, (Number(d) || 0.5) * scale);
@@ -415,11 +419,37 @@ export function createDirector({
       view.zzz = seg.id === 'window';
     }
     view.skip.holdProgress = holding ? clamp(holdTime / Math.max(0.1, Number(c.settings.holdSkipSeconds) || 0.45), 0, 1) : 0;
-    // Interior staging descriptor for the 3D diorama (22C-22E read this).
-    if (show.mode !== 'off' && !def.camera || (def.camera && def.camera !== 'world')) {
-      view.interior = { shot: def.shot || null, camera: def.camera && def.camera !== 'world' ? def.camera : null,
-        look: def.look || null, timelapse: def.timelapse || null, cues: seg.cues.map((x) => ({ at: x.at, cue: x.cue })) };
+    // Interior staging descriptor for the 3D diorama (22C+): resolve the
+    // segment's camera into a concrete keyed camera + look so the room stage
+    // can draw it. 'hold' keeps the previous interior framing (the blink dip);
+    // 'interior-in' and the iris-open at the end of the world-camera arrival
+    // peek at the next interior shot at t=0.
+    const camOf = def.camera;
+    const desc = (srcSeg, tFixed, extra) => ({
+      shot: srcSeg.def.shot || null,
+      camera: srcSeg.def.camera,
+      look: srcSeg.def.look || null,
+      timelapse: srcSeg.def.timelapse || null,
+      cues: srcSeg.cues.map((x) => ({ at: x.at, cue: x.cue })),
+      timed: { start: srcSeg.start, dur: srcSeg.dur, end: srcSeg.end },
+      tFixed, ...extra
+    });
+    let interior = null;
+    if (show.mode !== 'off') {
+      if (camOf && typeof camOf === 'object') {
+        interior = desc(seg, null, {});
+      } else if (camOf === 'hold') {
+        const prev = [...show.segments].reverse().find((x) => x.start < seg.start && keyedCamera(x.def));
+        if (prev) interior = desc(prev, 1, { held: true, cues: [], timed: { start: seg.start, dur: seg.dur, end: seg.end } });
+      } else if (camOf === 'interior-in' || (camOf === 'world' && view.iris !== null)) {
+        const next = show.segments.find((x) => x.start >= seg.end - EPS && keyedCamera(x.def));
+        if (next) interior = desc(next, 0, { peek: true, cues: [], timed: { start: seg.start, dur: seg.dur, end: seg.end } });
+      }
     }
+    view.interior = interior;
+    view.segmentStart = seg.start;
+    view.segmentEnd = seg.end;
+    view.segmentDur = seg.dur;
     return view;
   }
 

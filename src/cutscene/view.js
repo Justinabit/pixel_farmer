@@ -12,6 +12,7 @@
 
 import { clamp, esc } from '../util.js';
 import { readTheme, hexToRgb, alphaOf } from '../theme.js';
+import { createStage } from './room.js';
 
 export function cutsceneOverlayHTML() {
   return `<div id="cutscene-layer" class="cutscene-layer hidden" role="dialog" aria-modal="true" aria-label="Sleep cutscene" aria-live="polite">
@@ -24,7 +25,9 @@ export function cutsceneOverlayHTML() {
 }
 
 /** Flat 2D presentation + DOM sync for a director viewState. No-ops until mounted. */
-export function createCutsceneView({ onSkipTap = () => {}, onSkipPress = () => {}, onSkipRelease = () => {} } = {}) {
+export function createCutsceneView({
+  onSkipTap = () => {}, onSkipPress = () => {}, onSkipRelease = () => {}, getScene = null
+} = {}) {
   const layer = typeof document !== 'undefined' ? document.getElementById('cutscene-layer') : null;
   const canvas = typeof document !== 'undefined' ? document.getElementById('cutscene-canvas') : null;
   const cardEl = typeof document !== 'undefined' ? document.getElementById('cutscene-card') : null;
@@ -36,6 +39,31 @@ export function createCutsceneView({ onSkipTap = () => {}, onSkipPress = () => {
   let last = null;
   let zzzT = 0;
   let bindings = [];
+  // 3D diorama stage (Phase 22C): interior shots draw into the same canvas.
+  // A stage that throws falls back to the flat ink cover for that frame.
+  let stage = null;
+  let stageFailed = false;
+  function ensureStage() {
+    if (stage || stageFailed) return stage;
+    try {
+      stage = createStage({
+        getState: () => {
+          const live = (typeof getScene === 'function' ? getScene() : null) || {};
+          return {
+            theme: theme || readTheme(),
+            room: live.room || null,
+            weather: live.weather || 'sun',
+            dayNumber: live.dayNumber || 1,
+            season: live.season || ''
+          };
+        }
+      });
+    } catch (err) {
+      stageFailed = true;
+      console.warn('[PixelFarmer] cutscene stage unavailable, using the flat cover', err);
+    }
+    return stage;
+  }
 
   const C = (token) => (theme?.[token] || theme?.['--color-ink'] || '');
   const rgb = (token) => { const c = hexToRgb(C(token)); return [c.r, c.g, c.b]; };
@@ -67,6 +95,11 @@ export function createCutsceneView({ onSkipTap = () => {}, onSkipPress = () => {
     dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
     const w = Math.round(cssW * dpr), h = Math.round(cssH * dpr);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    // The diorama sizes its own backing store from the cutscene buffer + an
+    // integer scale; it only needs the real layer size to fit.
+    if (stage && cssW > 0 && cssH > 0) {
+      try { stage.resize(canvas, cssW, cssH); } catch (err) { console.warn('[PixelFarmer] cutscene stage resize failed', err); }
+    }
   }
 
   function show(state) {
@@ -75,6 +108,7 @@ export function createCutsceneView({ onSkipTap = () => {}, onSkipPress = () => {
       visible = true;
       layer.classList.remove('hidden');
       theme = readTheme();
+      stage?.refreshTheme?.(theme);
       resize();
       bind();
       try { skipBtn?.focus?.({ preventScroll: true }); } catch { /* focus is best-effort */ }
@@ -85,6 +119,7 @@ export function createCutsceneView({ onSkipTap = () => {}, onSkipPress = () => {
     visible = false;
     unbind();
     layer.classList.add('hidden');
+    layer.classList.remove('cutscene-interior');
     if (cardEl) { cardEl.hidden = true; cardEl.innerHTML = ''; }
     last = null;
   }
@@ -197,13 +232,56 @@ export function createCutsceneView({ onSkipTap = () => {}, onSkipPress = () => {
       skip.setAttribute('aria-label', view.skip?.fastForward ? `Fast-forwarding ${view.skip.rate}x, release to skip` : 'Skip cutscene (hold to fast-forward)');
       skip.style.setProperty('--hold', String((view.skip?.holdProgress || 0).toFixed(3)));
     }
-    // Flat 2D canvas: ink cover, iris wipe, Zzz, caption.
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, cssW, cssH);
+    // Canvas: interior shots are drawn by the 3D diorama stage; the flat ink
+    // cover handles the blink dip, the opening iris and every fallback.
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     const cover = clamp(view.cover || 0, 0, 1);
-    if (cover > 0.002) {
+    let drewInterior = false;
+    const interiorOn = !!(view.interior && view.mode !== 'off' && cover > 0.002);
+    layer.classList.toggle('cutscene-interior', interiorOn);
+    if (interiorOn) {
+      const st = ensureStage();
+      if (st) {
+        // Layout size: the canvas backing store is sized in device pixels at
+        // the device ratio; the stage lays out in CSS pixels.
+        const cssDim = canvas.getBoundingClientRect();
+        const cssW = Math.max(1, Math.round(cssDim.width || cssW));
+        const cssH = Math.max(1, Math.round(cssDim.height || cssH));
+        try {
+          drewInterior = st.draw(view, realDt, canvas, cssW, cssH);
+        } catch (err) {
+          console.error('[PixelFarmer] cutscene diorama failed', err);
+          drewInterior = false;
+        }
+      }
+    }
+    if (!drewInterior) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (cover > 0.002) {
+        if (view.iris !== null && view.iris !== undefined) {
+          // Opening iris: the circle grows from the door-side centre.
+          const p = clamp(view.iris, 0, 1);
+          const maxR = Math.hypot(cssW / 2, cssH / 2) + 4;
+          const r = Math.max(0.001, maxR * p);
+          ctx.fillStyle = C('--color-outline');
+          ctx.beginPath();
+          ctx.rect(0, 0, cssW, cssH);
+          ctx.arc(cssW * 0.5, cssH * 0.56, r, 0, Math.PI * 2, true);
+          ctx.fill('evenodd');
+        } else {
+          ctx.globalAlpha = cover;
+          ctx.fillStyle = C('--color-outline');
+          ctx.fillRect(0, 0, cssW, cssH);
+          ctx.globalAlpha = 1;
+        }
+      }
+    } else {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    // Blink dip + opening iris still composite over the diorama at partial cover.
+    if (drewInterior && cover > 0.002 && cover < 0.999) {
       if (view.iris !== null && view.iris !== undefined) {
-        // Opening iris: the circle grows from the door-side centre.
         const p = clamp(view.iris, 0, 1);
         const maxR = Math.hypot(cssW / 2, cssH / 2) + 4;
         const r = Math.max(0.001, maxR * p);

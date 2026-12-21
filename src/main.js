@@ -309,7 +309,13 @@ async function ensureCutscene() {
   cutsceneView = createCutsceneView({
     onSkipTap: () => cutscene?.skip?.(),
     onSkipPress: () => cutscene?.pressSkip?.(),
-    onSkipRelease: () => cutscene?.releaseSkip?.()
+    onSkipRelease: () => cutscene?.releaseSkip?.(),
+    getScene: () => ({
+      room: data?.cutscenes?.room || null,
+      weather: game?.s?.weather || 'sun',
+      dayNumber: game?.s?.time?.day || 1,
+      season: game?.seasonName ? game.seasonName() : ''
+    })
   });
   cutsceneView.setTextScale(Save.TEXT_SIZE_SCALE[settings.textSize] || 1);
   cutscene = createDirector({

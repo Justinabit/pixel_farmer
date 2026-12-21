@@ -1,0 +1,23 @@
+{
+  "viewport": "1280x720",
+  "buffer": "1280x720",
+  "shots": [
+    {
+      "file": "1-evening-wide.png",
+      "label": "Evening · wide shot from the doorway side"
+    },
+    {
+      "file": "2-lamp-bed.png",
+      "label": "Lamp-lit · bed close-up before the lamp click"
+    },
+    {
+      "file": "3-moonlit-window.png",
+      "label": "Moonlit · window time-lapse"
+    },
+    {
+      "file": "4-dawn-bed.png",
+      "label": "Dawn · gold shaft on the bed"
+    }
+  ],
+  "consoleErrors": []
+}
