@@ -3,6 +3,10 @@
 All notable changes to Pixel Farmer are documented in this file.
 
 ## [Unreleased]
+### Added
+- **Sleep cutscene choreography (Phase 22D):** data-centred iris reveals, speed streaks, evening tint and a final walk dissolve; the moonlit calendar visibly turns from Day N to N+1, and the nightstand lamp responds to its authored on/off cues. Reduced motion cuts to the interior camera endpoint and disables dust, flicker and Zzz bobbing. Review captures: `docs/cutscenes/phase22d/`.
+### Fixed
+- Sleep-cutscene staging now honours `interior.timed`, held/peek segment identity and fixed camera frames, correcting the blink dip, the first `toBed` pose and cue-relative lamp timing.
 
 ## [1.9.0] - 2026-12-21
 ### Added

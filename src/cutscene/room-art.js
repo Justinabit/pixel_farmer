@@ -111,7 +111,7 @@ const DEFAULT_ROOM_FALLBACK = Object.freeze({
   rug: { x0: 3.0, x1: 5.6, z0: 1.7, z1: 3.4 },
   toolRack: { x0: 6.0, x1: 7.0, y0: 2.13, y1: 2.75 },
   hatHook: [4.66, 2.06, 0.02],
-  calendar: { x0: 3.94, x1: 4.44, y0: 1.5, y1: 2.06, z: 0.01 },
+  calendar: { x0: 3.7, x1: 4.5, y0: 1.5, y1: 2.06, z: 0.01 },
   clock: { x0: 5.13, x1: 5.63, y0: 2.38, y1: 2.75, z: 0.01 },
   windowLabel: { x0: 1.2, x1: 2.55, y0: 1.28, y1: 2.35 }
 });
@@ -187,7 +187,7 @@ function wallTexel(P, u, v, tag) {
  * tool rack, picture, calendar, wall clock, hat hook. Art pixels; x from the
  * left wall, y up from the floor.
  */
-export function backWallTexture(P, room, doorOpen) {
+export function backWallTexture(P, room, doorOpen, calendar = null) {
   room = room && typeof room === 'object' ? room : DEFAULT_ROOM_FALLBACK;
   const T = 16;
   const W = Math.round(room.width * T), H = Math.ceil(room.height * T);
@@ -255,12 +255,33 @@ export function backWallTexture(P, room, doorOpen) {
       if (Math.abs(xPX - midX) < 4 && yPX > midY - 2 && yPX < midY + 3) return P.grass3;
       return P.skyDay;
     }
-    // Calendar.
+    // Calendar page: the paper folds edge-on at the midpoint, then reveals
+    // the new day. The seven-segment-like 2x3 numerals remain legible at native
+    // diorama scale; the red header and framed backing match the room palette.
     if (xPX >= cal.x0 && xPX <= cal.x1 && yPX >= cal.y0 && yPX <= cal.y1) {
       if (xPX === cal.x0 || xPX === cal.x1 || yPX === cal.y0 || yPX === cal.y1) return P.wood1;
-      if (yPX >= cal.y0 + 1 && yPX <= cal.y0 + 3) return P.red;
-      const qx = xPX - cal.x0, qy = yPX - cal.y0;
-      if (qx % 3 === 0 || qy % 3 === 0) return P.stone4;
+      const progress = Math.max(0, Math.min(1, Number(calendar?.progress) || 0));
+      const fullW = cal.x1 - cal.x0 - 1;
+      const foldW = Math.max(1, Math.round(fullW * Math.abs(progress * 2 - 1)));
+      const center = (cal.x0 + cal.x1) >> 1;
+      const pageL = center - Math.floor(foldW / 2);
+      const pageR = pageL + foldW - 1;
+      if (xPX < pageL || xPX > pageR) return P.wood2;
+      if (yPX === cal.y0 + 1) return P.wood4;
+      if (yPX <= cal.y0 + 3) return P.red;
+      const day = Math.max(1, Math.floor(Number(progress < 0.5 ? calendar?.fromDay : calendar?.toDay) || 1)) % 100;
+      const glyphs = ['111111', '010101', '110011', '110110', '101101', '111100', '111010', '100101', '101011', '011110'];
+      const chars = String(day).padStart(2, '0').slice(-2);
+      const innerX = Math.max(cal.x0 + 1, center - 3);
+      const col = xPX - innerX;
+      const row = yPX - (cal.y0 + 4);
+      if (row >= 0 && row < 3 && col >= 0 && col < 6) {
+        const digit = Math.floor(col / 3);
+        const dx = col % 3;
+        const map = glyphs[Number(chars[digit])] || glyphs[0];
+        const bit = dx < 2 ? map[row * 2 + dx] : '0';
+        return bit === '1' ? P.ink : P.white;
+      }
       return P.white;
     }
     // Wall clock.
@@ -398,14 +419,16 @@ export function bedSprite(P, variant = 0) {
 }
 
 /** Nightstand with a small lamp. 14x20. */
-export function nightstandSprite(P) {
+export function nightstandSprite(P, lit = true) {
   const g = grid(14, 20);
   const px = (x, y, w, h, c) => rect(g, x, y, w, h, c);
   px(1, 9, 12, 10, P.wood1); px(2, 10, 10, 8, P.wood3); px(2, 10, 10, 1, P.wood4);
   px(3, 13, 8, 1, P.wood1); px(6, 12, 2, 1, P.gold);
   px(1, 18, 2, 2, P.wood1); px(11, 18, 2, 2, P.wood1);
   px(5, 7, 4, 2, P.stone2); px(6, 3, 2, 4, P.wood2);
-  px(3, 0, 8, 4, P.gold); px(4, 0, 6, 1, P.hay); px(4, 3, 6, 1, P.orange);
+  px(3, 0, 8, 4, lit ? P.gold : P.stone2);
+  px(4, 0, 6, 1, lit ? P.hay : P.stone3);
+  px(4, 3, 6, 1, lit ? P.orange : P.wood1);
   return g;
 }
 

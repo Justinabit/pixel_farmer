@@ -137,6 +137,23 @@ Contract with the game (nothing in `game.js` changes semantics):
 Budget: the prototype's all-procedural room is ~0 extra asset bytes; 22C adds one sheet
 plus optional short SFX/music, well under the 150 KB cap.
 
+### 5.1 Choreography and effects (22D)
+
+- `src/cutscene/director.js` passes the segment's authored iris centre, timed cues and
+  staging identity into the view descriptor. The room stage uses `interior.timed` for
+  cue-relative poses and keeps held/peek framing pinned to the source shot's endpoint.
+- `src/cutscene/room-art.js` draws lit/unlit lamp art and a folding calendar page. The
+  calendar turns at the timeline's `calendarFlip` anchor and changes from Day N to N+1;
+  a small pixel-art page overlay keeps the two dates legible in the window composition.
+- `src/cutscene/view.js` draws walk speed streaks, the data-ranged evening tint and the
+  final dissolve. Reduced motion snaps the interior camera instead of dollying and
+  disables dust, lamp/fire flicker and Zzz bobbing without removing the room shot.
+- The `interior.timed` alias and `segmentId`/`tFixed` staging bugs found during review
+  are covered by `tests/cutscene-room.test.mjs` and `tests/cutscene-director.test.mjs`.
+
+Phase 22D review captures live in `docs/cutscenes/phase22d/`. Audio generation and the
+60 fps / throttled-phone / 50-sleep soak gate remain deferred to Phase 22F.
+
 ## 6. Audio (22F)
 
 Original, procedural (WebAudio synth like `src/audio.js`, no recordings): door creak/close,

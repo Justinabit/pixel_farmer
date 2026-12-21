@@ -113,6 +113,7 @@ export function createDirector({
   let elapsed = 0;
   let applied = false;
   let appliedInfo = null;
+  let previousDayInfo = null;
   let captured = [];
   let capturing = false;
   let holding = false;
@@ -246,6 +247,7 @@ export function createDirector({
     applied = true;
     const g = getGame();
     if (!g) return;
+    previousDayInfo = { day: g.s.time.day, season: g.seasonName ? g.seasonName() : '' };
     try {
       const p = g.s.player;
       const [wx, wy] = cfg().wake.wakePosition;
@@ -349,7 +351,7 @@ export function createDirector({
       segmentId: seg?.id || null,
       segmentT: seg ? clamp((elapsed - seg.start) / seg.dur, 0, 1) : 0,
       elapsed, total: show?.total || 0, applied,
-      cover: 0, iris: null,
+      cover: 0, iris: null, irisCenter: null,
       caption: '', captionAlpha: 0, card: null, cardAlpha: 0,
       cue: lastCue,
       sleeping: false, zzz: false,
@@ -368,6 +370,7 @@ export function createDirector({
       view.cover = camWorld ? 0 : 1;
       const eff = def.effect;
       if (eff) {
+        if (Array.isArray(eff.center)) view.irisCenter = eff.center.slice(0, 2);
         const from = eff.from ?? 0, to = eff.to ?? 1;
         const p = clamp((t - from) / Math.max(EPS, to - from), 0, 1);
         if (eff.kind === 'irisIn' && t >= from) { view.cover = 1 - p; view.iris = p; }
@@ -406,15 +409,21 @@ export function createDirector({
         mode: plan.mode, local, duration: seg.dur, progress: clamp(local / seg.dur, 0, 1),
         speedMult: plan.speedMult,
         speedLines: plan.mode === 'speed' && plan.speedMult > 1.15 || (plan.mode === 'timelapse' && local >= plan.speedLinesFrom),
-        dissolve: plan.mode === 'timelapse' ? clamp((local - plan.dissolveFrom) / Math.max(EPS, plan.dissolveTo - plan.dissolveFrom), 0, 1) : 0
+        dissolve: plan.mode === 'timelapse' ? clamp((local - plan.dissolveFrom) / Math.max(EPS, plan.dissolveTo - plan.dissolveFrom), 0, 1) : 0,
+        eveningTint: (() => {
+          const tint = cfg().types?.type2?.walk?.eveningTint || {};
+          return clamp((clamp(local / Math.max(EPS, plan.totalSeconds), 0, 1) - (Number(tint.start) || 0)) / Math.max(EPS, (Number(tint.end) || 0.55) - (Number(tint.start) || 0)), 0, 1);
+        })()
       };
     } else if (def.condensedWalk) {
       view.walk = { mode: 'condensed', local: clamp(elapsed - seg.start, 0, seg.dur), duration: seg.dur,
-        progress: t, speedMult: 1, speedLines: false, dissolve: 0 };
+        progress: t, speedMult: 1, speedLines: false, dissolve: 0, eveningTint: 0 };
     }
     if (applied) {
       const g = getGame();
-      if (g) view.day = { day: g.s.time.day, season: g.seasonName ? g.seasonName() : '', weather: g.weatherLabel ? g.weatherLabel() : g.s.weather };
+      if (g) view.day = { day: g.s.time.day, previousDay: previousDayInfo?.day ?? Math.max(1, g.s.time.day - 1),
+        season: g.seasonName ? g.seasonName() : '', previousSeason: previousDayInfo?.season || '',
+        weather: g.weatherLabel ? g.weatherLabel() : g.s.weather };
       view.sleeping = seg.id === 'window';
       view.zzz = seg.id === 'window';
     }
@@ -427,6 +436,7 @@ export function createDirector({
     const camOf = def.camera;
     const desc = (srcSeg, tFixed, extra) => ({
       shot: srcSeg.def.shot || null,
+      segmentId: srcSeg.id,
       camera: srcSeg.def.camera,
       look: srcSeg.def.look || null,
       timelapse: srcSeg.def.timelapse || null,
@@ -474,6 +484,7 @@ export function createDirector({
     elapsed = 0;
     applied = false;
     appliedInfo = null;
+    previousDayInfo = null;
     captured = [];
     capturing = false;
     holding = false;

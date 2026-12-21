@@ -191,6 +191,14 @@ console.log('  type1 full run');
   ok(h.log.ends[0].day && h.log.ends[0].day.day === startDay + 1, 'end state carries the new day');
   eq(h.director.state, 'finished', 'director ends in the finished state (never stuck)');
   eq(h.director.active, false, 'director is inactive after the show');
+  // Data-authored iris centres and staging descriptors survive iris/held cuts.
+  const irisView = h.log.views.find((v) => v.segmentId === 'irisIn' && v.iris !== null);
+  ok(irisView && irisView.irisCenter, 'iris opening reports its data-authored centre');
+  eq(irisView.irisCenter, cutscenes.types.type1.segments.find((s) => s.id === 'irisIn').effect.center, 'iris centre comes from timeline data');
+  ok(irisView.interior?.peek === true && irisView.interior.segmentId === 'wide', 'iris-in peeks at the next interior staging segment');
+  const dipView = h.log.views.find((v) => v.segmentId === 'dip');
+  ok(dipView?.interior?.held === true && dipView.interior.segmentId === 'bedCloseUp' && dipView.interior.tFixed === 1,
+    'blink dip keeps the prior interior shot fixed at its final framing');
   // States visited cover the flow.
   for (const st of ['entering', 'interior', 'waking', 'exiting', 'finished']) ok(visited.has(st), `visited the ${st} state`);
   ok(DIRECTOR_STATES.includes('skipped') && DIRECTOR_STATES.includes('applying'), 'applying/skipped are part of the state list');
@@ -212,6 +220,7 @@ console.log('  type1 full run');
   ok(beforeDip.length > 60, 'views were captured before the dip');
   ok(beforeDip.every((v) => !v.day && v.card === null), 'no new-day info is exposed before the dip');
   ok(h.log.views.some((v) => v.elapsed < 6.8 && v.state === 'interior'), 'the interior state is reached before the dip');
+  ok(h.log.views.some((v) => v.day?.previousDay === startDay), 'the window view carries the old calendar day as well as the new day');
   eq(startMinutes, data.config.time.startHour * 60, 'sanity: the day started at 6:00');
   // Offer callback carries the new totalDays.
   eq(h.log.offers.length, 1, 'offer callback fires once per finished sleep');
@@ -327,18 +336,20 @@ console.log('  type2 sky time-lapse');
   director.requestSleep({ fromBed: false });
   const plan = director.show.walkPlan;
   eq(plan.mode, 'timelapse', 'very long walk switches to the sky time-lapse');
-  let maxDissolve = 0, reappeared = false;
+  let maxDissolve = 0, maxEveningTint = 0, reappeared = false;
   let reappearPos = null;
   while (director.active) {
     director.update(1 / 60);
     const v = director.view;
     if (v?.walk?.dissolve > maxDissolve) maxDissolve = v.walk.dissolve;
+    if (v?.walk?.eveningTint > maxEveningTint) maxEveningTint = v.walk.eveningTint;
     if (!reappeared && v?.walk && v.walk.dissolve >= 1) {
       reappeared = true;
       reappearPos = { x: game.s.player.x, y: game.s.player.y };
     }
   }
   ok(maxDissolve >= 0.999, 'the dissolve reaches full cover');
+  ok(maxEveningTint > 0.99, 'evening tint reaches full strength using the authored walk range');
   ok(reappeared && reappearPos, 'the farmer reappears after the dissolve');
   const distToDoor = Math.hypot(reappearPos.x - 13.5, reappearPos.y - 12.5);
   ok(distToDoor <= 4.6, `reappears about 4 tiles from the door (${distToDoor.toFixed(2)})`);

@@ -62,7 +62,7 @@ const SCENARIOS = {
   type1: {
     title: 'Type 1 — Bedtime at home (Full, 12.95 s)',
     file: 'filmstrip-type1.png',
-    times: [0.2, 0.75, 1.35, 2.2, 3.2, 4.4, 5.6, 6.95, 8.4, 9.6, 10.9, 12.0],
+    times: [0.2, 0.75, 1.35, 2.2, 3.2, 4.4, 5.6, 6.95, 7.72, 8.4, 9.6, 10.9, 12.0],
     mode: 'full',
     pos: { x: 13.5, y: 12.5, dir: 'up' },
     trigger: 'KeyN',
@@ -71,7 +71,7 @@ const SCENARIOS = {
   type2: {
     title: 'Type 2 — Long way home (Full, from the village, 14.24 s)',
     file: 'filmstrip-type2.png',
-    times: [0.2, 0.8, 1.6, 2.6, 3.8, 5.2, 6.2, 7.2, 8.4, 9.7, 11.2, 13.0],
+    times: [0.2, 0.8, 1.6, 2.6, 3.8, 5.2, 6.2, 7.2, 8.4, 9.7, 10.45, 11.2, 13.0],
     mode: 'full',
     pos: { x: 52.5, y: 23.5, dir: 'down' },
     trigger: 'KeyN',

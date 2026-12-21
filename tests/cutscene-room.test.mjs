@@ -12,9 +12,9 @@ import { buildData } from '../src/config.js';
 import { decodePNG } from '../tools/pixel-canvas.mjs';
 import {
   SLEEP_SHEET, SLEEP_POSES, sleepPalette, floorTexture, rugTexture, backWallTexture, sideWallTexture,
-  ceilingTexture, bedSprite, sleepFrame
+  ceilingTexture, bedSprite, sleepFrame, nightstandSprite
 } from '../src/cutscene/room-art.js';
-import { createDiorama } from '../src/cutscene/room.js';
+import { createDiorama, createStage } from '../src/cutscene/room.js';
 import { cutsceneBuffer, cutsceneScale } from '../src/cutscene/projection.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -237,8 +237,56 @@ const refA = dio.imageData;
 render('window', 0.7);
 ok(dio.imageData === refA, 'the renderer reuses one ImageData buffer across frames');
 
-// ---- 5. source hygiene: no literal colours in the new modules --------------
-for (const file of ['src/cutscene/room.js', 'src/cutscene/room-art.js']) {
+// ---- 5. choreography staging: cue timing, held shots, lamp, calendar, reduced motion ----
+const lampOnArt = nightstandSprite(P, true);
+const lampOffArt = nightstandSprite(P, false);
+ok(lampOnArt.data.some((v, i) => v !== lampOffArt.data[i]), 'nightstand lamp art has distinct lit and unlit states');
+const calBefore = backWallTexture(P, room, false, { fromDay: 7, toDay: 8, progress: 0 });
+const calTurning = backWallTexture(P, room, false, { fromDay: 7, toDay: 8, progress: 0.5 });
+const calAfter = backWallTexture(P, room, false, { fromDay: 7, toDay: 8, progress: 1 });
+ok(calBefore.data.some((v, i) => v !== calTurning.data[i]), 'calendar page folds edge-on during the flip');
+ok(calBefore.data.some((v, i) => v !== calAfter.data[i]), 'calendar art changes from the old day to the new day');
+
+const stage = createStage({ getState: () => ({ theme, room, weather: 'sun', dayNumber: 8, season: 'Spring' }) });
+function staged(id, { progress = 0.5, type = 'type1', reduced = false, tFixed = null, held = false } = {}) {
+  const list = type === 'type1' ? cs.types.type1.segments : cs.types.type2.after.segments;
+  const def = list.find((x) => x.id === id);
+  const start = 10;
+  const dur = def.dur;
+  const cues = (held ? [] : (def.cues || []).map((c) => ({ cue: c.cue, at: start + dur * c.at })));
+  return stage.frameFor({
+    type, reduced, segmentId: id, segmentT: progress, elapsed: start + dur * progress,
+    interior: {
+      segmentId: id, shot: id, camera: def.camera, look: def.look, timelapse: def.timelapse || null,
+      cues, timed: { start, dur, end: start + dur }, tFixed, held
+    }
+  }, 1 / 60);
+}
+const toBedStart = staged('toBed', { progress: 0 });
+ok(Number.isFinite(toBedStart.farmer?.x) && Number.isFinite(toBedStart.farmer?.z), 'toBed first frame has finite farmer staging (timed descriptor is honoured)');
+const lampBeforeCue = staged('bedCloseUp', { progress: 0.5 });
+const lampAfterCue = staged('bedCloseUp', { progress: 0.75 });
+ok(lampBeforeCue.lampLit === true && lampBeforeCue.lampDim === 0, 'type1 lamp remains lit before lampOff');
+ok(lampAfterCue.lampLit === false && lampAfterCue.lampDim === 1, 'type1 lamp dims fully at lampOff');
+const heldDip = stage.frameFor({
+  type: 'type1', reduced: false, segmentId: 'dip', segmentT: 0.5, elapsed: 20.15,
+  interior: { segmentId: 'bedCloseUp', shot: 'bedCloseUp', camera: seg('bedCloseUp').camera, look: seg('bedCloseUp').look,
+    cues: [], timed: { start: 20, dur: 0.3, end: 20.3 }, tFixed: 1, held: true }
+}, 1 / 60);
+ok(heldDip.bedVariant === 8 && heldDip.farmer === null, 'dip holds the fully tucked bed staging rather than resetting it');
+const t2LampBefore = staged('highWide', { progress: 0.5, type: 'type2' });
+const t2LampAfter = staged('highWide', { progress: 0.72, type: 'type2' });
+ok(t2LampBefore.lampLit === false && t2LampBefore.lampDim === 1, 'type2 lamp starts off before lampOn');
+ok(t2LampAfter.lampLit === true && t2LampAfter.lampDim === 0, 'type2 lamp switches on at lampOn');
+const windowFrame = staged('window', { progress: 0.5, type: 'type2' });
+ok(windowFrame.calendarFlip === true, 'window frame exposes the calendarFlip cue threshold');
+eq(windowFrame.calendar, { fromDay: 7, toDay: 8, progress: 0.5 }, 'calendar frame carries day N→N+1 and continuous page-turn progress');
+const reducedFrame = staged('dawn', { progress: 0.3, reduced: true });
+ok(reducedFrame.reduced === true, 'reduced-motion state reaches the diorama frame');
+eq(reducedFrame.t, 1, 'reduced motion cuts to the final camera key instead of dollying');
+
+// ---- 6. source hygiene: no literal colours in the new modules --------------
+for (const file of ['src/cutscene/room.js', 'src/cutscene/room-art.js', 'src/cutscene/view.js', 'src/cutscene/director.js']) {
   const text = read(file);
   ok(!/#[0-9a-fA-F]{3,8}\b/.test(text), `${file} contains no literal hex colour`);
   ok(!/\b(?:rgb|rgba|hsl|hsla)\s*\(\s*\d/.test(text), `${file} contains no literal numeric colour`);

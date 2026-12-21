@@ -50,7 +50,7 @@ await new Promise((res, rej) => {
 const SHOTS = [
   { file: '1-evening-wide.png', label: 'Evening · wide shot from the doorway side', type: 'type1', seg: 'wide', t: 0.45, live: 'evening' },
   { file: '2-lamp-bed.png', label: 'Lamp-lit · bed close-up before the lamp click', type: 'type1', seg: 'bedCloseUp', t: 0.30, live: 'evening' },
-  { file: '3-moonlit-window.png', label: 'Moonlit · window time-lapse', type: 'type1', seg: 'window', t: 0.50, live: 'evening' },
+  { file: '3-moonlit-window.png', label: 'Moonlit · window time-lapse after the calendar turn', type: 'type1', seg: 'window', t: 0.82, live: 'evening' },
   { file: '4-dawn-bed.png', label: 'Dawn · gold shaft on the bed', type: 'type1', seg: 'dawn', t: 0.72, live: 'evening' }
 ];
 const failures = [];

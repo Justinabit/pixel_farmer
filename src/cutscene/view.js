@@ -166,7 +166,7 @@ export function createCutsceneView({
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (let i = 0; i < 3; i++) {
-      const phase = (zzzT * 0.55 + i / 3) % 1;
+      const phase = v.reduced ? (0.22 + i * 0.18) : (zzzT * 0.55 + i / 3) % 1;
       const x = cssW * 0.68 + phase * cssW * 0.08 + Math.sin(phase * 6.28 + i) * 4;
       const y = cssH * 0.42 - phase * cssH * 0.16;
       ctx.globalAlpha = Math.sin(phase * Math.PI) * 0.9;
@@ -201,6 +201,90 @@ export function createCutsceneView({
   }
   const cx0 = (width, half) => width / 2 - half;
 
+  function drawCalendarFlip(view, width, height) {
+    if (view.interior?.segmentId !== 'window') return;
+    const tl = view.interior.timelapse;
+    if (!tl) return;
+    const from = Number(tl.from) || 0;
+    const to = Number(tl.to) || 1;
+    const progress = clamp((view.segmentT - from) / Math.max(1e-6, to - from), 0, 1);
+    const flipAt = Number(tl.calendarFlip ?? 0.5);
+    const turning = view.reduced
+      ? (progress >= flipAt ? 1 : 0)
+      : clamp((progress - (flipAt - 0.12)) / 0.24, 0, 1);
+    const bufferW = width >= height ? 320 : 180;
+    const bufferH = Math.max(180, Math.round(height / Math.max(1, width / bufferW)));
+    const px = width / bufferW;
+    const bw = 22, bh = 28;
+    const x0 = Math.round(bufferW * 0.88 - bw / 2);
+    const y0 = Math.round(bufferH * 0.46 - bh / 2);
+    const pageW = Math.max(1, Math.round((bw - 4) * Math.abs(turning * 2 - 1)));
+    const pageX = Math.round(x0 + bw / 2 - pageW / 2);
+    const fromDay = Math.max(1, Number(view.day?.previousDay) || ((Number(view.day?.day) || 2) - 1));
+    const toDay = Math.max(1, Number(view.day?.day) || 2);
+    const day = turning < 0.5 ? fromDay : toDay;
+    const glyphs = ['111101101101111', '010110010010111', '111001111100111', '111001111001111',
+      '101101111001001', '111100111001111', '111100111101111', '111001001001001',
+      '111101111101111', '111101111001111'];
+    ctx.save();
+    ctx.globalAlpha = 0.98;
+    ctx.fillStyle = C('--color-outline');
+    ctx.fillRect(x0 * px, y0 * px, bw * px, bh * px);
+    ctx.fillStyle = C('--color-wood-3');
+    ctx.fillRect((x0 + 1) * px, (y0 + 1) * px, (bw - 2) * px, (bh - 2) * px);
+    ctx.fillStyle = C('--color-cream');
+    ctx.fillRect((x0 + 2) * px, (y0 + 2) * px, (bw - 4) * px, (bh - 4) * px);
+    ctx.fillStyle = C('--color-red');
+    ctx.fillRect((x0 + 2) * px, (y0 + 2) * px, (bw - 4) * px, 5 * px);
+    // The paper narrows to its spine at the turning point, then opens on N+1.
+    ctx.fillStyle = C('--color-wood-2');
+    ctx.fillRect(pageX * px, (y0 + 8) * px, pageW * px, (bh - 10) * px);
+    ctx.fillStyle = C('--color-white');
+    ctx.fillRect((pageX + 1) * px, (y0 + 9) * px, Math.max(1, pageW - 2) * px, (bh - 12) * px);
+    if (pageW >= 11) {
+      const chars = String(day).padStart(2, '0').slice(-2);
+      const glyphH = 5, glyphW = 3, gap = 2;
+      const startX = x0 + Math.floor((bw - (glyphW * 2 + gap)) / 2);
+      const startY = y0 + 12;
+      ctx.fillStyle = C('--color-ink');
+      for (let n = 0; n < chars.length; n++) {
+        const bits = glyphs[Number(chars[n])] || glyphs[0];
+        for (let yy = 0; yy < glyphH; yy++) for (let xx = 0; xx < glyphW; xx++) {
+          if (bits[yy * glyphW + xx] === '1') ctx.fillRect((startX + n * (glyphW + gap) + xx) * px, (startY + yy) * px, px, px);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawWalkEffects(view, width, height) {
+    const walk = view.walk;
+    if (!walk || view.reduced) return;
+    ctx.save();
+    if (walk.eveningTint > 0.001) {
+      ctx.globalAlpha = clamp(walk.eveningTint, 0, 1) * 0.18;
+      ctx.fillStyle = C('--color-sky-dusk');
+      ctx.fillRect(0, 0, width, height);
+    }
+    if (walk.speedLines) {
+      const phase = (Number(walk.local) || 0) * (3 + Math.min(5, Number(walk.speedMult) || 1));
+      ctx.fillStyle = C('--color-white');
+      for (let i = 0; i < 18; i++) {
+        const y = Math.round(((i * 47 + phase * 29) % (height + 18)) - 9);
+        const len = 8 + ((i * 13) % Math.max(10, Math.round(width * 0.16)));
+        const x = Math.round((width - ((phase * (7 + i % 5) + i * 31) % (width + len))));
+        ctx.globalAlpha = 0.12 + (i % 4) * 0.035;
+        ctx.fillRect(x, y, len, 1);
+      }
+    }
+    if (walk.dissolve > 0.001) {
+      ctx.globalAlpha = clamp(walk.dissolve, 0, 1);
+      ctx.fillStyle = C('--color-outline');
+      ctx.fillRect(0, 0, width, height);
+    }
+    ctx.restore();
+  }
+
   /**
    * Draw one frame of the flat 2D presentation and sync the DOM.
    * Returns nothing; the 3D diorama (22C+) will call this for the card/caption
@@ -212,7 +296,7 @@ export function createCutsceneView({
     if (view.active) show(view);
     if (!visible || !canvas || !ctx) return;
     if (!theme) theme = readTheme();
-    zzzT += realDt;
+    if (!view.reduced) zzzT += realDt;
     if (view.card && view.cardAlpha > 0.01) {
       // The day card is real DOM text so screen readers and text zoom get it.
       if (cardEl) {
@@ -267,7 +351,8 @@ export function createCutsceneView({
           ctx.fillStyle = C('--color-outline');
           ctx.beginPath();
           ctx.rect(0, 0, cssW, cssH);
-          ctx.arc(cssW * 0.5, cssH * 0.56, r, 0, Math.PI * 2, true);
+          const center = view.irisCenter || [0.5, 0.55];
+          ctx.arc(cssW * clamp(center[0], 0, 1), cssH * clamp(center[1], 0, 1), r, 0, Math.PI * 2, true);
           ctx.fill('evenodd');
         } else {
           ctx.globalAlpha = cover;
@@ -297,6 +382,9 @@ export function createCutsceneView({
         ctx.globalAlpha = 1;
       }
     }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawWalkEffects(view, cssW, cssH);
+    drawCalendarFlip(view, cssW, cssH);
     drawZzz(view);
     drawCaption(view);
     if (view.card && view.cardAlpha > 0.01) drawCard(view);

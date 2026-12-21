@@ -110,7 +110,8 @@ export function createDiorama(theme, { sheet = null } = {}) {
     tex = {
       floor: floorTexture(P), rug: rugTexture(P), ceiling: ceilingTexture(P),
       left: sideWallTexture(P, r, 'left'), right: sideWallTexture(P, r, 'right'),
-      backClosed: backWallTexture(P, r, false), backOpen: backWallTexture(P, r, true)
+      backClosed: backWallTexture(P, r, false), backOpen: backWallTexture(P, r, true),
+      calendarBacks: new Map(), calendarBase: ''
     };
     walls = { 0: { back: tex.backClosed }, 1: { back: tex.backOpen } };
   }
@@ -213,7 +214,8 @@ export function createDiorama(theme, { sheet = null } = {}) {
     const bedVariants = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((v) => make(bedSprite(P, v)));
     sprites = {
       bed: bedVariants,
-      nightstand: make(nightstandSprite(P)),
+      nightstand: make(nightstandSprite(P, true)),
+      nightstandOff: make(nightstandSprite(P, false)),
       table: make(tableSprite(P)),
       chest: make(chestSprite(P)),
       stove: make(stoveSprite(P)),
@@ -264,7 +266,7 @@ export function createDiorama(theme, { sheet = null } = {}) {
   }
 
   // ---- passes ----------------------------------------------------------------
-  function geometryPass(doorOpen) {
+  function geometryPass(doorOpen, calendar = null) {
     const c = cam, RW = room.width, RD = room.depth, RH = room.height;
     const F = c.focal, ox = c.px, oy = c.py, oz = c.pz;
     const rx = c.rx, ry = c.ry, rz = c.rz, ux = c.ux, uy = c.uy, uz = c.uz;
@@ -273,7 +275,23 @@ export function createDiorama(theme, { sheet = null } = {}) {
     const win = { x0: Math.round(room.window.x0 * T), x1: Math.round(room.window.x1 * T), y0: Math.round(room.window.y0 * T), y1: Math.round(room.window.y1 * T) };
     const door = { x0: Math.round(room.door.x0 * T), x1: Math.round(room.door.x1 * T), y1: Math.floor(room.door.height * T) };
     const rug = { x0: Math.round(room.rug.x0 * T), x1: Math.round(room.rug.x1 * T), z0: Math.round(room.rug.z0 * T), z1: Math.round(room.rug.z1 * T) };
-    const back = walls[doorOpen ? 1 : 0].back;
+    let back = walls[doorOpen ? 1 : 0].back;
+    if (calendar) {
+      const progress = clamp(Number(calendar.progress) || 0, 0, 1);
+      const step = Math.round(progress * 8);
+      const fromDay = Math.max(1, Math.floor(Number(calendar.fromDay) || 1));
+      const toDay = Math.max(1, Math.floor(Number(calendar.toDay) || fromDay + 1));
+      const base = `${doorOpen ? 1 : 0}:${fromDay}:${toDay}`;
+      if (tex.calendarBase !== base) {
+        tex.calendarBacks.clear();
+        tex.calendarBase = base;
+      }
+      const key = `${base}:${step}`;
+      if (!tex.calendarBacks.has(key)) {
+        tex.calendarBacks.set(key, backWallTexture(P, room, doorOpen, { fromDay, toDay, progress: step / 8 }));
+      }
+      back = tex.calendarBacks.get(key);
+    }
     const left = tex.left, right = tex.right, floorT = tex.floor, rugT = tex.rug, ceilT = tex.ceiling;
     const Dpx = RD * T;
     let i = 0;
@@ -499,15 +517,15 @@ export function createDiorama(theme, { sheet = null } = {}) {
   }
   buildLut();
 
-  function lightPass(look, t, dimAmount) {
-    const flick = 1 + 0.06 * Math.sin(t * 11.3) + 0.035 * Math.sin(t * 17.7 + 1.3);
-    const lampK = (look.lamp || 0) * 1.35 * flick;
+  function lightPass(look, t, dimAmount, lampDim = 0, reduced = false) {
+    const flick = reduced ? 1 : 1 + 0.06 * Math.sin(t * 11.3) + 0.035 * Math.sin(t * 17.7 + 1.3);
+    const lampK = (look.lamp || 0) * 1.35 * flick * (1 - clamp(Number(lampDim) || 0, 0, 1));
     const L = room.lamp || DEFAULT_ROOM.lamp, lx = L[0], ly = L[1], lz = L[2];
     const shaftK = look.shaft || 0;
     const sc = look.shaftColor === 'gold' ? LIGHT.gold : look.shaftColor === 'dusk' ? LIGHT.dusk : LIGHT.moon;
     const firePos = room.fire || DEFAULT_ROOM.fire;
-    const fireK = (look.fire != null ? look.fire : 1) * (look.lamp > 0.2 ? 0.85 : 0.65)
-      * (0.55 + 0.25 * Math.sin(t * 13.1) + 0.15 * Math.sin(t * 23.7));
+    const fireFlicker = reduced ? 0.7 : (0.55 + 0.25 * Math.sin(t * 13.1) + 0.15 * Math.sin(t * 23.7));
+    const fireK = (look.fire != null ? look.fire : 1) * (look.lamp > 0.2 ? 0.85 : 0.65) * fireFlicker;
     const fx = firePos[0], fy = firePos[1], fz = firePos[2];
     const wx0 = room.window.x0, wx1 = room.window.x1;
     const wyMid = (room.window.y0 + room.window.y1) / 2, wxMid = (wx0 + wx1) / 2;
@@ -588,7 +606,8 @@ export function createDiorama(theme, { sheet = null } = {}) {
     return idx >= LUT_SIZE ? LUT_SIZE - 1 : idx;
   }
 
-  function dustPass(look, t) {
+  function dustPass(look, t, reduced = false) {
+    if (reduced) return;
     const shaftK = look.shaft || 0;
     if (shaftK <= 0.02) return;
     const sc = look.shaftColor === 'gold' ? LIGHT.gold : LIGHT.moon;
@@ -637,7 +656,7 @@ export function createDiorama(theme, { sheet = null } = {}) {
     const clock = frame.clock || 0;
     buildSky(look, clock, weather);
     const doorOpen = !!frame.doorOpen;
-    geometryPass(doorOpen);
+    geometryPass(doorOpen, frame.calendar || null);
     skyPass(doorOpen, look);
     for (const sc of SHADOWS) drawShadow(sc[0], sc[1], sc[2], sc[3]);
     if (frame.doorOpen && frame.doorLight) drawShadow(5.35, 1.6, 0.5, 0.5, 0);
@@ -652,7 +671,7 @@ export function createDiorama(theme, { sheet = null } = {}) {
     push(sprites.stove, LAYOUT.stove[0], LAYOUT.stove[1]);
     const bedVariant = frame.bedVariant || 0;
     push(sprites.bed[bedVariant] || sprites.bed[0], LAYOUT.bed[0], LAYOUT.bed[1], { scaleMul: BED_SCALE });
-    push(sprites.nightstand, LAYOUT.nightstand[0], LAYOUT.nightstand[1]);
+    push(frame.lampLit === false ? sprites.nightstandOff : sprites.nightstand, LAYOUT.nightstand[0], LAYOUT.nightstand[1]);
     push(sprites.table, LAYOUT.table[0], LAYOUT.table[1]);
     push(sprites.chest, LAYOUT.chest[0], LAYOUT.chest[1]);
     push(sprites.plant, LAYOUT.plant[0], LAYOUT.plant[1]);
@@ -667,8 +686,8 @@ export function createDiorama(theme, { sheet = null } = {}) {
     }
     items.sort((a, b) => b.depth - a.depth);
     for (const it of items) drawBillboard(it.sprite, it.x, it.z, it.baseY, it.extra || {});
-    lightPass(look, clock, frame.dimAmount != null ? frame.dimAmount : 1);
-    dustPass(look, clock);
+    lightPass(look, clock, frame.dimAmount != null ? frame.dimAmount : 1, frame.lampDim || 0, !!frame.reduced);
+    dustPass(look, clock, !!frame.reduced);
     rgba32.set(out32);
     return imageData;
   }
@@ -832,14 +851,13 @@ export function createStage({ getState, onReady = () => {} } = {}) {
     const now = passed;
     const room = live.room || state0.room || DEFAULT_ROOM;
     const look = interior.look || null;
-    const segId = interior.shot || interior.segmentId || seg;
-    const timed = interior.time || {};
+    const timed = interior.timed || {};
     const elapsedInSeg = view.segmentElapsed ?? (view.elapsed - (timed.start || 0));
     const scene = {
       weather: live.weather || 'sun',
       hatOnHook: false, toolsDropped: false, bootsDropped: false,
       doorOpen: false, bedVariant: 0, farmer: null,
-      dimAmount: 1
+      dimAmount: 1, lampLit: true, lampDim: 0
     };
     // Per-shot staging. Cues drive the poses; everything is a pure function of
     // elapsed time so skipping and fast-forward land in the right pose.
@@ -866,7 +884,7 @@ export function createStage({ getState, onReady = () => {} } = {}) {
       }
     } else if (seg === 'bedCloseUp') {
       const segDur = Math.max(0.2, timed.dur || 1);
-      const tLocal = clamp(elapsedInSeg / segDur, 0.001, 1);
+      const tLocal = clamp(interior.tFixed != null ? interior.tFixed : elapsedInSeg / segDur, 0.001, 1);
       const lieAt = relCue(cues, 'lieDown', timed);
       const pullAt = relCue(cues, 'blanketPull', timed);
       const lampAt = relCue(cues, 'lampOff', timed);
@@ -874,19 +892,22 @@ export function createStage({ getState, onReady = () => {} } = {}) {
       else if (tLocal < pullAt) { scene.bedVariant = 1; }
       else if (tLocal < lampAt) { scene.bedVariant = 5; }
       else { scene.bedVariant = 8; }
-      scene.lampDim = tLocal >= lampAt;
+      scene.lampDim = tLocal >= lampAt ? 1 : 0;
+      scene.lampLit = scene.lampDim < 1;
     } else if (seg === 'highWide') {
       scene.doorOpen = !now('doorClose');
       scene.toolsDropped = now('dropTools');
       scene.bootsDropped = now('bootsOff');
+      scene.lampLit = now('lampOn');
+      scene.lampDim = scene.lampLit ? 0 : 1;
       if (now('stumble') && !now('bootsOff')) scene.farmer = { group: 'flop', pose: 'step', x: 5.2, z: 2.4 };
       else if (now('lampOn')) scene.farmer = { group: 'bedhead', pose: 'stand', x: 4.45, z: 1.95 };
       scene.bedVariant = 0;
     } else if (seg === 'flop') {
       scene.toolsDropped = true; scene.bootsDropped = true; scene.hatOnHook = true;
-      scene.lampLit = true;
+      scene.lampLit = true; scene.lampDim = 0;
       const segDur = Math.max(0.2, timed.dur || 1);
-      const tLocal = clamp(elapsedInSeg / segDur, 0.001, 1);
+      const tLocal = clamp(interior.tFixed != null ? interior.tFixed : elapsedInSeg / segDur, 0.001, 1);
       const yawnAt = relCue(cues, 'bigYawn', timed);
       const flopAt = relCue(cues, 'flop', timed);
       const bounceAt = relCue(cues, 'bedBounce', timed);
@@ -897,7 +918,7 @@ export function createStage({ getState, onReady = () => {} } = {}) {
       else scene.bedVariant = 8;
     } else if (seg === 'dawn') {
       const segDur = Math.max(0.2, timed.dur || 1);
-      const tLocal = clamp(elapsedInSeg / segDur, 0.001, 1);
+      const tLocal = clamp(interior.tFixed != null ? interior.tFixed : elapsedInSeg / segDur, 0.001, 1);
       const stirAt = relCue(cues, 'stir', timed) || relCue(cues, 'bedhead', timed);
       const stretchAt = relCue(cues, 'stretch', timed);
       const sitAt = relCue(cues, 'sitUp', timed);
@@ -916,7 +937,7 @@ export function createStage({ getState, onReady = () => {} } = {}) {
     } else if (seg === 'toDoor') {
       scene.bedVariant = 7;
       const segDur = Math.max(0.2, timed.dur || 1);
-      const tLocal = clamp(elapsedInSeg / segDur, 0.001, 1);
+      const tLocal = clamp(interior.tFixed != null ? interior.tFixed : elapsedInSeg / segDur, 0.001, 1);
       const openAt = relCue(cues, 'doorOpenBright', timed);
       scene.doorOpen = tLocal >= openAt;
       const k = clamp(tLocal / Math.max(0.05, openAt), 0, 1);
@@ -929,21 +950,27 @@ export function createStage({ getState, onReady = () => {} } = {}) {
       scene.bootsDropped = view.type === 'type2';
       scene.hatOnHook = view.type === 'type1';
       scene.lampLit = view.type === 'type2';
+      scene.lampDim = scene.lampLit ? 0 : 1;
       // Timelapse progress across the window segment drives the sky + calendar.
       const tl = interior.timelapse || null;
       scene.timelapse = tl ? clamp((view.segmentT - (tl.from || 0)) / Math.max(1e-6, (tl.to ?? 1) - (tl.from || 0)), 0, 1) : 0;
       scene.calendarFlip = tl ? scene.timelapse >= (tl.calendarFlip ?? 0.5) : false;
+      const flipAt = tl?.calendarFlip ?? 0.5;
+      const calendarProgress = clamp((scene.timelapse - (flipAt - 0.12)) / 0.24, 0, 1);
+      const nextDay = Math.max(1, Number(view.day?.day || live.dayNumber) || 1);
+      const fromDay = Math.max(1, Number(view.day?.previousDay) || nextDay - 1);
+      scene.calendar = { fromDay, toDay: nextDay, progress: calendarProgress };
     }
     const dayNum = live.dayNumber || 1;
     const frame = {
       width: lastW || 320, height: lastH || 180,
-      room, camera: interior.camera, look, t: view.segmentT, clock,
+      room, camera: interior.camera, look, t: interior.tFixed != null ? interior.tFixed : (view.reduced ? 1 : view.segmentT), clock,
       timelapse: scene.timelapse || 0, weather: scene.weather, day: dayNum,
       doorOpen: scene.doorOpen, hatOnHook: scene.hatOnHook,
       toolsDropped: scene.toolsDropped, bootsDropped: scene.bootsDropped,
       bedVariant: scene.bedVariant, farmer: scene.farmer,
       dimAmount: scene.dimAmount, reduced: !!view.reduced,
-      lampLit: scene.lampLit, calendarFlip: scene.calendarFlip
+      lampLit: scene.lampLit, lampDim: scene.lampDim, calendarFlip: scene.calendarFlip, calendar: scene.calendar
     };
     return frame;
   }
