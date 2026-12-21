@@ -83,7 +83,7 @@ export function createNewState(data, meta = {}) {
     activeTool: 0,
     selectedSeed: Object.keys(c.startingSeeds)[0],
     selectedFertilizer: 'basic',
-    flags: { tutorialDone: false }
+    flags: { tutorialDone: false, cutsceneOffer: 0 }
   };
 
   state.hotbar = defaultHotbar(data, state);

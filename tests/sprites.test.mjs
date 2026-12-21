@@ -519,9 +519,10 @@ eq(normalizeSettings({}, 420).zoom, 2, 'old settings on a phone get 2x');
 eq(normalizeSettings({ volume: 0.2, muted: true, ambient: false, reducedMotion: true }, 1280),
   {
     volume: 0.2, muted: true, ambient: false, reducedMotion: true,
-    zoom: 3, textSize: 'normal', touchMode: 'dpad', leftHanded: false, minimap: 'auto', renderQuality: 'normal'
+    zoom: 3, textSize: 'normal', touchMode: 'dpad', leftHanded: false, minimap: 'auto', renderQuality: 'normal',
+    cutsceneMode: 'full'
   },
-  'existing settings are kept and zoom, textSize, touch, minimap, and renderQuality defaults are added');
+  'existing settings are kept and zoom, textSize, touch, minimap, renderQuality and cutsceneMode defaults are added');
 eq(normalizeSettings({ volume: 0.2, muted: true, ambient: false, reducedMotion: false, zoom: 4 }, 420).zoom,
   4, 'a saved zoom always wins over the viewport default');
 eq(normalizeSettings({ zoom: 9 }, 1280).zoom, 3, 'an invalid saved zoom falls back to the default');

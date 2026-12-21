@@ -4,7 +4,13 @@
   "settings": {
     "shortOfferAfterSleeps": 5,
     "fastForward": 3,
-    "holdSkipSeconds": 0.45
+    "holdSkipSeconds": 0.45,
+    "off": {
+      "_note": "Short cutscenes = Off: a quick fade, sleep() once, wake in front of the door, day card. Same end state as Full.",
+      "fadeSeconds": 0.45,
+      "cardSeconds": 1.1,
+      "controlAt": 0.85
+    }
   },
   "wake": {
     "_note": "doorApproach: tile centre where the farmer stands to enter/sleep. wakePosition: where the farmer is placed, facing down, when the new day is applied. Both are walkable tiles in front of the house door at world tile (13, 12).",
@@ -181,7 +187,7 @@
         },
         {
           "id": "wide",
-          "dur": 1.6,
+          "dur": 1.5,
           "shortDur": 0.9,
           "state": "interior",
           "shot": "wide",
@@ -733,7 +739,7 @@
         },
         {
           "id": "toDoor",
-          "dur": 1.2,
+          "dur": 1.15,
           "shortDur": 0.7,
           "state": "exiting",
           "shot": "toDoor",
@@ -835,11 +841,11 @@
         },
         {
           "id": "outside",
-          "dur": 1.2,
+          "dur": 1.5,
           "shortDur": 0.9,
           "state": "finished",
           "camera": "world",
-          "sunken": "OUTSIDE: farmer steps out in front of the house, door swings shut, camera eases back to the follow camera, day card with the morning summary; control returns at 0.67 (12.4 s)",
+          "sunken": "OUTSIDE: farmer steps out in front of the house facing down, door swings shut, camera eases back to the follow camera, day card with the morning summary; control returns at 0.63 (12.4 s)",
           "cues": [
             {
               "at": 0.05,
@@ -857,10 +863,10 @@
             }
           ],
           "dayCard": {
-            "from": 0.12,
+            "from": 0.05,
             "to": 0.95
           },
-          "controlAt": 0.67
+          "controlAt": 0.63
         }
       ]
     },
@@ -904,7 +910,8 @@
           "end": 0.55
         },
         "condensedFadeSeconds": 1.4,
-        "caption": "Time to head home"
+        "caption": "Time to head home",
+        "shortWalkMult": 0.6
       },
       "after": {
         "_note": "Fixed interior + wake part, timed relative to the end of the walk. Total = leadIn + walk + after (8.6..9.0 s).",
@@ -1529,7 +1536,7 @@
             "shortDur": 0.8,
             "state": "finished",
             "camera": "world",
-            "sunken": "OUTSIDE: same wake-up end as Type 1, with a day card; control returns at 0.67 (14.2 s with a 5.0 s walk)",
+            "sunken": "OUTSIDE: same wake-up end as Type 1, facing down, with a day card; control returns at 0.85 (14.2 s with a capped 5.0 s walk)",
             "cues": [
               {
                 "at": 0.05,
@@ -1547,7 +1554,7 @@
               }
             ],
             "dayCard": {
-              "from": 0.12,
+              "from": 0.05,
               "to": 0.95
             },
             "controlAt": 0.85

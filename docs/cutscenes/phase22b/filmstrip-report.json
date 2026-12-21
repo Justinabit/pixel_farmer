@@ -1,0 +1,349 @@
+{
+  "generatedAt": "2026-12-21T02:17:02.419Z",
+  "step": 0.016666666666666666,
+  "sheets": [
+    "sheets/filmstrip-type1.png",
+    "sheets/filmstrip-type2.png",
+    "sheets/filmstrip-auto.png",
+    "sheets/filmstrip-off.png"
+  ],
+  "scenarios": [
+    {
+      "key": "type1",
+      "title": "Type 1 — Bedtime at home (Full, 12.95 s)",
+      "file": "filmstrip-type1.png",
+      "frames": [
+        {
+          "t": 0.2,
+          "seg": "panelClose",
+          "state": "entering",
+          "applied": false,
+          "day": 2
+        },
+        {
+          "t": 0.75,
+          "seg": "stepUp",
+          "state": "entering",
+          "applied": false,
+          "day": 2
+        },
+        {
+          "t": 1.35,
+          "seg": "irisIn",
+          "state": "entering",
+          "applied": false,
+          "day": 2
+        },
+        {
+          "t": 2.2,
+          "seg": "wide",
+          "state": "interior",
+          "applied": false,
+          "day": 2
+        },
+        {
+          "t": 3.2,
+          "seg": "wide",
+          "state": "interior",
+          "applied": false,
+          "day": 2
+        },
+        {
+          "t": 4.4,
+          "seg": "toBed",
+          "state": "interior",
+          "applied": false,
+          "day": 2
+        },
+        {
+          "t": 5.6,
+          "seg": "bedCloseUp",
+          "state": "interior",
+          "applied": false,
+          "day": 2
+        },
+        {
+          "t": 6.95,
+          "seg": "dip",
+          "state": "applying",
+          "applied": true,
+          "day": 3
+        },
+        {
+          "t": 8.4,
+          "seg": "window",
+          "state": "interior",
+          "applied": true,
+          "day": 3
+        },
+        {
+          "t": 9.6,
+          "seg": "dawn",
+          "state": "waking",
+          "applied": true,
+          "day": 3
+        },
+        {
+          "t": 10.9,
+          "seg": "toDoor",
+          "state": "exiting",
+          "applied": true,
+          "day": 3
+        },
+        {
+          "t": 12,
+          "seg": "outside",
+          "state": "finished",
+          "applied": true,
+          "day": 3
+        }
+      ]
+    },
+    {
+      "key": "type2",
+      "title": "Type 2 — Long way home (Full, from the village, 14.24 s)",
+      "file": "filmstrip-type2.png",
+      "frames": [
+        {
+          "t": 0.2,
+          "seg": "leadIn",
+          "state": "walkingHome",
+          "applied": false,
+          "day": 3
+        },
+        {
+          "t": 0.8,
+          "seg": "walk",
+          "state": "walkingHome",
+          "applied": false,
+          "day": 3
+        },
+        {
+          "t": 1.6,
+          "seg": "walk",
+          "state": "walkingHome",
+          "applied": false,
+          "day": 3
+        },
+        {
+          "t": 2.6,
+          "seg": "walk",
+          "state": "walkingHome",
+          "applied": false,
+          "day": 3
+        },
+        {
+          "t": 3.8,
+          "seg": "walk",
+          "state": "walkingHome",
+          "applied": false,
+          "day": 3
+        },
+        {
+          "t": 5.2,
+          "seg": "walk",
+          "state": "walkingHome",
+          "applied": false,
+          "day": 3
+        },
+        {
+          "t": 6.2,
+          "seg": "arrive",
+          "state": "entering",
+          "applied": false,
+          "day": 3
+        },
+        {
+          "t": 7.2,
+          "seg": "highWide",
+          "state": "interior",
+          "applied": false,
+          "day": 3
+        },
+        {
+          "t": 8.4,
+          "seg": "flop",
+          "state": "interior",
+          "applied": false,
+          "day": 3
+        },
+        {
+          "t": 9.7,
+          "seg": "window",
+          "state": "interior",
+          "applied": true,
+          "day": 4
+        },
+        {
+          "t": 11.2,
+          "seg": "dawn",
+          "state": "waking",
+          "applied": true,
+          "day": 4
+        },
+        {
+          "t": 13,
+          "seg": "toDoor",
+          "state": "exiting",
+          "applied": true,
+          "day": 4
+        }
+      ]
+    },
+    {
+      "key": "auto",
+      "title": "Forced 2:00 AM — condensed Type 2 (Full, 6.6 s)",
+      "file": "filmstrip-auto.png",
+      "frames": [
+        {
+          "t": 0.15,
+          "seg": "condensedWalk",
+          "state": "walkingHome",
+          "applied": false,
+          "day": 4
+        },
+        {
+          "t": 0.45,
+          "seg": "condensedWalk",
+          "state": "walkingHome",
+          "applied": false,
+          "day": 4
+        },
+        {
+          "t": 0.8,
+          "seg": "condensedWalk",
+          "state": "walkingHome",
+          "applied": false,
+          "day": 4
+        },
+        {
+          "t": 1.4,
+          "seg": "arrive",
+          "state": "entering",
+          "applied": false,
+          "day": 4
+        },
+        {
+          "t": 2.1,
+          "seg": "highWide",
+          "state": "interior",
+          "applied": false,
+          "day": 4
+        },
+        {
+          "t": 2.7,
+          "seg": "flop",
+          "state": "interior",
+          "applied": false,
+          "day": 4
+        },
+        {
+          "t": 3.2,
+          "seg": "flop",
+          "state": "interior",
+          "applied": false,
+          "day": 4
+        },
+        {
+          "t": 3.8,
+          "seg": "window",
+          "state": "interior",
+          "applied": true,
+          "day": 5
+        },
+        {
+          "t": 4.4,
+          "seg": "window",
+          "state": "interior",
+          "applied": true,
+          "day": 5
+        },
+        {
+          "t": 5.1,
+          "seg": "dawn",
+          "state": "waking",
+          "applied": true,
+          "day": 5
+        },
+        {
+          "t": 5.8,
+          "seg": "toDoor",
+          "state": "exiting",
+          "applied": true,
+          "day": 5
+        },
+        {
+          "t": 6.3,
+          "seg": "outside",
+          "state": "finished",
+          "applied": true,
+          "day": 5
+        }
+      ]
+    },
+    {
+      "key": "off",
+      "title": "Short cutscenes = Off (quick fade, 1.6 s)",
+      "file": "filmstrip-off.png",
+      "frames": [
+        {
+          "t": 0.1,
+          "seg": "offFade",
+          "state": "entering",
+          "applied": false,
+          "day": 5
+        },
+        {
+          "t": 0.25,
+          "seg": "offFade",
+          "state": "entering",
+          "applied": true,
+          "day": 6
+        },
+        {
+          "t": 0.45,
+          "seg": "offCard",
+          "state": "finished",
+          "applied": true,
+          "day": 6
+        },
+        {
+          "t": 0.6,
+          "seg": "offCard",
+          "state": "finished",
+          "applied": true,
+          "day": 6
+        },
+        {
+          "t": 0.85,
+          "seg": "offCard",
+          "state": "finished",
+          "applied": true,
+          "day": 6
+        },
+        {
+          "t": 1.1,
+          "seg": "offCard",
+          "state": "finished",
+          "applied": true,
+          "day": 6
+        },
+        {
+          "t": 1.3,
+          "seg": "offCard",
+          "state": "finished",
+          "applied": true,
+          "day": 6
+        },
+        {
+          "t": 1.5,
+          "seg": "offCard",
+          "state": "finished",
+          "applied": true,
+          "day": 6
+        }
+      ]
+    }
+  ],
+  "errors": []
+}

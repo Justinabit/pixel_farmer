@@ -149,7 +149,11 @@ export class Game {
     this.advanceToolAction(dt);
     this.advanceFishing(dt);
     if (Time.advanceClock(this.s, this.data, dt)) {
-      this.sleep(true);
+      // Phase 22: the host may route the forced 2:00 AM sleep through the
+      // cutscene director (condensed Type 2). Without the hook the old
+      // synchronous sleep(true) runs exactly as before.
+      if (typeof this.onAutoSleep === 'function') this.onAutoSleep();
+      else this.sleep(true);
       return;
     }
     this.autosaveTimer += dt;

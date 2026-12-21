@@ -177,10 +177,40 @@ export function createAudio(settings, win = typeof window !== 'undefined' ? wind
     ambientTimer = null;
   }
 
+  // Phase 22: the sleep cutscene ducks the overworld music (master gain x0.3
+  // and the ambient arpeggio paused) and restores exactly the user's volume.
+  let ducked = false;
   function applyVolume() {
-    if (master) master.gain.value = settings.muted ? 0 : settings.volume * 0.5;
+    if (master) master.gain.value = settings.muted ? 0 : settings.volume * 0.5 * (ducked ? 0.3 : 1);
   }
   function setVolume(v) { settings.volume = Math.max(0, Math.min(1, v)); applyVolume(); }
+  function duck(on) {
+    const next = !!on;
+    if (next === ducked) return;
+    ducked = next;
+    applyVolume();
+    if (ducked || backgroundPaused || !settings.ambient || settings.muted || settings.volume <= 0) return;
+    // The overworld arpeggio comes back once the cutscene is over.
+    try { if (ctx && ctx.state === 'running') startAmbient(); } catch { /* audio is optional */ }
+  }
+  // Phase 22 placeholder cues: mapped onto the existing synth table until the
+  // original cutscene sounds land in 22F.
+  const CUTSCENE_SOUNDS = {
+    panelClose: 'click', doorOpen: 'chop', doorClose: 'till', bedCreak: 'till',
+    lampClick: 'click', cloth: 'pickup', blanket: 'pickup', paper: 'pickup',
+    whoosh: 'scythe', rooster: 'levelup', birds: 'forage', nightAmbience: 'water',
+    stepGrass: 'pickup', stepDirt: 'pickup', stepWood: 'pickup', clatter: 'mine', bedSpring: 'treeLand'
+  };
+  function playCutscene(name) {
+    if (!name || backgroundPaused || settings.muted || settings.volume <= 0) return;
+    try {
+      const c = ensure();
+      if (!c) return;
+      if (name === 'nightAmbience') return; // ambience ducking already covers this in 22B
+      const mapped = CUTSCENE_SOUNDS[name] || (sfx[name] ? name : null);
+      if (mapped) (sfx[mapped] || sfx.click)();
+    } catch (err) { console.warn('[PixelFarmer] audio unavailable', err); }
+  }
   function setMuted(m) {
     settings.muted = !!m;
     applyVolume();
@@ -202,7 +232,7 @@ export function createAudio(settings, win = typeof window !== 'undefined' ? wind
   }
 
   return {
-    play, setVolume, setMuted, setAmbient, startAmbient, stopAmbient,
+    play, setVolume, setMuted, setAmbient, startAmbient, stopAmbient, duck, playCutscene,
     ensure, unlock, suspend, resume,
     isUnlocked: () => unlocked,
     isSuspended: () => backgroundPaused
