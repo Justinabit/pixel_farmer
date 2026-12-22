@@ -16,8 +16,9 @@ Play on desktop, phone, or tablet — right in the browser or installed offline 
 - **Original item art:** an 80-icon, 32×32 atlas covers every inventory ID, including Egg/Milk, distinctive rod tiers, and species-specific fish; an offline quality review checks palette, transparency, framing, centering and duplicate pixels.
 - **Seasonal Festivals:** on Day 14 of each season the village-square festival booth opens — bring the season's entry (turnips, fish, potatoes or forage) for gold plus a bonus, once per festival day. The valley also expands to 96x64 with hidden lakes, exploration roads and two endgame fields that cost gold plus materials.
 - **Hire Helper:** the Market's Staff tab (with Hilltop Meadow) hires a farmhand who waters, harvests and clears weeds & branches on your fields in real time for 2,000g a day — paid at each sleep, and they leave kindly if you can't pay. Their drops land on the ground for you to collect.
+- **Sleep cutscenes:** going to sleep plays a short HD-2D cinematic — a real perspective farmhouse interior (raycast room in Canvas 2D, pixel-art furniture and farmer, flickering lamp, moon and dawn light, a live night sky through the window) — with Type 1 "Bedtime at home" from the bed and Type 2 "Long way home" from anywhere on the farm, a condensed 2:00 AM version, and **Full / Short / Off** in Settings. Skip with Esc / Space / Enter or the button (hold for 3x); the day still advances once and autosaves at the blink dip.
 - **Mobile & tablet ready:** compact HUD, swipe/arrow-paged hotbar, `100dvh` safe-area layout, transparent floating landscape touch overlay, choice of **D-pad** or **floating thumb joystick**, left-handed layout swap, auto-hiding minimap toggle, and fullscreen button where supported.
-- **Offline PWA:** installs via Web App Manifest and precaches all 106 runtime assets (including the self-hosted `Pixelify Sans` font — zero external requests). Prompts **Update ready - reload** cleanly when a new version arrives without losing saves.
+- **Offline PWA:** installs via Web App Manifest and precaches all 114 runtime assets (including the self-hosted `Pixelify Sans` font — zero external requests). Prompts **Update ready - reload** cleanly when a new version arrives without losing saves.
 - **Local saves with backup & import:** three slots stored in `localStorage`, automatic save on Pause, tab hide, sleep, and exit, JSON file download and copy/paste export/import with validation and overwrite confirmation, persistent storage request (`navigator.storage.persist()`), and clear warnings when storage is full or blocked.
 - **Save safety (versioned saves):** every save carries a `saveVersion` upgraded through a migration pipeline on load; saves from a newer build are refused with a clear message instead of being overwritten; a one-slot **"last good" rollback copy** is kept automatically before any migration or import; older saves always keep loading.
 - **Privacy-first diagnostics:** a local log of the last 20 errors (never save contents), a **Copy debug info** button on the crash screen (version, browser, screen size, recent errors), a prefilled **Report a bug / feedback** GitHub issue link, an **About / Privacy** panel, and a one-time **What's new** notice after updates. No analytics, no crash reporting, no third-party requests — nothing ever leaves the device.
@@ -69,7 +70,7 @@ Set `PORT` to change the port (for example, `PORT=8080 npm start`).
 ## Testing & verification
 
 ```bash
-npm test                          # 27 headless Node test suites (zero dependencies)
+npm test                          # 31 headless Node test suites (zero dependencies)
 node tools/contrast-audit.mjs     # verifies 48 WCAG AA palette pairs
 node tools/phase20-item-samples.mjs # regenerate the approved native/4x master-sample preview
 node tools/item-atlas.mjs         # rebuild the 80-icon atlas and Phase 20 quality review
@@ -86,6 +87,9 @@ PLAYWRIGHT_DIR=/tmp/pw node tools/phase11-audit.mjs   # guest flow, backup/impor
 PLAYWRIGHT_DIR=/tmp/pw node tools/phase12-audit.mjs   # 4x CPU throttle perf, DPR cap, crash screen & a11y
 PLAYWRIGHT_DIR=/tmp/pw node tools/phase14-audit.mjs   # save migration & rollback, what's new, About/Privacy, feedback link, crash debug info (5 viewports)
 PLAYWRIGHT_DIR=/tmp/pw node tools/soak-test.mjs       # 10-minute memory/DOM/listener soak test
+PLAYWRIGHT_DIR=/tmp/pw node tools/cutscene-e2e.mjs --screenshots docs/cutscenes/phase22c/e2e  # sleep cutscene flow at 4 viewports
+PLAYWRIGHT_DIR=/tmp/pw node tools/cutscene-filmstrip.mjs   # regenerate the cutscene contact sheets
+PLAYWRIGHT_DIR=/tmp/pw node tools/cutscene-stills.mjs      # render the 4 interior look stills (1280x720)
 ```
 
 ### If item art looks stale
@@ -146,11 +150,11 @@ pixel_farmer/
 │   ├── theme.css              # @theme + :root palette (ONLY file with literal colors) & font scale
 │   ├── ui-icons.css           # Token-only pixel UI icons & 32px item sprite sheet helpers
 │   └── main.css               # Responsive desktop/mobile/tablet layout & accessibility styles
-├── data/                      # All gameplay balance & content (config, crops, items, levels, npcs, rebirth)
+├── data/                      # All gameplay balance & content (config, crops, items, levels, npcs, rebirth, cutscenes)
 ├── assets/
 │   ├── fonts/                 # Self-hosted Pixelify Sans (.woff2/.woff) + OFL-LICENSE.txt
 │   ├── icons/                 # Favicon, Apple touch icon, 192/512/maskable PWA icons, OG preview
-│   └── sprites/               # farmer*.png, npc_*.png, items.png & items.json (78 32x32 item-atlas entries)
+│   └── sprites/               # farmer*.png (incl. sleep sheet), npc_*.png, items.png & items.json (80 32x32 item-atlas entries)
 ├── src/
 │   ├── main.js                # Bootstrap, fixed-timestep loop, lifecycle hooks & crash handler
 │   ├── game.js / state.js     # DOM-free simulation core & state migration/sanitization
@@ -159,10 +163,12 @@ pixel_farmer/
 │   ├── ui.js / screens.js     # HUD, 9-slot hotbar, modals, focus trap & start/slot screens
 │   ├── input.js / renderer.js # Keyboard/mouse/touch input & integer-scaled Canvas 2D renderer
 │   ├── art/                   # Procedural & sprite-sheet art modules, view scaling & DPR cap
+│   ├── cutscene/              # Sleep cutscene: projection, director, walk planner, view overlay & HD-2D room diorama
 │   └── systems/               # Pure DOM-free gameplay systems (15 modules)
-├── tests/                     # 25 headless Node assertion suites
+├── tests/                     # 31 headless Node assertion suites
 ├── tools/                     # Smoke, item-art, mobile, PWA, contrast, readability, soak & art generators
-└── docs/screenshots/          # Historical phase verification screenshots & sample sheets
+├── docs/screenshots/          # Historical phase verification screenshots & sample sheets
+└── docs/cutscenes/            # Phase 22 cutscene design, look stills, filmstrips & E2E captures
 ```
 
 ### Architecture notes

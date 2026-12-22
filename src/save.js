@@ -412,6 +412,11 @@ export function isValidMinimapMode(v) { return MINIMAP_MODES.includes(v); }
 export const RENDER_QUALITIES = Object.freeze(['normal', 'low']);
 export function isValidRenderQuality(v) { return RENDER_QUALITIES.includes(v); }
 
+// Phase 22: sleep cutscene length. Full = every shot, Short = trimmed timings,
+// Off = a quick fade that still sleeps and wakes in front of the door.
+export const CUTSCENE_MODES = Object.freeze(['full', 'short', 'off']);
+export function isValidCutsceneMode(v) { return CUTSCENE_MODES.includes(v); }
+
 /** Minimap is hidden by default on small phone-sized screens (< 768px wide or < 520px tall). */
 export function resolveMinimapVisible(mode, width = viewportWidth(), height = viewportHeight()) {
   if (mode === 'on') return true;
@@ -428,7 +433,8 @@ const DEFAULT_SETTINGS = {
   touchMode: 'dpad',
   leftHanded: false,
   minimap: 'auto',
-  renderQuality: 'normal'
+  renderQuality: 'normal',
+  cutsceneMode: 'full'
 };
 
 function viewportWidth() {
@@ -447,6 +453,7 @@ export function normalizeSettings(raw, width = viewportWidth()) {
   out.leftHanded = Boolean(out.leftHanded);
   out.minimap = isValidMinimapMode(out.minimap) ? out.minimap : 'auto';
   out.renderQuality = isValidRenderQuality(out.renderQuality) ? out.renderQuality : 'normal';
+  out.cutsceneMode = isValidCutsceneMode(out.cutsceneMode) ? out.cutsceneMode : 'full';
   return out;
 }
 

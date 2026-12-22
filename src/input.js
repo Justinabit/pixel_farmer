@@ -49,7 +49,7 @@ export function joystickVector(dx, dy, maxRadius = JOYSTICK_MAX_RADIUS) {
   return { x: nx * mag, y: ny * mag, px: nx * clamped, py: ny * clamped };
 }
 
-export function createInput({ getGame, getUI, getRenderer, getSettings }) {
+export function createInput({ getGame, getUI, getRenderer, getSettings, getCutscene }) {
   const keys = new Set();
   const touch = { x: 0, y: 0 };
   let dpadEl = null;
@@ -105,7 +105,20 @@ export function createInput({ getGame, getUI, getRenderer, getSettings }) {
     if (tile) g.requestInteractAt(tile.x, tile.y);
   }
 
+  const SKIP_KEYS = new Set(['Escape', 'Space', 'Enter', 'NumpadEnter']);
   on(window, 'keydown', (e) => {
+    const dir = getCutscene?.();
+    if (dir?.active) {
+      // Phase 22: Skip keys are handled BEFORE the panel/input guards.
+      if (SKIP_KEYS.has(e.code)) {
+        e.preventDefault();
+        if (!e.repeat) dir.pressSkip();
+        return;
+      }
+      if (e.code === 'KeyF' && !e.repeat) { e.preventDefault(); dir.skip(); return; }
+      e.preventDefault();
+      return;
+    }
     const ui = getUI();
     const g = getGame();
     if (!ui || !g) return;
@@ -152,7 +165,10 @@ export function createInput({ getGame, getUI, getRenderer, getSettings }) {
     }
   });
 
-  on(window, 'keyup', (e) => { keys.delete(e.code); });
+  on(window, 'keyup', (e) => {
+    keys.delete(e.code);
+    if (SKIP_KEYS.has(e.code)) getCutscene?.()?.releaseSkip?.();
+  });
   on(window, 'blur', () => { keys.clear(); canvasTap = null; clearDpad(); clearJoystick(); });
 
   function attachCanvas(canvas) {

@@ -139,6 +139,7 @@ export function sheetWarning(reason, src = FARMER_SHEET.src) {
   const fallback = name === 'items.png' ? 'using CSS and procedural item fallbacks'
     : name.startsWith('npc_') ? 'drawing the built-in villager instead'
     : name === 'farmer_tools.png' ? 'drawing the built-in tool poses instead'
+    : name === 'farmer_sleep.png' ? 'drawing the built-in sleep poses instead'
     : name === 'farmer_idle.png'
     ? 'using the walk sheet for idle poses' : 'drawing the built-in farmer instead';
   return `[PixelFarmer] ${name} ${reason}; ${fallback}.`;

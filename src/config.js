@@ -15,7 +15,8 @@ const FILES = {
   helper: '../data/helper.json',
   animals: '../data/animals.json',
   festivals: '../data/festivals.json',
-  whatsnew: '../data/whatsnew.json'
+  whatsnew: '../data/whatsnew.json',
+  cutscenes: '../data/cutscenes.json'
 };
 
 export async function loadData() {
@@ -73,6 +74,9 @@ export function buildData(raw) {
     // Phase 17 festival tables (data/festivals.json). Optional for older
     // tooling: an empty-but-shaped default keeps every helper safe.
     festivals: deepClone(raw.festivals || { dayOfMonth: 14, seasons: [] }),
+    // Phase 22 sleep cutscene timelines. Older tooling/tests may build without
+    // the file: null means the legacy instant sleep (no cutscene).
+    cutscenes: raw.cutscenes ? deepClone(raw.cutscenes) : null,
 
     // Curated "What's new" highlights (data/whatsnew.json -> entries array).
     whatsnew: deepClone(Array.isArray(raw.whatsnew?.entries)

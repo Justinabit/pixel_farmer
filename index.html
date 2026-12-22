@@ -235,6 +235,13 @@
     <button class="btn small primary" type="button" data-action="dismiss-save-reminder">Got it</button>
   </div>
 
+  <div id="cutscene-layer" class="cutscene-layer hidden" role="dialog" aria-modal="true" aria-label="Sleep cutscene" aria-live="polite">
+    <canvas id="cutscene-canvas" aria-hidden="true"></canvas>
+    <div id="cutscene-card" class="cutscene-card" hidden></div>
+    <div class="cutscene-controls">
+      <button id="cutscene-skip" class="btn cutscene-skip" type="button" data-cutscene-action="skip">Skip<small>hold for 3x</small></button>
+    </div>
+  </div>
   <div id="panel-layer" class="hidden"></div>
   <div id="toast-layer" role="region" aria-label="Notifications" aria-live="polite"></div>
   <div id="update-banner" class="hidden" role="status" aria-live="polite">

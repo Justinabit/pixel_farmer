@@ -2,6 +2,16 @@
  "_note": "Curated 'What's new' highlights shown once after an update (src/whatsnew.js). Keep entries in sync with CHANGELOG.md.",
  "entries": [
   {
+   "version": "1.9.0",
+   "title": "Sleep cutscenes",
+   "highlights": [
+    "Going to sleep now plays a short cinematic: the farmer heads home, hangs the hat, climbs into bed as the lamp clicks off, and sleeps through a window time-lapse until dawn.",
+    "Every interior shot is a Canvas 2D HD-2D room — real perspective, pixel-art furniture, a flickering lamp, moon and dawn light, and a live night sky (stars, clouds, rain and snow) through the window and open door.",
+    "Menu → Settings → Sleep cutscenes picks Full, Short or Off. Skip with Esc / Space / Enter or the button (hold to fast-forward 3x). A forced 2:00 AM sleep plays a condensed version.",
+    "Sleeping works exactly as before: the day still advances once, autosave happens at the blink dip, and the morning toasts and day card arrive when control returns."
+   ]
+  },
+  {
    "version": "1.7.1",
    "title": "Fresh item art",
    "highlights": [

@@ -4,6 +4,26 @@
 // =============================================================================
 
 import { esc, clamp, formatMoney, formatClock } from './util.js';
+
+/**
+ * True when the farmer is standing at the farmhouse bed station (the panel was
+ * opened by interacting with the bed), so Sleep plays the "Bedtime at home"
+ * cutscene instead of the walk-home one. Works with or without cutscene data.
+ */
+export function isAtBedStation(game, nearBedDistance = 2.2) {
+  if (!game?.s?.player) return false;
+  const bed = (game.data?.stations || []).find((st) => st.id === 'bed');
+  if (!bed) return false;
+  const p = game.s.player;
+  const px = Math.floor(p.x), py = Math.floor(p.y);
+  if (bed.tiles.some(([tx, ty]) => tx === px && ty === py)) return true;
+  const bedCfg = game.data?.cutscenes?.triggers?.bedStationCenter;
+  const [bx, by] = bedCfg || [bed.tiles.reduce((a, [x]) => a + x, 0) / bed.tiles.length + 0.5, bed.tiles[0][1] + 0.5];
+  const r = Number.isFinite(nearBedDistance) ? nearBedDistance : 2.2;
+  if (Math.hypot(p.x - bx, p.y - by) <= r) return true;
+  // Standing in the house doorway row also counts as "at the bed".
+  return bed.tiles.some(([tx, ty]) => tx === px && Math.abs(ty - py) === 1);
+}
 import { THEME_TOKENS } from './theme.js';
 import * as Time from './systems/time.js';
 import * as Leveling from './systems/leveling.js';
@@ -20,7 +40,7 @@ import {worldItemId} from './art/items.js';
 import { APP_VERSION } from './version.js';
 import { ZOOM_STEPS, isValidZoom } from './art/view.js';
 import {
-  isValidTextSize, isValidTouchMode, isValidMinimapMode, isValidRenderQuality, resolveMinimapVisible,
+  isValidTextSize, isValidTouchMode, isValidMinimapMode, isValidRenderQuality, isValidCutsceneMode, resolveMinimapVisible,
   getLastStorageError, hasSeenLocalSaveReminder, markLocalSaveReminderSeen,
   serializeSave, validateSaveText, saveExportFilename, downloadTextFile, copyTextToClipboard
 } from './save.js';
@@ -51,6 +71,11 @@ const MINIMAP_OPTIONS = [
 const QUALITY_OPTIONS = [
   ['normal', 'Normal'],
   ['low', 'Low']
+];
+const CUTSCENE_OPTIONS = [
+  ['full', 'Full'],
+  ['short', 'Short'],
+  ['off', 'Off']
 ];
 
 export function isFullscreenSupported() {
@@ -87,6 +112,15 @@ export function qualityControlsHTML(settings = {}) {
   }).join('')}</div>`;
 }
 
+/** Sleep cutscene length buttons for settings (Full / Short / Off). */
+export function cutsceneControlsHTML(settings = {}) {
+  const current = isValidCutsceneMode(settings.cutsceneMode) ? settings.cutsceneMode : 'full';
+  return `<div class="zoom-group" role="group" aria-label="Short cutscenes">${CUTSCENE_OPTIONS.map(([id, label]) => {
+    const active = current === id;
+    return `<button class="btn small${active ? ' primary' : ''}" type="button" data-action="set-cutscene" data-mode="${id}" aria-pressed="${active ? 'true' : 'false'}">${label}</button>`;
+  }).join('')}</div>`;
+}
+
 /** Text size buttons for pause menu & settings (exported so it can be tested). */
 export function textSizeControlsHTML(settings = {}) {
   const current = isValidTextSize(settings.textSize) ? settings.textSize : 'normal';
@@ -108,7 +142,7 @@ const swatch = (t) => `<span class="swatch" style="background:var(${token(t)})">
 
 export function createUI({
   getGame, settings, audio, pwa, onSave, onLogout, onOpenSlots, onImportSave,
-  getSlotInfo, isGuest, onSettingsChange, setInputEnabled
+  getSlotInfo, isGuest, onSettingsChange, setInputEnabled, onSleepRequest, onCutsceneOffer, onCutsceneNotice
 }) {
   const $ = (id) => document.getElementById(id);
   const panelLayer = $('panel-layer');
@@ -449,7 +483,8 @@ export function createUI({
       case 'whatsnew': return whatsnewHTML(p.entries);
       case 'levelup': return levelupHTML(p.info);
       case 'rebirth': return rebirthHTML(g);
-      case 'sleep': return sleepHTML(g);
+      case 'sleep': return sleepHTML(g, !!p.fromBed);
+      case 'cutscene-offer': return cutsceneOfferHTML(p);
       case 'logout': return logoutHTML();
       case 'confirm': return confirmHTML(p);
       case 'sprinklerPrompt': return sprinklerPromptHTML(g, p);
@@ -1112,7 +1147,8 @@ export function createUI({
           <input type="checkbox" data-input="leftHanded" ${settings.leftHanded ? 'checked' : ''} /></label>
         <div class="setting"><span>Minimap</span>${minimapControlsHTML(settings)}</div>
         <div class="setting"><span>Render quality</span>${qualityControlsHTML(settings)}</div>
-        <p class="hint-line">Low quality trims weather/ambient particles and lowers canvas scaling to save battery on older phones. Floating joystick appears wherever your thumb drags on the movement side of the screen (quick taps still interact with tiles).</p>
+        <div class="setting"><span>Sleep cutscenes</span>${cutsceneControlsHTML(settings)}</div>
+        <p class="hint-line">Low quality trims weather/ambient particles and lowers canvas scaling to save battery on older phones. Floating joystick appears wherever your thumb drags on the movement side of the screen (quick taps still interact with tiles). Sleep cutscenes: Full plays every shot, Short trims the timings, Off skips straight to morning.</p>
       </div>` + foot(`<button class="btn" type="button" data-action="open-panel" data-panel="pause">Back to menu</button>
         <button class="btn primary" type="button" data-action="close-panel">Done</button>`);
   }
@@ -1208,7 +1244,7 @@ export function createUI({
         <button class="btn danger" data-action="rebirth-confirm">Yes, start a new life</button>`);
   }
 
-  function sleepHTML(g) {
+  function sleepHTML(g, fromBed = false) {
     const s = g.s;
     const watered = s.tiles.filter((t) => t.crop && t.watered).length;
     const planted = s.tiles.filter((t) => t.crop).length;
@@ -1218,7 +1254,18 @@ export function createUI({
         <div class="pill-row"><span class="pill">${planted} crops planted</span><span class="pill">${watered} watered today</span>
           <span class="pill">${Math.round(s.stamina)} energy</span></div>
       </div>` + foot(`<button class="btn" data-action="close-panel">Not yet</button>
-        <button class="btn primary" data-action="sleep">Sleep until morning</button>`);
+        <button class="btn primary" data-action="sleep" data-from-bed="${fromBed ? '1' : '0'}">Sleep until morning</button>`);
+  }
+
+  // Phase 22: offered once after the 5th sleep so the long cutscenes stay optional.
+  function cutsceneOfferHTML(p) {
+    const current = isValidCutsceneMode(settings.cutsceneMode) ? settings.cutsceneMode : 'full';
+    return head('Short cutscenes?', 'You can change this anytime in Settings') + `
+      <div class="panel-body">
+        <p class="hint-line">Bedtime plays a short cutscene every night. Keep it short or turn it off — the sleep itself works exactly the same.</p>
+        <div class="setting"><span>Sleep cutscenes</span>${cutsceneControlsHTML(settings)}</div>
+        <p class="hint-line">Current: ${current === 'off' ? 'Off — a quick fade' : current === 'short' ? 'Short — trimmed timings' : 'Full — every shot'}.</p>
+      </div>` + foot(`<button class="btn primary" data-action="cutscene-offer-accept" data-payload="${esc(JSON.stringify(p.entry || {}))}">Continue</button>`);
   }
 
   function logoutHTML() {
@@ -1369,6 +1416,9 @@ export function createUI({
     if (name === 'backup') { backupStatus = { text: '', error: false }; pendingImport = null; }
     if (name === 'pause') onSave?.(true);
     stack = [{ name, ...extra }];
+    if (name === 'sleep' && extra.fromBed === undefined) {
+      stack[0].fromBed = isAtBedStation(getGame());
+    }
     renderPanels();
   }
   function closePanel() {
@@ -1648,7 +1698,13 @@ export function createUI({
       case 'compost': g.compostCrop(d.id, Number(d.qty)); break;
       case 'collect-compost': g.collectCompost(); break;
       case 'deliver-request': g.completeRequest(d.id); break;
-      case 'sleep': closePanel(); g.sleep(); return;
+      case 'sleep': {
+        const fromBed = d.fromBed === '1';
+        closePanel();
+        if (onSleepRequest) onSleepRequest({ fromBed, auto: false });
+        else g.sleep();
+        return;
+      }
       case 'save': onSave?.(false); if (stack.length) renderPanels(); return;
       case 'open-slots':
         stack = [];
@@ -1764,6 +1820,20 @@ export function createUI({
         settings.renderQuality = d.quality;
         onSettingsChange?.();
         renderPanels();
+        return;
+      }
+      case 'set-cutscene': {
+        if (!isValidCutsceneMode(d.mode)) return;
+        settings.cutsceneMode = d.mode;
+        onSettingsChange?.();
+        renderPanels();
+        return;
+      }
+      case 'cutscene-offer-accept': {
+        let payload = {};
+        try { payload = JSON.parse(d.payload || '{}'); } catch { payload = {}; }
+        closePanel();
+        onCutsceneOffer?.(payload);
         return;
       }
       case 'toggle-minimap': {
@@ -2041,6 +2111,8 @@ export function createUI({
   return {
     refresh, refreshClock, syncLayoutUI, toast, showBanner, openPanel, closePanel, togglePanel,
     pushPanel, handleEscape, isPanelOpen, showLevelUp, showDialogue, showConfirm, showSprinklerPrompt, showDay,
-    showWhatsNew, renderPanels, showSaveReminderIfNeeded, syncFishing, refreshTheme: () => { if (stack.length) renderPanels(); }
+    showWhatsNew, renderPanels, showSaveReminderIfNeeded, syncFishing, refreshTheme: () => { if (stack.length) renderPanels(); },
+    showCutsceneOffer: (payload) => openPanel('cutscene-offer', { entry: payload || {} }),
+    isPanelLayerOpen: () => stack.length > 0
   };
 }

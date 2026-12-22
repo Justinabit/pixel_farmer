@@ -1,6 +1,6 @@
 // Offline precache service worker for Pixel Farmer.
 // Keep CACHE_VERSION synced with package.json (tests/pwa.test.mjs enforces this).
-const CACHE_VERSION = '1.7.1';
+const CACHE_VERSION = '1.9.0';
 const CACHE_PREFIX = 'pixel-farmer-v';
 const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 
@@ -22,6 +22,7 @@ const PRECACHE_URLS = [
   './data/helper.json',
   './data/rebirth.json',
   './data/whatsnew.json',
+  './data/cutscenes.json',
   './src/art/buildings.js',
   './src/art/characters.js',
   './src/art/crop-samples.js',
@@ -49,6 +50,12 @@ const PRECACHE_URLS = [
   './src/audio.js',
   './src/auth.js',
   './src/config.js',
+  './src/cutscene/director.js',
+  './src/cutscene/projection.js',
+  './src/cutscene/view.js',
+  './src/cutscene/room.js',
+  './src/cutscene/room-art.js',
+  './src/cutscene/walk.js',
   './src/errors.js',
   './src/game.js',
   './src/homepage.js',
@@ -106,6 +113,7 @@ const PRECACHE_URLS = [
   './assets/sprites/farmer_idle.png',
   './assets/sprites/farmer_tools.png',
   './assets/sprites/farmer_fishing.png',
+  './assets/sprites/farmer_sleep.png',
   './assets/sprites/items.json',
   './assets/sprites/items.png',
   './assets/sprites/npc_fen.png',
