@@ -32,7 +32,7 @@ import {
 import {
   SLEEP_SHEET, SLEEP_POSES, sleepPalette, floorTexture, rugTexture, backWallTexture, sideWallTexture,
   ceilingTexture, bedSprite, nightstandSprite, tableSprite, chestSprite, stoveSprite, plantSprite,
-  sleepFrame
+  sleepFrame, calendarWallTexture
 } from './room-art.js';
 
 const T = 16; // art pixels per farm tile
@@ -275,7 +275,8 @@ export function createDiorama(theme, { sheet = null } = {}) {
     const win = { x0: Math.round(room.window.x0 * T), x1: Math.round(room.window.x1 * T), y0: Math.round(room.window.y0 * T), y1: Math.round(room.window.y1 * T) };
     const door = { x0: Math.round(room.door.x0 * T), x1: Math.round(room.door.x1 * T), y1: Math.floor(room.door.height * T) };
     const rug = { x0: Math.round(room.rug.x0 * T), x1: Math.round(room.rug.x1 * T), z0: Math.round(room.rug.z0 * T), z1: Math.round(room.rug.z1 * T) };
-    let back = walls[doorOpen ? 1 : 0].back;
+    const baseBack = walls[doorOpen ? 1 : 0].back;
+    let back = baseBack;
     if (calendar) {
       const progress = clamp(Number(calendar.progress) || 0, 0, 1);
       const step = Math.round(progress * 8);
@@ -288,7 +289,13 @@ export function createDiorama(theme, { sheet = null } = {}) {
       }
       const key = `${base}:${step}`;
       if (!tex.calendarBacks.has(key)) {
-        tex.calendarBacks.set(key, backWallTexture(P, room, doorOpen, { fromDay, toDay, progress: step / 8 }));
+        const layer = calendarWallTexture(P, room, { fromDay, toDay, progress: step / 8 });
+        const data = new Uint32Array(baseBack.data);
+        for (let y = 0; y < layer.h; y++) {
+          const src = y * layer.w, dst = (layer.y0 + y) * baseBack.w + layer.x0;
+          for (let x = 0; x < layer.w; x++) if (layer.data[src + x] !== 0) data[dst + x] = layer.data[src + x];
+        }
+        tex.calendarBacks.set(key, { w: baseBack.w, h: baseBack.h, data });
       }
       back = tex.calendarBacks.get(key);
     }
@@ -606,6 +613,20 @@ export function createDiorama(theme, { sheet = null } = {}) {
     return idx >= LUT_SIZE ? LUT_SIZE - 1 : idx;
   }
 
+  // Low-quality phones keep the authored ambient colour grade but omit the
+  // per-pixel point-light/shaft/focus math. Silhouettes, shadows, lamp sprites
+  // and all choreography remain intact; the expensive full shader is retained
+  // for Normal quality.
+  function lowQualityLightPass(look) {
+    const ri = lutIdx(look.amb[0]), gi = lutIdx(look.amb[1]), bi = lutIdx(look.amb[2]);
+    for (let i = 0; i < out32.length; i++) {
+      if (surfA[i] === 0) continue;
+      const c = out32[i];
+      out32[i] = (255 << 24) | (lut[bi * 256 + ((c >> 16) & 255)] << 16)
+        | (lut[gi * 256 + ((c >> 8) & 255)] << 8) | lut[ri * 256 + (c & 255)];
+    }
+  }
+
   function dustPass(look, t, reduced = false) {
     if (reduced) return;
     const shaftK = look.shaft || 0;
@@ -686,8 +707,9 @@ export function createDiorama(theme, { sheet = null } = {}) {
     }
     items.sort((a, b) => b.depth - a.depth);
     for (const it of items) drawBillboard(it.sprite, it.x, it.z, it.baseY, it.extra || {});
-    lightPass(look, clock, frame.dimAmount != null ? frame.dimAmount : 1, frame.lampDim || 0, !!frame.reduced);
-    dustPass(look, clock, !!frame.reduced);
+    if (frame.lowQuality) lowQualityLightPass(look);
+    else lightPass(look, clock, frame.dimAmount != null ? frame.dimAmount : 1, frame.lampDim || 0, !!frame.reduced);
+    dustPass(look, clock, !!frame.reduced || !!frame.lowQuality);
     rgba32.set(out32);
     return imageData;
   }
@@ -769,6 +791,7 @@ export function createStage({ getState, onReady = () => {} } = {}) {
   let bufferCtx = null;
   let lastW = 0, lastH = 0, lastScale = 0;
   let clock = 0;
+  let lastPerf = { renderMs: 0, uploadMs: 0, presentMs: 0 };
   const dim = { amount: 0 };
   // Transition memory so cues (sit, lie, flop, lamp click) read naturally from
   // the segment progress without the director sending each pose.
@@ -796,7 +819,14 @@ export function createStage({ getState, onReady = () => {} } = {}) {
   function warm() { requestSheet(); }
 
   function resize(canvas, cssW, cssH) {
-    const b = cutsceneBuffer(cssW, cssH);
+    const state = getState?.() || state0;
+    const full = cutsceneBuffer(cssW, cssH);
+    // Low quality uses a compact 40 px short-side target on phones, then
+    // integer nearest-neighbour enlargement preserves framing while keeping the
+    // per-pixel raycast buffer tiny. Normal retains 180 px and the full shader.
+    const b = state.quality === 'low'
+      ? { width: Math.max(32, Math.floor(full.width / 4.5)), height: Math.max(32, Math.floor(full.height / 4.5)) }
+      : full;
     const scale = cutsceneScale(b.width, b.height, cssW, cssH);
     // Mirror the main renderer: device pixel ratio capped at 2, so one buffer
     // pixel lands on an exact whole number of backing-store pixels (scale*dpr)
@@ -969,7 +999,7 @@ export function createStage({ getState, onReady = () => {} } = {}) {
       doorOpen: scene.doorOpen, hatOnHook: scene.hatOnHook,
       toolsDropped: scene.toolsDropped, bootsDropped: scene.bootsDropped,
       bedVariant: scene.bedVariant, farmer: scene.farmer,
-      dimAmount: scene.dimAmount, reduced: !!view.reduced,
+      dimAmount: scene.dimAmount, reduced: !!view.reduced, lowQuality: live.quality === 'low',
       lampLit: scene.lampLit, lampDim: scene.lampDim, calendarFlip: scene.calendarFlip, calendar: scene.calendar
     };
     return frame;
@@ -992,18 +1022,25 @@ export function createStage({ getState, onReady = () => {} } = {}) {
     const d = ensureDiorama();
     const sz = resize(canvas, cssW, cssH);
     frame.width = sz.width; frame.height = sz.height;
+    const now = () => typeof performance !== 'undefined' ? performance.now() : Date.now();
+    let t0 = now();
     const img = d.renderRoom(frame);
+    let t1 = now();
     bufferCtx.putImageData(img, 0, 0);
+    let t2 = now();
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(buffer, 0, 0, sz.width, sz.height, 0, 0, sz.width * sz.scale, sz.height * sz.scale);
+    let t3 = now();
+    lastPerf = { renderMs: t1 - t0, uploadMs: t2 - t1, presentMs: t3 - t2 };
     return true;
   }
 
   return {
     warm, draw, resize, frameFor,
+    get performance() { return { ...lastPerf }; },
     refreshTheme: (next) => {
       theme = next || readTheme();
       diorama = null; // rebuilt lazily with the new palette

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { buildData } from '../src/config.js';
 import { decodePNG } from '../tools/pixel-canvas.mjs';
 import {
-  SLEEP_SHEET, SLEEP_POSES, sleepPalette, floorTexture, rugTexture, backWallTexture, sideWallTexture,
+  SLEEP_SHEET, SLEEP_POSES, sleepPalette, floorTexture, rugTexture, backWallTexture, calendarWallTexture, sideWallTexture,
   ceilingTexture, bedSprite, sleepFrame, nightstandSprite
 } from '../src/cutscene/room-art.js';
 import { createDiorama, createStage } from '../src/cutscene/room.js';
@@ -246,6 +246,14 @@ const calTurning = backWallTexture(P, room, false, { fromDay: 7, toDay: 8, progr
 const calAfter = backWallTexture(P, room, false, { fromDay: 7, toDay: 8, progress: 1 });
 ok(calBefore.data.some((v, i) => v !== calTurning.data[i]), 'calendar page folds edge-on during the flip');
 ok(calBefore.data.some((v, i) => v !== calAfter.data[i]), 'calendar art changes from the old day to the new day');
+const staticWall = backWallTexture(P, room, false);
+const pageLayer = calendarWallTexture(P, room, { fromDay: 7, toDay: 8, progress: 0.5 });
+const composedWall = new Uint32Array(staticWall.data);
+for (let y = 0; y < pageLayer.h; y++) for (let x = 0; x < pageLayer.w; x++) {
+  const pixel = pageLayer.data[y * pageLayer.w + x];
+  if (pixel !== 0) composedWall[(pageLayer.y0 + y) * staticWall.w + pageLayer.x0 + x] = pixel;
+}
+ok(composedWall.every((v, i) => v === calTurning.data[i]), 'small calendar overlay exactly matches the full wall texture while turning');
 
 const stage = createStage({ getState: () => ({ theme, room, weather: 'sun', dayNumber: 8, season: 'Spring' }) });
 function staged(id, { progress = 0.5, type = 'type1', reduced = false, tFixed = null, held = false } = {}) {

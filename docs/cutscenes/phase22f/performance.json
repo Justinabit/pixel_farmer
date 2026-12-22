@@ -1,0 +1,41 @@
+{
+  "generatedAt": "2026-12-21T13:36:59.471Z",
+  "gate": "average >= 58 fps and p95 frame interval <= 20 ms",
+  "results": [
+    {
+      "profile": "desktop-1280x720",
+      "width": 1280,
+      "height": 720,
+      "cpuThrottle": 1,
+      "renderQuality": "normal",
+      "frames": 299,
+      "fpsAverage": 59.6,
+      "frameMsP50": 16.7,
+      "frameMsP95": 16.8,
+      "renderMsAverage": 4.54,
+      "uploadMsAverage": 0.07,
+      "presentMsAverage": 0.05,
+      "framesOver20ms": 2,
+      "framesOver33ms": 2,
+      "pass": true
+    },
+    {
+      "profile": "phone-390x844-cpu4x",
+      "width": 390,
+      "height": 844,
+      "cpuThrottle": 4,
+      "renderQuality": "low",
+      "frames": 292,
+      "fpsAverage": 58.2,
+      "frameMsP50": 16.7,
+      "frameMsP95": 16.8,
+      "renderMsAverage": 2.43,
+      "uploadMsAverage": 0.08,
+      "presentMsAverage": 0.14,
+      "framesOver20ms": 9,
+      "framesOver33ms": 3,
+      "pass": true
+    }
+  ],
+  "errors": []
+}

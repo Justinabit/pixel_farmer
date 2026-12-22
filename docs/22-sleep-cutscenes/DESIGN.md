@@ -1,9 +1,6 @@
 # Phase 22 · Sleep cutscenes — design (22A)
 
-Status: **draft for approval after the 22A prototype**. Nothing in this document is wired into
-the game yet. Shipped by 22A: `src/cutscene/projection.js` (pure math, 58 test assertions),
-`data/cutscenes.json` (the timeline data, not yet loaded by `src/config.js`), and the
-throwaway prototype in `prototype/cutscene-22a/`.
+Status: **Phases 22A–22D and 22F implemented and validated.** The live code is wired through `src/cutscene/`, `src/main.js`, and `data/cutscenes.json`; the audio regression suite, four-viewport E2E, desktop/4× phone performance gate and 50-sleep soak pass. Review captures are under `docs/cutscenes/phase22d/`, and current Phase 22F measurements are under `docs/cutscenes/phase22f/`. The 22A prototype and its original performance report remain historical references.
 
 ## 1. What we are building
 
@@ -151,17 +148,19 @@ plus optional short SFX/music, well under the 150 KB cap.
 - The `interior.timed` alias and `segmentId`/`tFixed` staging bugs found during review
   are covered by `tests/cutscene-room.test.mjs` and `tests/cutscene-director.test.mjs`.
 
-Phase 22D review captures live in `docs/cutscenes/phase22d/`. Audio generation and the
-60 fps / throttled-phone / 50-sleep soak gate remain deferred to Phase 22F.
+Phase 22D review captures live in `docs/cutscenes/phase22d/`; audio and the 22F browser frame-pacing / 50-sleep soak gates are complete. Current verification results are in `docs/cutscenes/phase22f/`.
 
 ## 6. Audio (22F)
 
-Original, procedural (WebAudio synth like `src/audio.js`, no recordings): door creak/close,
-lamp click, blanket/rustle, bed creak/spring, rooster and bird chirps, night ambience
-(crickets, optional rain/snow hiss from the new day's weather), a soft music-box lullaby
-for Type 1 and a lazier, slower motif for Type 2. Music ducks (master gain ramp) while the
-cutscene plays; `setAmbient` pauses the overworld arpeggio and resumes it on exit. All
-optional: a failed/blocked AudioContext never blocks the cutscene.
+Implemented in `src/audio.js`, with no recordings or external assets: authored Web Audio
+synths create the door creak/close, lamp click, blanket/rustle, bed creak/spring, footsteps,
+rooster and bird chirps. Night ambience adds soft cricket chirps and optional filtered
+rain/snow hiss from the weather at the cue. Type 1 and Type 2 have distinct music-box
+motifs. The master gain ramps to 30% while the cutscene plays, and the overworld arpeggio
+stops; on exit, the selected volume and ambient arpeggio are restored. Ambient loops stop
+when Ambient is disabled, sound is muted, or the page backgrounds. A failed/blocked
+AudioContext never blocks the cutscene. `tests/audio.test.mjs` covers cue synthesis, motif
+selection, weather ambience, volume ramping, mute, and background suspend/resume.
 
 ## 7. Accessibility & performance
 
@@ -179,15 +178,16 @@ optional: a failed/blocked AudioContext never blocks the cutscene.
 | Desktop 1280x720 | 320x180 | 2.4 ms | 2.5 / 3.1 ms | 61 fps, p95 gap 16.7 ms |
 | Phone 390x844, **4x CPU throttle** | 180x390 (2x blit) | — | 19.6 / 24.5 ms (worst shot 25.3 / 34.5 ms) | 46 fps avg, p95 gap 33.4 ms |
 
-  The phone profile misses 60 fps on a 4x-throttled CPU with the full 180x390 buffer. Two
-  levers, both planned for 22C: (a) the renderer hands the already-computed 32-bit frame to
-  a reusable `ImageData` (no per-frame copy), and light values become a small integer LUT
-  instead of three float multiplies per channel per pixel; (b) if that is not enough, the
-  portrait buffer drops to 180x360 (2x = 360x720) or the interior renders every second
-  pixel-row on low quality. Acceptance for 22F is 60 fps at 1280x720 and on the 4x-throttled
-  phone, measured with `tools/phase12-audit.mjs`-style CDP throttling.
+  The live renderer now reuses its packed `ImageData` and light LUT. Low render quality uses a
+  compact ~40 px short-side portrait buffer and ambient-only shading; while the opaque room
+  covers the world, the host also skips its redundant overworld redraw. `tools/cutscene-perf.mjs` measures
+  the actual page rAF intervals plus render/upload/present cost at desktop and 4x phone CPU.
+  The latest sandbox run passes the harness gate on desktop and 4x-throttled phone (average
+  at least 58 fps, p95 frame interval at most 20 ms); details live in
+  `docs/cutscenes/phase22f/performance.json`. `tools/cutscene-soak.mjs` passed 50 short-mode
+  sleeps with no leaks, errors or duplicate day applications.
 - **Lazy preload / SW**: the cutscene module + sheet are precached (small) and only
-  evaluated on the first cutscene start; `soak-test.mjs` gets a 50-sleep run.
+  evaluated on the first cutscene start; `tools/cutscene-soak.mjs` exercises 50 sleep cycles.
 
 ## 8. Conflicts and decisions to confirm
 

@@ -26,7 +26,7 @@ export function cutsceneOverlayHTML() {
 
 /** Flat 2D presentation + DOM sync for a director viewState. No-ops until mounted. */
 export function createCutsceneView({
-  onSkipTap = () => {}, onSkipPress = () => {}, onSkipRelease = () => {}, getScene = null
+  onSkipTap = () => {}, onSkipPress = () => {}, onSkipRelease = () => {}, getScene = null, getQuality = () => 'normal'
 } = {}) {
   const layer = typeof document !== 'undefined' ? document.getElementById('cutscene-layer') : null;
   const canvas = typeof document !== 'undefined' ? document.getElementById('cutscene-canvas') : null;
@@ -54,7 +54,8 @@ export function createCutsceneView({
             room: live.room || null,
             weather: live.weather || 'sun',
             dayNumber: live.dayNumber || 1,
-            season: live.season || ''
+            season: live.season || '',
+            quality: getQuality() === 'low' ? 'low' : 'normal'
           };
         }
       });
@@ -397,5 +398,6 @@ export function createCutsceneView({
   function destroy() { unbind(); hide(); }
 
   return { render, hide, show, refreshTheme, setTextScale, resize, destroy,
-    get visible() { return visible; }, get canvas() { return canvas; }, get ctx() { return ctx; } };
+    get visible() { return visible; }, get canvas() { return canvas; }, get ctx() { return ctx; },
+    get performance() { return stage?.performance || null; } };
 }

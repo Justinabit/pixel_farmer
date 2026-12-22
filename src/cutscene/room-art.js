@@ -307,6 +307,49 @@ export function backWallTexture(P, room, doorOpen, calendar = null) {
   return g;
 }
 
+/**
+ * Tiny calendar-only texture layer used by the runtime time-lapse. Unlike
+ * backWallTexture(), this redraws only the 10×9 calendar patch, so each fold
+ * frame never rebuilds the entire room wall.
+ */
+export function calendarWallTexture(P, room, calendar = null) {
+  room = room && typeof room === 'object' ? room : DEFAULT_ROOM_FALLBACK;
+  const T = 16;
+  const x0 = Math.round(room.calendar.x0 * T), x1 = Math.round(room.calendar.x1 * T);
+  const y0 = Math.round(room.calendar.y0 * T), y1 = Math.round(room.calendar.y1 * T);
+  const g = grid(x1 - x0 + 1, y1 - y0 + 1);
+  const progress = Math.max(0, Math.min(1, Number(calendar?.progress) || 0));
+  const fullW = x1 - x0 - 1;
+  const foldW = Math.max(1, Math.round(fullW * Math.abs(progress * 2 - 1)));
+  const center = (x0 + x1) >> 1;
+  const pageL = center - Math.floor(foldW / 2), pageR = pageL + foldW - 1;
+  const day = Math.max(1, Math.floor(Number(progress < 0.5 ? calendar?.fromDay : calendar?.toDay) || 1)) % 100;
+  const glyphs = ['111111', '010101', '110011', '110110', '101101', '111100', '111010', '100101', '101011', '011110'];
+  const chars = String(day).padStart(2, '0').slice(-2);
+  const innerX = Math.max(x0 + 1, center - 3);
+  const pic = { x0: Math.round(3.05 * T), x1: Math.round(3.75 * T), y0: Math.round(1.55 * T), y1: Math.round(2.25 * T) };
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    // The framed picture is drawn before the calendar in backWallTexture, and
+    // occupies two overlapping art pixels; transparent layer pixels preserve it.
+    if (x >= pic.x0 && x <= pic.x1 && y >= pic.y0 && y <= pic.y1) continue;
+    let color;
+    if (x === x0 || x === x1 || y === y0 || y === y1) color = P.wood1;
+    else if (x < pageL || x > pageR) color = P.wood2;
+    else if (y === y0 + 1) color = P.wood4;
+    else if (y <= y0 + 3) color = P.red;
+    else {
+      const col = x - innerX, row = y - (y0 + 4);
+      if (row >= 0 && row < 3 && col >= 0 && col < 6) {
+        const digit = Math.floor(col / 3), dx = col % 3;
+        const map = glyphs[Number(chars[digit])] || glyphs[0];
+        color = dx < 2 && map[row * 2 + dx] === '1' ? P.ink : P.white;
+      } else color = P.white;
+    }
+    g.data[(y - y0) * g.w + (x - x0)] = pack(color);
+  }
+  return { ...g, x0, y0 };
+}
+
 /** Side walls: planks, with a small shelf on the right wall. */
 export function sideWallTexture(P, room, side) {
   room = room && typeof room === 'object' ? room : DEFAULT_ROOM_FALLBACK;

@@ -5,7 +5,10 @@ All notable changes to Pixel Farmer are documented in this file.
 ## [Unreleased]
 ### Added
 - **Sleep cutscene choreography (Phase 22D):** data-centred iris reveals, speed streaks, evening tint and a final walk dissolve; the moonlit calendar visibly turns from Day N to N+1, and the nightstand lamp responds to its authored on/off cues. Reduced motion cuts to the interior camera endpoint and disables dust, flicker and Zzz bobbing. Review captures: `docs/cutscenes/phase22d/`.
+- **Original cutscene audio (Phase 22F):** procedural Web Audio door, lamp, fabric, bed, footsteps, dawn birds and rooster cues, plus separate Type 1 / Type 2 music-box motifs and optional weather-aware night ambience. Audio ramps to 30% while the show runs, stops the overworld arpeggio, then restores the user's volume and ambient music; loops stop on mute/background suspension. No recordings or network assets.
+- Added an audio regression suite and repeatable `tools/cutscene-perf.mjs` / `tools/cutscene-soak.mjs` gates for rAF pacing and repeated sleep lifecycle checks.
 ### Fixed
+- Low-quality cutscenes use an integer-scaled compact room buffer with ambient-only shading, and the host skips redundant world redraws beneath opaque room frames. Calendar fold frames now patch only the small calendar region instead of rebuilding full wall textures.
 - Sleep-cutscene staging now honours `interior.timed`, held/peek segment identity and fixed camera frames, correcting the blink dip, the first `toBed` pose and cue-relative lamp timing.
 
 ## [1.9.0] - 2026-12-21

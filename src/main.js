@@ -285,7 +285,13 @@ function syncCutsceneChrome() {
   if (nowActive === cutsceneWasActive) return;
   cutsceneWasActive = nowActive;
   document.body.classList.toggle('cutscene', nowActive);
-  audio?.duck?.(nowActive);
+  if (nowActive) {
+    audio?.duck?.(true);
+    audio?.beginCutscene?.(cutscene?.show?.kind);
+  } else {
+    audio?.endCutscene?.();
+    audio?.duck?.(false);
+  }
   if (nowActive) {
     input?.reset?.();
     input?.setEnabled?.(false);
@@ -315,7 +321,8 @@ async function ensureCutscene() {
       weather: game?.s?.weather || 'sun',
       dayNumber: game?.s?.time?.day || 1,
       season: game?.seasonName ? game.seasonName() : ''
-    })
+    }),
+    getQuality: () => settings?.renderQuality || 'normal'
   });
   cutsceneView.setTextScale(Save.TEXT_SIZE_SCALE[settings.textSize] || 1);
   cutscene = createDirector({
@@ -324,15 +331,20 @@ async function ensureCutscene() {
     getSettings: () => settings,
     isReducedMotion,
     onAutosave: () => saveNow(true),
-    onSound: (name) => audio?.playCutscene?.(name),
+    onSound: (name) => audio?.playCutscene?.(name, { weather: game?.s?.weather || 'sun' }),
     onCue: (cue, payload) => handleCutsceneCue(cue, payload),
     onReplay: (name, payload) => {
       if (name === 'toast') ui.toast(payload);
       else if (name === 'day' && payload?.info) { feedback?.clear(); ui.showDay({ ...payload.info, weather: payload.weather }); }
     },
     onAnnounce: (text) => announceCutscene(text),
-    onView: (view) => { syncCutsceneChrome(); cutsceneView.render(view, lastRealDt); },
-    onEnd: () => onCutsceneEnded(),
+    onView: (view) => {
+      syncCutsceneChrome();
+      // Mount the overlay immediately on start; subsequent fixed-step updates
+      // are painted once by the host rAF loop rather than rendering twice.
+      if (view?.active && !cutsceneView?.visible) cutsceneView?.render(view, lastRealDt);
+    },
+    onEnd: () => { cutsceneView?.render(cutscene?.view, 0); onCutsceneEnded(); },
     onOfferSetting: (endState) => maybeOfferShortCutscenes(endState)
   });
   return true;
@@ -505,7 +517,8 @@ function frame(ts) {
       // ?e2e=1 filmstrip: keep painting the live world and the overlay while the
       // director is stepped by hand; nothing advances on its own.
       lastTs = ts;
-      renderer.render(game, ts / 1000, fx);
+      const cutsceneCoversWorld = cutscene?.active && (cutscene.view?.cover ?? 0) >= 0.999;
+      if (!cutsceneCoversWorld) renderer.render(game, ts / 1000, fx);
       if (cutscene?.active) cutsceneView?.render(cutscene.view, 0);
       raf = requestAnimationFrame(frame);
       return;
@@ -531,7 +544,8 @@ function frame(ts) {
     }
     hudTimer += dt;
     if (hudTimer >= 0.2) { hudTimer = 0; ui.refreshClock(); }
-    renderer.render(game, ts / 1000, fx);
+    const cutsceneCoversWorld = cutscene?.active && (cutscene.view?.cover ?? 0) >= 0.999;
+    if (!cutsceneCoversWorld) renderer.render(game, ts / 1000, fx);
     ui.syncFishing?.(game, ts / 1000);
     if (cutscene?.active) cutsceneView?.render(cutscene.view, dt);
     raf = requestAnimationFrame(frame);
