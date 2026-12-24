@@ -144,6 +144,8 @@ export function createAudio(settings, win = typeof window !== 'undefined' ? wind
     till: () => { noise({ dur: 0.11, vol: 0.2, filter: 700 }); tone({ freq: 130, dur: 0.09, type: 'square', vol: 0.1, slide: -40 }); },
     chop: () => { noise({ dur: 0.1, vol: 0.22, filter: 900 }); tone({ freq: 190, dur: 0.1, type: 'square', vol: 0.16, slide: -70 }); tone({ freq: 120, dur: 0.12, type: 'triangle', vol: 0.12, delay: 0.06 }); },
     mine: () => { tone({ freq: 780, dur: 0.08, type: 'square', vol: 0.12, slide: -320 }); noise({ dur: 0.12, vol: 0.16, filter: 2200 }); },
+    // A dull crunch, the blade's thud, then loose soil falling back.
+    dig: () => { noise({ dur: 0.16, vol: 0.22, filter: 600 }); tone({ freq: 105, dur: 0.12, type: 'triangle', vol: 0.13, slide: -45 }); noise({ dur: 0.08, vol: 0.07, filter: 1500, delay: 0.14 }); },
     scythe: () => { noise({ dur: 0.16, vol: 0.14, filter: 3200 }); tone({ freq: 520, dur: 0.1, type: 'triangle', vol: 0.08, slide: -180 }); },
     pickup: () => tone({ freq: 940, dur: 0.055, type: 'triangle', vol: 0.045, slide: 160 }),
     treeLand: () => { noise({ dur: 0.15, vol: 0.1, filter: 420 }); tone({ freq: 95, dur: 0.12, type: 'triangle', vol: 0.07, slide: -30 }); },

@@ -155,6 +155,18 @@ try {
     await page.click('.panel-head [data-action="close-panel"]');
     await page.waitForSelector('#panel-layer.hidden', { state: 'attached' });
 
+    if (vp.hasTouch) {
+      // The tap that opens a panel must not also close it: stand below the
+      // farmhouse door and press ACT. (?e2e=1 only exposes the player to move.)
+      await page.goto(`${BASE_URL}?e2e=1`, { waitUntil: 'networkidle' });
+      await page.click('#btn-play-guest');
+      await page.waitForSelector('#screen-game:not(.hidden)');
+      await page.evaluate(() => Object.assign(window.__pf.s.player, { x: 13.5, y: 12.5, dir: 'up' }));
+      await page.tap('[data-touch="act"]');
+      await page.waitForTimeout(400);
+      check(!!(await page.$('.panel')), 'ACT opens a panel that stays open');
+    }
+
     check(errors.length === 0, `zero console/page/network errors (${errors.length})`);
     if (errors.length) for (const e of errors) console.log(`    - ${e}`);
     await ctx.close();

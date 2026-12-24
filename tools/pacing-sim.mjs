@@ -97,6 +97,7 @@ const PRIORITY = [
   // Tier 1 tools first — watering/tilling speed gates everything else.
   { id: 'hoe1', label: 'Sturdy Hoe (T1)', type: 'tool', tool: 'hoe', tier: 1 },
   { id: 'can1', label: 'Copper Can (T1)', type: 'tool', tool: 'wateringCan', tier: 1 },
+  { id: 'scy1', label: 'Sturdy Scythe (T1)', type: 'tool', tool: 'scythe', tier: 1 },
   { id: 'axe1', label: 'Iron Axe (T1)', type: 'tool', tool: 'axe', tier: 1 },
   { id: 'pick1', label: 'Iron Pickaxe (T1)', type: 'tool', tool: 'pickaxe', tier: 1 },
   // then the first field, then the tier 2 tools, then the rest of the land,
@@ -105,6 +106,7 @@ const PRIORITY = [
   { id: 'land1', label: 'East Field', type: 'expansion', plot: 1 },
   { id: 'hoe2', label: 'Broad Hoe (T2)', type: 'tool', tool: 'hoe', tier: 2 },
   { id: 'can2', label: 'Rain Can (T2)', type: 'tool', tool: 'wateringCan', tier: 2 },
+  { id: 'scy2', label: 'Broad Scythe (T2)', type: 'tool', tool: 'scythe', tier: 2 },
   { id: 'axe2', label: 'Steel Axe (T2)', type: 'tool', tool: 'axe', tier: 2 },
   { id: 'pick2', label: 'Steel Pickaxe (T2)', type: 'tool', tool: 'pickaxe', tier: 2 },
   { id: 'land2', label: 'South Field', type: 'expansion', plot: 2 },
@@ -307,15 +309,19 @@ function workDay(game, policy, ctx) {
   };
 
   const round = () => {
-    // 1. harvest everything ripe (keeps policy.cropReserve energy for clearing)
+    // 1. harvest everything ripe (keeps policy.cropReserve energy for clearing).
+    // An upgraded scythe swings at the first ripe tile found and takes the
+    // whole area for one action; a player lining up swings would get more.
     ownedTiles((x, y, t) => {
       if (t.crop && !t.crop.withered && Growth.isMature(data, t) && quotaLeft() > 0
         && s.stamina >= 3 + policy.cropReserve) {
-        const cropId = t.crop.id;
-        const qty = game.harvest(x, y);
-        if (qty > 0) {
+        const plan = game.scytheSweepPlan(x, y);
+        const taken = (plan ? plan.ripe : [{ x, y }]).map((p) => s.tiles[p.y * s.cols + p.x].crop.id);
+        if ((plan ? game.sweep(x, y) : game.harvest(x, y)) > 0) {
           actions++;
-          if (ctx.stats) ctx.stats.harvest[cropId] = (ctx.stats.harvest[cropId] || 0) + qty;
+          if (ctx.stats) {
+            for (const id of taken) ctx.stats.harvest[id] = (ctx.stats.harvest[id] || 0) + data.cropsById[id].harvestYield;
+          }
         }
       }
     });

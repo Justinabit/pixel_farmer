@@ -87,7 +87,9 @@ try {
       pf.s.player.x = 13.5; pf.s.player.y = 12.5; pf.s.player.dir = 'up';
     });
     await page.keyboard.press('KeyN');
-    await page.waitForSelector('[data-action="sleep"]');
+    // A locator wait, not waitForSelector: that returns a handle which would keep
+    // every old sleep dialog alive and read as a node leak.
+    await page.locator('[data-action="sleep"]').waitFor();
     await page.locator('[data-action="sleep"]').click();
     await page.waitForSelector('#cutscene-layer:not(.hidden)');
     await page.locator('#cutscene-skip').click();

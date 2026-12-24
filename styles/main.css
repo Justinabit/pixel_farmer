@@ -550,6 +550,8 @@ body.touch-joystick.left-handed #touch-joystick-zone { left: auto; right: 0; }
   border-top: 2px solid var(--color-ink);
 }
 .panel-foot .muted { margin-right: auto; }
+/* Yes/no confirms can discard things, so give fingers a full-size target. */
+@media (pointer: coarse) { .panel.confirm .panel-foot .btn { min-height: 44px; min-width: 88px; } }
 .tabs { display: flex; flex-wrap: wrap; gap: 5px; padding: 10px 14px 0; background: var(--color-cream); }
 .hint-line {
   font-size: var(--text-sm); line-height: var(--leading-body); color: var(--color-wood-dark);
@@ -591,6 +593,23 @@ body.touch-joystick.left-handed #touch-joystick-zone { left: auto; right: 0; }
 .sprinkler-grid .sp-center { background: var(--color-gold); outline: 1px solid var(--color-ink); outline-offset: -1px; }
 .sprinkler-grid.tier-improved .sp-wet { background: var(--color-grass-3); }
 .sprinkler-grid.tier-advanced .sp-wet { background: var(--color-water-2); }
+
+/* ---- tool swing diagram ----------------------------------------------- */
+.swing-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 12px);
+  grid-template-rows: repeat(3, 12px);
+  gap: 1px;
+  padding: 2px;
+  background: var(--color-ink);
+  border: 2px solid var(--color-wood-1);
+  flex-shrink: 0;
+}
+/* Dark = untouched, gold = cut. The farmer dot has to read on either. */
+.swing-grid .sw-cell { display: grid; place-items: center; background: var(--color-wood-dark); }
+.swing-grid .sw-cut { background: var(--color-gold); }
+.swing-grid .sw-farmer::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--color-cream); box-shadow: 0 0 0 1px var(--color-ink); }
+.swing-row .row-main { min-width: 170px; }
 
 .sprinkler-detail-extra {
   display: flex;

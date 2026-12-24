@@ -27,17 +27,22 @@ const eq = (actual, expected, message) => { assert.deepEqual(actual, expected, m
 const same = (left, right) => left.length === right.length && left.every((value, index) => value === right[index]);
 
 console.log('--- Phase 20 full-catalog item-art quality -------------------------');
-eq(entries.length, 80, 'catalog contains the 78 original IDs plus Egg and Milk');
-eq([map.width, map.height, map.frameWidth, map.frameHeight], [256, 320, 32, 32], 'atlas remains a ten-row 32px sheet');
-eq(Object.keys(map.items).length, 80, 'every catalog entry is mapped exactly once');
-eq(Object.keys(map.items).slice(0, 78), entries.slice(0, 78).map((entry) => entry.id), 'all original item IDs retain their atlas order');
-eq(entries.slice(0, 78).map(({ id, x, y }) => [map.items[id]?.x, map.items[id]?.y]),
-  entries.slice(0, 78).map(({ x, y }) => [x, y]), 'all original atlas rectangles remain unchanged');
+eq(entries.length, 85, 'catalog is the 80 earlier IDs, the two scythe tiers and the three Shovel icons');
+eq([map.width, map.height, map.frameWidth, map.frameHeight], [256, 352, 32, 32], 'atlas is an eleven-row 32px sheet');
+eq(Object.keys(map.items).length, 85, 'every catalog entry is mapped exactly once');
+eq(Object.keys(map.items), entries.map((entry) => entry.id), 'atlas map follows catalog order');
+eq(entries.map(({ id }) => [map.items[id]?.x, map.items[id]?.y]), entries.map(({ x, y }) => [x, y]),
+  'every mapped rectangle matches its catalog cell');
+// Saved atlases are positional, so anything new must be added after index 79.
+eq([entries[0].id, entries[77].id, entries[78].id, entries[79].id], ['axe', 'fish:frostSturgeon', 'egg', 'milk'],
+  'earlier IDs keep their order');
 eq([map.items.egg.x, map.items.egg.y, map.items.milk.x, map.items.milk.y], [192, 288, 224, 288],
-  'animal goods occupy only the two formerly unused final-row cells');
-eq([atlas.width, atlas.height], [256, 320], 'generated PNG matches the catalog dimensions');
-eq((reviewHtml.match(/<article class="pass"/g) || []).length, 80, 'quality HTML reports all 80 reviewed icons as passing');
-eq((reviewHtml.match(/data-issues=""/g) || []).length, 80, 'quality HTML records no clipping, centering or duplicate issues');
+  'animal goods keep the last two cells of the tenth row');
+eq(entries.slice(80).map((entry) => entry.id),
+  ['upgrade:scythe:1', 'upgrade:scythe:2', 'upgrade:shovel:1', 'upgrade:shovel:2', 'shovel'], 'newer icons are appended');
+eq([atlas.width, atlas.height], [256, 352], 'generated PNG matches the catalog dimensions');
+eq((reviewHtml.match(/<article class="pass"/g) || []).length, 85, 'quality HTML reports all 85 reviewed icons as passing');
+eq((reviewHtml.match(/data-issues=""/g) || []).length, 85, 'quality HTML records no clipping, centering or duplicate issues');
 ok(reviewHtml.includes('bounds + mass overlay') && reviewHtml.includes('pixel centroid'), 'HTML includes bounding-box and centroid overlays');
 ok(reviewPng.width > 1000 && reviewPng.height > 1000, 'image sheet shows native and enlarged full-catalog art');
 

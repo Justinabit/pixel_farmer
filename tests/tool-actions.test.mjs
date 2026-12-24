@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import { buildData } from '../src/config.js';
 import { Game } from '../src/game.js';
 import { createNewState, sanitizeState } from '../src/state.js';
-import { TOOL_ACTION, ANIMATED_TOOLS, toolPose } from '../src/systems/tool-action.js';
-import { FARMER_TOOLS_SHEET, toolBodyFrame, toolBodyPose, ACTION_TOOL_GRIP } from '../src/art/farmer-tools.js';
+import { TOOL_ACTION, DIG_ACTION, ANIMATED_TOOLS, actionTiming, toolPose } from '../src/systems/tool-action.js';
+import { FARMER_TOOLS_SHEET, toolBodyFrame, toolBodyPose, toolOverlayFrame, carryHand, ACTION_TOOL_GRIP } from '../src/art/farmer-tools.js';
 import {ITEM_TOOL_GRIP} from '../src/art/item-tools.js';
 import { loadFarmerSheet } from '../src/art/sheets.js';
 import { createToolActionArt } from '../src/art/tool-actions.js';
@@ -29,10 +29,14 @@ function fixture(tool = 'axe', dir = 'down') {
   const [dx, dy] = dirs[dir];
   s.player = { x: 8.5 - dx, y: 16.5 - dy, dir };
   s.activeTool = data.config.hotbar.indexOf(tool);
+  // The Shovel is bought, so it is not in the default layout.
+  if (tool === 'shovel') { s.shovelOwned = true; s.hotbar[8] = 'shovel'; s.activeTool = 8; }
   const g = new Game(data, s), tile = g.tile(8, 16);
   if (tool === 'axe' || tool === 'pickaxe') tile.object = { kind: tool === 'axe' ? 'tree' : 'rock', hp: 3, v: 0 };
   if (['wateringCan', 'seed', 'fertilizer', 'scythe'].includes(tool)) tile.tilled = true;
   if (tool === 'scythe') tile.crop = { id: 'turnip', progress: 99, unwatered: 0, withered: false };
+  // A brand-new seedling digs without a question, like any other one-press action.
+  if (tool === 'shovel') Object.assign(tile, { tilled: true, crop: { id: 'turnip', progress: 0, unwatered: 0, withered: false } });
   return g;
 }
 function events(g) {
@@ -43,6 +47,10 @@ function events(g) {
 
 console.log('--- tool action timeline and original poses ----------------------');
 eq(TOOL_ACTION.duration, 0.4, 'action stays short');
+eq([DIG_ACTION.duration, DIG_ACTION.strike], [0.45, TOOL_ACTION.strike], 'the shovel press takes 0.45s, with the usual impact');
+for (const tool of ANIMATED_TOOLS) eq(actionTiming(tool), tool === 'shovel' ? DIG_ACTION : TOOL_ACTION, `${tool}: timing`);
+for (const [t, phase] of [[0.22, 2], [0.319, 2], [0.32, 3], [0.449, 3]]) eq(toolPose(t, false, 'shovel'), phase, `shovel pose timing at ${t}s`);
+eq(toolPose(0.3, false, 'hoe'), 3, 'other tools still recover at 0.27s');
 ok(TOOL_ACTION.strike > TOOL_ACTION.recover - TOOL_ACTION.strike, 'wind-up is longer than strike');
 ok(TOOL_ACTION.duration - TOOL_ACTION.recover < TOOL_ACTION.strike, 'recovery is shorter than wind-up');
 for (const [t, phase] of [[0, 0], [0.07, 1], [0.219, 1], [0.22, 2], [0.269, 2], [0.27, 3], [0.399, 3]]) {
@@ -77,8 +85,11 @@ for (const tool of ANIMATED_TOOLS) for (const dir of Object.keys(dirs)) {
   g.advanceToolAction(0.05);
   eq(log.length, impactCount, `${label}: impact happens once, not once per render/step`);
   eq(g.toolAction, a, `${label}: locked through recovery`);
-  g.advanceToolAction(0.13);
-  eq(g.toolAction, null, `${label}: release at 400ms`);
+  const { duration } = actionTiming(tool);
+  g.advanceToolAction(duration - 0.27 - 0.001);
+  eq(g.toolAction, a, `${label}: still locked just before release`);
+  g.advanceToolAction(0.001);
+  eq(g.toolAction, null, `${label}: release at ${duration * 1000}ms`);
   g.move(1, 0, 0.01);
   ok(g.s.player.x > before.player.x, `${label}: can move again`);
 }
@@ -225,18 +236,26 @@ for (const tool of ANIMATED_TOOLS) for (const dir of Object.keys(dirs)) {
     for (let y = 0; y < 32; y++) for (let x = 0; x < 16; x++) pixels.push(...image.data.slice(((f.sy + y) * 64 + f.sx + x) * 4, ((f.sy + y) * 64 + f.sx + x) * 4 + 4));
     unique.add(pixels.join());
     const neutral = toolBodyFrame(tool, dir, 0);
+    const soles = (frame, x0, x1, y) => [...image.data.slice(((frame.sy + y) * 64 + frame.sx + x0) * 4, ((frame.sy + y) * 64 + frame.sx + x1) * 4)];
     for (let y = 30; y < 32; y++) {
-      const start = ((f.sy + y) * 64 + f.sx) * 4;
-      const base = ((neutral.sy + y) * 64 + neutral.sx) * 4;
-      eq([...image.data.slice(start, start + 64)], [...image.data.slice(base, base + 64)],
-        `${tool}/${dir}/${phase}: planted soles do not move at y=${y}`);
+      // The Shovel lifts one boot onto the blade; the other one stays put.
+      // Side views check the part of the planted leg behind the raised boot.
+      const [x0, x1] = !p.boot ? [0, 16] : p.boot.side === 'L' ? [8, 16] : p.boot.side === 'R' ? [0, 8]
+        : dir === 'left' ? [p.boot.x + 6, 16] : [0, p.boot.x];
+      eq(soles(f, x0, x1, y), soles(neutral, x0, x1, y), `${tool}/${dir}/${phase}: planted soles do not move at y=${y}`);
+    }
+    if (p.boot) {
+      ok(alpha(image, f.sx + p.boot.x + 2, f.sy + p.boot.y) > 0, `${tool}/${dir}/${phase}: raised boot is drawn`);
+      const o = toolOverlayFrame(tool, dir, phase);
+      eq(alpha(image, o.sx + p.boot.x + 2, o.sy + p.boot.y) > 0, dir !== 'up',
+        `${tool}/${dir}/${phase}: raised boot goes in front of the shaft (except facing away)`);
     }
     ok(alpha(image, f.sx + p.hand.x, f.sy + p.hand.y) > 0, `${tool}/${dir}/${phase}: body hand actually contains pixels at grip`);
     const spr = art.tool(tool, dir, phase);
     ok(alpha(spr, ACTION_TOOL_GRIP.x, ACTION_TOOL_GRIP.y) > 0, `${tool}/${dir}/${phase}: tool contains pixels at grip`);
     ok(art.body(tool, dir, phase).data.some(v => v), `${tool}/${dir}/${phase}: image-free body draws`);
     const g = fixture(tool, dir); g.requestInteract();
-    g.toolAction.elapsed = [0, 0.1, 0.23, 0.3][phase];
+    g.toolAction.elapsed = [0, 0.1, 0.23, tool === 'shovel' ? 0.35 : 0.3][phase];
     const before = clone(g.s), canvas = new FakeCanvas(); canvas.width = 80; canvas.height = 80;
     const ctx = canvas.getContext('2d'), draws = [];
     ctx.drawImage = (...args) => draws.push(args);
@@ -246,6 +265,10 @@ for (const tool of ANIMATED_TOOLS) for (const dir of Object.keys(dirs)) {
     const bodyDraw = draws[bodyIndex], toolDraw = draws[toolIndex];
     eq([bodyDraw[1], bodyDraw[2]], [f.sx, f.sy], `${tool}/${dir}/${phase}: correct action source frame`);
     eq([toolDraw[1] + ITEM_TOOL_GRIP.x, toolDraw[2] + ITEM_TOOL_GRIP.y], [bodyDraw[5] + p.hand.x, bodyDraw[6] + p.hand.y], `${tool}/${dir}/${phase}: rendered grip stays exactly in hand`);
+    const front = draws.slice(Math.max(toolIndex, bodyIndex) + 1).find(d => d[0] === image);
+    const over = tool === 'shovel' && dir !== 'up' ? toolOverlayFrame(tool, dir, phase) : null;
+    eq(front ? [front[1], front[2]] : null, over ? [over.sx, over.sy] : null,
+      `${tool}/${dir}/${phase}: hands and boot drawn over the tool only for the Shovel`);
     eq(g.s, before, 'drawing never applies an impact');
     drawWorldScene(ctx, g, data, theme, 10, [], view, { playerToolSheet: { ready: false, image: null } });
     eq(g.s, before, 'missing images keep headless drawing safe and mutation-free');
@@ -255,9 +278,18 @@ for (const tool of ANIMATED_TOOLS) for (const dir of Object.keys(dirs)) {
   }
   eq(unique.size, 4, `${tool}/${dir}: all four original tool poses are distinct`);
 }
+for (const dir of Object.keys(dirs)) {
+  eq(carryHand(dir), toolBodyPose('hoe', dir, 0).hand, `${dir}: a tool is carried where it always was`);
+  eq(carryHand(dir), toolBodyPose('scythe', dir, 0).hand, `${dir}: the scythe too`);
+  const lifted = [1, 2].map((phase) => !!toolBodyPose('shovel', dir, phase).boot);
+  eq(lifted, [true, true], `${dir}: the shovel lifts a boot for the press`);
+  ok(!toolBodyPose('shovel', dir, 0).boot && !toolBodyPose('shovel', dir, 3).boot, `${dir}: and plants it again after`);
+  eq(art.overlay('shovel', dir, 1).data.some(v => v), dir !== 'up', `${dir}: image-free overlay matches the sheet`);
+}
 {
   let warnings = 0;
-  const img = { width: 64, height: 896, naturalWidth: 64, naturalHeight: 896 };
+  const { width, height } = FARMER_TOOLS_SHEET;
+  const img = { width, height, naturalWidth: width, naturalHeight: height };
   Object.defineProperty(img, 'src', { set() { queueMicrotask(() => img.onload()); } });
   const sheet = await loadFarmerSheet({ layout: FARMER_TOOLS_SHEET, createImage: () => img, warn: () => warnings++ });
   ok(sheet.ready, 'shared fail-soft loader accepts tall tool sheet');

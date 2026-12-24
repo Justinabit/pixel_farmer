@@ -12,7 +12,7 @@ export function createEffectArt(theme, C) {
   const cache = createSpriteCache(48);
 
   function particle(kind, frame = 0) {
-    const name = ['chip', 'spark', 'leaf', 'water', 'harvest', 'till', 'rockChip', 'dust'].includes(kind) ? kind : 'leaf';
+    const name = ['chip', 'spark', 'leaf', 'water', 'harvest', 'till', 'rockChip', 'dust', 'clod'].includes(kind) ? kind : 'leaf';
     const f = clamp(Math.floor(frame), 0, 1);
     return cache.get(`fx|${name}|${f}`, 8, 8, (px) => {
       if (name === 'chip') {
@@ -23,6 +23,15 @@ export function createEffectArt(theme, C) {
         px(2 - f, 2, 4, 4, ink); px(1 - f, 3, 6, 2, ink);
         px(2 - f, 2, 3, 3, R('stone', 2)); px(2 - f, 2, 2, 1, R('stone', 5));
         px(4 - f, 4, 2, 1, R('stone', 1));
+      } else if (name === 'clod') {
+        // A tumbling lump of soil, lit from the top-left.
+        if (f) {
+          px(1, 3, 6, 3, ink); px(2, 2, 3, 5, ink);
+          px(2, 3, 4, 3, R('soil', 2)); px(2, 3, 3, 2, R('soil', 3)); px(2, 3, 2, 1, R('soil', 4));
+        } else {
+          px(2, 2, 4, 5, ink); px(1, 3, 6, 3, ink);
+          px(2, 3, 4, 3, R('soil', 2)); px(3, 2, 2, 2, R('soil', 3)); px(3, 2, 2, 1, R('soil', 4));
+        }
       } else if (name === 'dust') {
         px(f ? 0 : 2, 5, f ? 7 : 4, 2, R('soil', 3));
         px(f ? 1 : 3, 3, f ? 5 : 2, 3, R('soil', 4));

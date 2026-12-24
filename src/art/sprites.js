@@ -6,7 +6,7 @@ import { seededRandom, clamp } from '../util.js';
 import { alphaOf } from '../theme.js';
 import { ramp, seasonPalette, OUTLINE_TOKEN } from './palette.js';
 import { createSpriteCache, softShadow, cornerArc } from './surface.js';
-import { createCropSampleArt } from './crop-samples.js';
+import { createCropSampleArt, CROP_GROUND_MARGIN } from './crop-samples.js';
 
 export function createArtSprites(data, theme, C) {
   const R = (material, index) => ramp(C, material, index);
@@ -358,6 +358,31 @@ export function createArtSprites(data, theme, C) {
     });
   }
 
+  // A pulled plant for the Shovel's toss: the standing sprite with a clump of
+  // soil round its roots, turned in quarter steps so every pixel stays whole.
+  function uprootedSprite(crop, stage, withered = false, seasonName = 'Spring', regrowing = false, turn = 0) {
+    const plant = cropSprite(crop, stage, withered, seasonName, regrowing);
+    const ground = plant.height - CROP_GROUND_MARGIN;
+    const w = 16, h = ground + 5, k = ((turn % 4) + 4) % 4;
+    const name = `uprooted|${crop.id}|${stage}|${withered ? 1 : 0}|${seasonName}|${regrowing ? 1 : 0}`;
+    const upright = cache.get(`${name}|0`, w, h, (px, outline, ctx) => {
+      // The clump goes down first, so the plant grows out of it.
+      const ink = C(OUTLINE_TOKEN);
+      px(6, ground - 2, 4, 1, ink); px(5, ground - 1, 6, 3, ink); px(4, ground, 8, 1, ink); px(6, ground + 2, 4, 1, ink);
+      px(6, ground - 1, 4, 3, R('soil', 1)); px(5, ground, 6, 1, R('soil', 1));
+      px(6, ground - 1, 3, 1, R('soil', 3)); px(5, ground, 2, 1, R('soil', 3));
+      px(7, ground + 3, 1, 2, R('soil', 1)); px(9, ground + 3, 1, 1, R('soil', 1));
+      ctx.drawImage(plant, 0, 0);
+    });
+    if (!k) return upright;
+    return cache.get(`${name}|${k}`, k % 2 ? h : w, k % 2 ? w : h, (px, outline, ctx) => {
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const [dx, dy] = k === 1 ? [h - 1 - y, x] : k === 2 ? [w - 1 - x, h - 1 - y] : [y, w - 1 - x];
+        ctx.drawImage(upright, x, y, 1, 1, dx, dy, 1, 1);
+      }
+    });
+  }
+
   function sparkle(frame = 0) {
     return cache.get(`sparkle|${frame}`, 7, 7, (px) => {
       const gold = C('--color-gold');
@@ -372,7 +397,7 @@ export function createArtSprites(data, theme, C) {
   }
 
   return {
-    objectParts, cropSprite, sparkle,
+    objectParts, cropSprite, uprootedSprite, sparkle,
     cache,
     get size() { return cache.size ?? 0; }
   };

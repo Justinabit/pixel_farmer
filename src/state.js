@@ -72,7 +72,9 @@ export function createNewState(data, meta = {}) {
     ground: [],
     // Phase 18: animal counts + potatoes-fed-today (per configured type).
     animals: Animals.emptyAnimals(data),
-    upgrades: { hoe: 0, wateringCan: 0, axe: 0, pickaxe: 0 },
+    upgrades: { hoe: 0, wateringCan: 0, axe: 0, pickaxe: 0, scythe: 0, shovel: 0 },
+    // Phase 24: the Shovel is bought at the market; it is not part of the starting kit.
+    shovelOwned: false,
     requests: [],
     stats: {
       totalHarvested: 0, totalEarned: 0, totalSold: 0, totalDays: 0, totalRebirths: 0,
@@ -171,6 +173,10 @@ export function sanitizeState(data, raw) {
       : []
   };
   out.upgrades = { ...base.upgrades, ...(raw.upgrades || {}) };
+  const shovelTiers = data.items.toolUpgrades.shovel?.length || 0;
+  out.upgrades.shovel = Math.max(0, Math.min(shovelTiers, Math.floor(Number(out.upgrades.shovel) || 0)));
+  // An upgraded Shovel implies an owned one; never take away a paid tier.
+  out.shovelOwned = !!raw.shovelOwned || out.upgrades.shovel > 0;
   out.stats = { ...base.stats, ...(raw.stats || {}) };
   out.goals = {
     index: Number(raw.goals?.index) || 0,

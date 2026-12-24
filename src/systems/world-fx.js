@@ -75,17 +75,17 @@ export function createWorldFx({ data, getGame, onSound = () => {}, random = Math
     const scaled = lowQuality ? Math.max(1, Math.ceil(count * 0.45)) : count;
     count = Math.min(lowQuality ? 48 : FX_LIMITS.particles, Math.max(0, Math.floor(scaled)));
     for (let i = 0; i < count; i++) {
-      const leaf = kind === 'leaf', dust = kind === 'dust';
+      const leaf = kind === 'leaf', dust = kind === 'dust', clod = kind === 'clod';
       const life = leaf ? 2 + random() * 0.3 : dust ? 0.35 : data.config.fx.particleLife;
       const f = insert({ kind: kind === 'spark' ? 'rockChip' : kind, physics: true,
         x, y, originX: x, originY: y, shake: shake && !dust, age: 0, phase: random() * Math.PI * 2,
         ox: (random() - 0.5) * 5, oy: (random() - 0.5) * 3,
-        vx: reduced ? 0 : (random() - 0.5) * (dust ? 0.2 : 0.85),
-        vy: reduced ? 0 : (random() - 0.5) * 0.45,
-        z: reduced ? 0 : leaf ? 12 + random() * 8 : dust ? 0 : 2,
-        vz: reduced ? 0 : leaf ? 8 + random() * 8 : dust ? 6 : 30 + random() * 18,
-        gravity: leaf ? 28 : dust ? 65 : kind === 'water' ? 210 : 180,
-        bounce: kind === 'chip' || kind === 'spark', bounces: 0, resting: reduced,
+        vx: reduced ? 0 : (random() - 0.5) * (dust ? 0.2 : clod ? 1.8 : 0.85),
+        vy: reduced ? 0 : (random() - 0.5) * (clod ? 0.9 : 0.45),
+        z: reduced ? 0 : leaf ? 12 + random() * 8 : dust ? 0 : clod ? 3 : 2,
+        vz: reduced ? 0 : leaf ? 8 + random() * 8 : dust ? 6 : clod ? 42 + random() * 24 : 30 + random() * 18,
+        gravity: leaf ? 28 : dust ? 65 : kind === 'water' ? 210 : clod ? 200 : 180,
+        bounce: kind === 'chip' || kind === 'spark' || clod, bounces: 0, resting: reduced,
         life, maxLife: life });
       if (f) created.push(f);
     }
@@ -111,6 +111,16 @@ export function createWorldFx({ data, getGame, onSound = () => {}, random = Math
         created.push(...burst('water', pos.x + 0.5, pos.y + 0.5, 2, false));
       }
       return created;
+    } else if (e.kind === 'uproot') {
+      // The dug plant is tossed clear: off to one side when facing up or down,
+      // onward when facing sideways. Reduced motion just lets it vanish.
+      if (reduced) return [];
+      const side = random() < 0.5 ? -1 : 1;
+      const [vx, vy] = e.dir === 'left' ? [-1, 0] : e.dir === 'right' ? [1, 0] : [side, e.dir === 'up' ? -0.3 : 0.3];
+      f = { kind: e.kind, crop: e.crop, stage: e.stage, withered: !!e.withered, regrowing: !!e.regrowing,
+        physics: true, x: cx, y: cy, age: 0, spin: side, z: 2, vx: vx * (0.8 + random() * 0.5),
+        vy: vy + (random() - 0.5) * 0.3, vz: 52 + random() * 16, gravity: 180,
+        bounce: false, bounces: 0, resting: false, life: 0.95, maxLife: 0.95 };
     } else if (e.kind === 'fallingTree') {
       if (reduced) return [];
       f = { kind: e.kind, x, y, variant: e.variant ?? 0, season: e.season,

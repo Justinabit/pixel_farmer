@@ -22,7 +22,7 @@ import * as Requests from './systems/requests.js';
 import * as Journal from './systems/journal.js';
 import * as Weather from './systems/weather.js';
 import * as Hotbar from './systems/hotbar.js';
-import { TOOL_ACTION, ANIMATED_TOOLS } from './systems/tool-action.js';
+import { actionTiming, ANIMATED_TOOLS } from './systems/tool-action.js';
 import { createVillagers } from './systems/villagers.js';
 import { createHelper } from './systems/helper.js';
 import { levelCap, maxEnergy } from './systems/progression.js';
@@ -179,6 +179,12 @@ export class Game {
     return Hotbar.parseHotbarItem(this.data, this.s, id);
   }
 
+  /** A hotbar ID the player may place: the Shovel only once it is bought. */
+  _hotbarId(rawItemId) {
+    const id = Hotbar.normalizeHotbarItem(this.data, rawItemId);
+    return id === 'shovel' && !this.s.shovelOwned ? null : id;
+  }
+
   getHotbar() {
     const size = this.hotbarSize();
     const out = [];
@@ -262,7 +268,7 @@ export class Game {
 
   equipHotbarItem(rawItemId) {
     if (this.toolAction) return false;
-    const id = Hotbar.normalizeHotbarItem(this.data, rawItemId);
+    const id = this._hotbarId(rawItemId);
     if (!id) return false;
     const existing = this.findHotbarSlot(id);
     if (existing >= 0) return this.setTool(existing, { toggle: false });
@@ -283,7 +289,7 @@ export class Game {
     const idx = Math.floor(Number(index));
     if (!Number.isFinite(idx) || idx < 0 || idx >= size) return false;
     if (rawItemId === null || rawItemId === '') return this.clearHotbarSlot(idx);
-    const id = Hotbar.normalizeHotbarItem(this.data, rawItemId);
+    const id = this._hotbarId(rawItemId);
     if (!id) {
       this.emit('toast', 'That item cannot be placed in the hotbar.');
       this.emit('sound', 'error');
@@ -306,7 +312,7 @@ export class Game {
 
   assignToNextFreeHotbarSlot(rawItemId) {
     if (this.toolAction) return false;
-    const id = Hotbar.normalizeHotbarItem(this.data, rawItemId);
+    const id = this._hotbarId(rawItemId);
     if (!id) {
       this.emit('toast', 'That item cannot be placed in the hotbar.');
       this.emit('sound', 'error');
@@ -440,6 +446,187 @@ export class Game {
     return out;
   }
 
+  /** The owned tier's area around (cx, cy), turned to run across the farmer. */
+  facingArea(cx, cy, tool, dir = this.s.player.dir) {
+    const tiles = this.aoeTiles(cx, cy, tool);
+    // Areas are written as seen facing up or down. Facing sideways turns them a
+    // quarter, so the line always runs across the farmer.
+    if (dir !== 'left' && dir !== 'right') return tiles;
+    return tiles.map(({ x, y }) => ({ x: cx + (y - cy), y: cy + (x - cx) }));
+  }
+
+  // ---- upgraded scythe sweep (Phase 23A) ----------------------------------
+  /** Tiles one scythe swing aimed at (cx, cy) covers at the owned tier. */
+  scytheTiles(cx, cy, dir = this.s.player.dir) {
+    return this.facingArea(cx, cy, 'scythe', dir);
+  }
+
+  /**
+   * What an upgraded swing aimed at (x, y) would reach. Null for the plain
+   * scythe, and when the tile ahead holds something the scythe cannot cut (it
+   * then answers the way it always has). Read-only.
+   */
+  scytheSweepPlan(x, y, dir = this.s.player.dir) {
+    if (!(this.s.upgrades.scythe > 0)) return null;
+    const cuts = (obj) => this.data.items.objectTools[obj.kind] === 'scythe';
+    const ahead = this.tile(x, y)?.object;
+    if (ahead && !cuts(ahead)) return null;
+    const plan = { tiles: [], ripe: [], weeds: [], withered: [] };
+    for (const pos of this.scytheTiles(x, y, dir)) {
+      const t = this.tile(pos.x, pos.y);
+      if (!t) continue;
+      plan.tiles.push(pos);
+      if (t.object) { if (cuts(t.object)) plan.weeds.push(pos); }
+      else if (t.crop?.withered) plan.withered.push(pos);
+      else if (t.crop && Growth.isMature(this.data, t)) plan.ripe.push(pos);
+    }
+    return plan;
+  }
+
+  /** The area to outline in the world while an upgraded scythe is equipped. */
+  scythePreview() {
+    if (this.resolveTool().tool !== 'scythe') return null;
+    const f = this.interactionAtFacing();
+    if (f.station || f.npc || f.sprinkler || f.forage) return null;
+    return this.scytheSweepPlan(f.x, f.y);
+  }
+
+  // ---- shovel (Phase 24B) --------------------------------------------------
+  /** The area to outline in the world while the Shovel is equipped. */
+  shovelPreview() {
+    if (this.resolveTool().tool !== 'shovel') return null;
+    const f = this.interactionAtFacing();
+    if (f.station || f.npc || f.sprinkler || f.forage) return null;
+    return this.digPlan(f.x, f.y);
+  }
+
+  /**
+   * What one shovel swing aimed at (x, y) would dig up. Null without a Shovel,
+   * or when the tile ahead holds an object (that answers the way it always
+   * has). Only planted crops are ever listed. Read-only.
+   */
+  digPlan(x, y, dir = this.s.player.dir, tiles = this.facingArea(x, y, 'shovel', dir)) {
+    if (!this.s.shovelOwned || this.tile(x, y)?.object) return null;
+    const plan = { tiles: [], crops: [], ask: false };
+    for (const pos of tiles) {
+      const t = this.tile(pos.x, pos.y);
+      if (!t) continue;
+      plan.tiles.push(pos);
+      const crop = t.crop && !t.object ? this.data.cropsById[t.crop.id] : null;
+      if (!crop) continue;
+      const stage = t.crop.withered ? 'withered'
+        : Growth.isMature(this.data, t) ? 'ripe'
+          : Growth.isRegrowing(this.data, t) ? 'regrowing'
+            : t.crop.progress > 0 ? 'growing' : 'seedling';
+      const ask = this._digNeedsConfirm(t, crop, stage);
+      plan.crops.push({ ...pos, id: crop.id, name: crop.name, stage, fertilized: !!t.fert, ask });
+      plan.ask = plan.ask || ask;
+    }
+    return plan;
+  }
+
+  /** Ripe and regrowing plants always ask; the rest follows items.json. */
+  _digNeedsConfirm(t, crop, stage) {
+    if (stage === 'withered') return false;
+    if (stage === 'ripe' || stage === 'regrowing') return true;
+    const rule = this.data.items.shovel?.confirm || {};
+    return (Number.isFinite(rule.moreThanDays) && t.crop.progress > rule.moreThanDays)
+      || (Number.isFinite(rule.seedPriceFrom) && crop.seedCost >= rule.seedPriceFrom);
+  }
+
+  /** Dig out the crop on one tile. Asks first when it is worth asking about. */
+  digCrop(x, y, opts) {
+    return this._digSwing(x, y, [{ x, y }], opts);
+  }
+
+  /** One shovel swing over the owned tier's area (what E and taps do). */
+  digArea(x, y, opts) {
+    return this._digSwing(x, y, null, opts);
+  }
+
+  _digSwing(x, y, tiles, { dir = this.s.player.dir, approved = null } = {}) {
+    if (this.toolAction && !this._applyingToolAction) return 0;
+    const plan = this.digPlan(x, y, dir, tiles || this.facingArea(x, y, 'shovel', dir));
+    if (!plan) return 0;
+    if (plan.ask && !approved) {
+      this._askDig(x, y, dir, plan);
+      return 0;
+    }
+    // After a "yes", dig only what was asked about and is still there.
+    const crops = approved
+      ? plan.crops.filter((c) => approved.some((a) => a.x === c.x && a.y === c.y && a.id === c.id))
+      : plan.crops;
+    if (!crops.length) {
+      this.emit('toast', 'Nothing to dig up.');
+      return 0;
+    }
+    if (!this.spend('dig')) return 0;
+    // The soil stays tilled and keeps today's water; seed and fertilizer are gone.
+    // A wide patch gets fewer bits per tile, or the spray would hide the dig.
+    const wide = crops.length > 3;
+    for (const c of crops) {
+      const t = this.tile(c.x, c.y);
+      // The plant as it looked in the ground, for the toss animation.
+      this.emit('fx', {
+        x: c.x, y: c.y, kind: 'uproot', dir, crop: c.id, stage: Growth.stageOf(this.data, t),
+        withered: c.stage === 'withered', regrowing: c.stage === 'regrowing'
+      });
+      t.crop = null;
+      t.fert = null;
+      this.emit('fx', { x: c.x, y: c.y, kind: 'clod', count: wide ? 2 : 4 });
+      this.emit('fx', { x: c.x, y: c.y, kind: 'dust', count: wide ? 2 : 3 });
+      this.emit('fx', { x: c.x, y: c.y, kind: 'leaf', count: wide ? 1 : 2 });
+    }
+    const what = crops.length === 1 ? `the ${crops[0].name}` : `${crops.length} plants`;
+    const lost = crops.some((c) => c.fertilized) ? ' The fertilizer is lost.' : '';
+    this.emit('toast', `Dug up ${what}.${lost}`);
+    this.emit('sound', 'dig');
+    this.emit('dirty');
+    return crops.length;
+  }
+
+  _digQuestion(crops) {
+    const ripe = crops.filter((c) => c.stage === 'ripe').length;
+    const fert = crops.some((c) => c.fertilized);
+    if (crops.length === 1) {
+      const [c] = crops;
+      const what = c.stage === 'ripe' ? `the ripe ${c.name}`
+        : c.stage === 'regrowing' ? `the regrowing ${c.name} plant` : `the ${c.name}`;
+      const lost = fert ? 'The seed and fertilizer are' : 'The seed is';
+      return `Dig up ${what}? ${lost} not returned.${ripe ? ' The Scythe would harvest it instead.' : ''}`;
+    }
+    const counts = new Map();
+    for (const c of crops) counts.set(c.name, (counts.get(c.name) || 0) + 1);
+    const list = [...counts].map(([name, n]) => `${n} ${name}`).join(', ');
+    return `Dig up ${crops.length} crops: ${list}${ripe ? ` (${ripe} ripe)` : ''}? `
+      + `Seeds${fert ? ' and fertilizer' : ''} are not returned.${ripe ? ' The Scythe harvests ripe crops.' : ''}`;
+  }
+
+  /** Open the one confirm a swing may need. Nothing changes until it is answered. */
+  _askDig(x, y, dir, plan) {
+    // Too tired to dig? Say so now instead of asking about a swing that cannot happen.
+    if (!this._affords('dig')) {
+      this.spend('dig');
+      return false;
+    }
+    const one = plan.crops.length === 1;
+    this.emit('confirm', {
+      kind: 'dig', x, y, dir,
+      crops: plan.crops.map((c) => ({ x: c.x, y: c.y, id: c.id })),
+      title: one ? 'Dig up this crop?' : `Dig up ${plan.crops.length} crops?`,
+      message: this._digQuestion(plan.crops),
+      yes: 'Dig up', no: one ? 'Keep it' : 'Keep them'
+    });
+    return true;
+  }
+
+  /** "Yes" on the dig confirm: play the swing, then dig what was asked about. */
+  confirmDig({ x, y, dir, crops }) {
+    if (this.toolAction || this.resolveTool().tool !== 'shovel') return false;
+    this.toolAction = { tool: 'shovel', x, y, dir, elapsed: 0, struck: false, approved: crops };
+    return true;
+  }
+
   useTool(x, y) {
     if (this.toolAction && !this._applyingToolAction) return false;
     const { tool, seedId, fertilizerTier, sprinklerTier, rodTier } = this.resolveTool();
@@ -449,6 +636,7 @@ export class Game {
     // Rods cast at the shore, not at the facing tile's objects.
     if (tool === 'rod') return this.castAt(rodTier);
     const t = this.tile(x, y);
+    if (tool === 'scythe' && this.scytheSweepPlan(x, y)) return this.sweep(x, y);
     if (t && t.object) return this.clearObject(x, y, tool);
     if (!this._applyingToolAction) this.emit('fx', { kind: 'swing', tool });
     switch (tool) {
@@ -457,6 +645,7 @@ export class Game {
       case 'seed': return this.plant(x, y, seedId);
       case 'fertilizer': return this.fertilize(x, y, fertilizerTier);
       case 'scythe': return this.harvest(x, y);
+      case 'shovel': return this.digArea(x, y);
       case 'axe': case 'pickaxe': return this.clearObject(x, y, tool);
       default: return false;
     }
@@ -491,6 +680,11 @@ export class Game {
     // not the generic tool-swing animation.
     if (tool === 'rod') return this.castAt(resolved.rodTier);
     if (!ANIMATED_TOOLS.includes(tool)) return false;
+    // A dig that would destroy something worth asking about asks before it swings.
+    if (tool === 'shovel') {
+      const plan = this.digPlan(target.x, target.y);
+      if (plan?.ask) return this._askDig(target.x, target.y, this.s.player.dir, plan);
+    }
     this.toolAction = { tool, x: target.x, y: target.y, dir: this.s.player.dir,
       elapsed: 0, struck: false };
     return true;
@@ -499,12 +693,16 @@ export class Game {
   advanceToolAction(dt, paused = false) {
     const a = this.toolAction;
     if (!a || paused || !Number.isFinite(dt) || dt <= 0) return;
-    a.elapsed = Math.min(TOOL_ACTION.duration, a.elapsed + dt);
-    if (!a.struck && a.elapsed + 1e-9 >= TOOL_ACTION.strike) {
+    const timing = actionTiming(a.tool);
+    a.elapsed = Math.min(timing.duration, a.elapsed + dt);
+    if (!a.struck && a.elapsed + 1e-9 >= timing.strike) {
       // Mark before calling the core: events may open a panel or trigger saves.
       a.struck = true;
       this._applyingToolAction = true;
-      try { this.useTool(a.x, a.y); }
+      try {
+        if (a.approved) this.digArea(a.x, a.y, { dir: a.dir, approved: a.approved });
+        else this.useTool(a.x, a.y);
+      }
       catch (error) {
         this.toolAction = null;
         console.error('[PixelFarmer] tool action failed', error);
@@ -513,7 +711,7 @@ export class Game {
       }
       finally { this._applyingToolAction = false; }
     }
-    if (a.elapsed + 1e-9 >= TOOL_ACTION.duration) this.toolAction = null;
+    if (a.elapsed + 1e-9 >= timing.duration) this.toolAction = null;
   }
 
   interact() {
@@ -576,6 +774,8 @@ export class Game {
         }
         if (equipped === 'energyDrink') return this.drinkEnergy() > 0;
         if (equipped === 'sprinkler') return this.placeSprinklerAt(f.x, f.y, resolved.sprinklerTier);
+        // An upgraded scythe sweeps the whole area from a weed too.
+        if (equipped === 'scythe' && this.scytheSweepPlan(f.x, f.y)) return this.sweep(f.x, f.y);
         return this.clearObject(f.x, f.y, equipped);
       }
     }
@@ -1043,10 +1243,14 @@ export class Game {
   }
 
   // ---- stamina / XP -------------------------------------------------------
+  _affords(action) {
+    return !this.config.stamina.enabled || this.s.stamina >= (this.config.stamina.costs[action] || 0);
+  }
+
   spend(action) {
     if (!this.config.stamina.enabled) return true;
     const cost = this.config.stamina.costs[action] || 0;
-    if (this.s.stamina < cost) {
+    if (!this._affords(action)) {
       this.emit('toast', 'Too tired. Sleep in the farmhouse or drink an Energy Drink to restore energy.');
       this.emit('sound', 'error');
       return false;
@@ -1271,8 +1475,9 @@ export class Game {
             ? ` It would ripen on day ${season.ready} of ${this.data.config.time.daysPerSeason}.`
             : ` It cannot ripen before the ${season.season} ends.`;
         this.emit('confirm', {
-          kind: 'remove-crop', x, y, name: crop.name,
+          kind: 'remove-crop', x, y,
           message: `Remove the ${crop.name} plant? It is not ripe yet, so removing it loses the plant and its unharvested fruit.${ripeNote}`
+            + (this.s.shovelOwned ? ' Your Shovel can dig it up too.' : '')
         });
         return 0;
       }
@@ -1280,6 +1485,21 @@ export class Game {
       return 0;
     }
     if (!opts.helper && !this.spend('harvest')) return 0;
+    const qty = this._takeCrop(x, y, t, crop);
+    if (crop.regrow) {
+      this.emit('toast', `${crop.name} harvested. It will regrow in ${crop.regrow} watered days.`);
+    }
+    if (!opts.helper) this.addXp(Leveling.xpFor(this.data, 'harvest'), 'harvest', x, y);
+    this.emit('fx', { x, y, text: `+${qty} ${crop.name}`, kind: 'harvest' });
+    this.emit('fx', { x, y, kind: 'harvest' });
+    if (!opts.helper) this.emit('sound', 'harvest');
+    this.checkGoals();
+    this.emit('dirty');
+    return qty;
+  }
+
+  /** Move one ripe crop into the inventory. Regrowing plants stay planted. */
+  _takeCrop(x, y, t, crop) {
     const qty = crop.harvestYield;
     this.s.inventory.crops[crop.id] = (this.s.inventory.crops[crop.id] || 0) + qty;
     this.emit('fx', { x, y, kind: 'drop', itemId: crop.id, quantity: qty });
@@ -1291,24 +1511,94 @@ export class Game {
       t.crop.progress = 0;
       t.crop.unwatered = 0;
       t.crop.regrowth = (t.crop.regrowth || 0) + 1;
-      t.fert = null;
-      this.emit('toast', `${crop.name} harvested. It will regrow in ${crop.regrow} watered days.`);
     } else {
+      t.crop = null;
+    }
+    t.fert = null;
+    return qty;
+  }
+
+  /**
+   * One upgraded scythe swing: harvest ripe crops, cut weeds and clear withered
+   * crops across the whole area. Energy is paid once; XP, stats and loot count
+   * per tile, as if each had been done on its own.
+   */
+  sweep(x, y) {
+    if (this.toolAction && !this._applyingToolAction) return false;
+    const plan = this.scytheSweepPlan(x, y);
+    if (!plan) return 0;
+    if (!this._applyingToolAction) this.emit('fx', { kind: 'swing', tool: 'scythe' });
+    const { ripe, weeds, withered } = plan;
+    // Nothing in reach: the tile ahead answers as it does for the plain scythe
+    // (growth status, or the confirm to remove an unripe regrowing plant).
+    if (!ripe.length && !weeds.length && !withered.length) return this.harvest(x, y);
+    const cost = ripe.length ? 'harvest' : weeds.length ? 'clear' : null;
+    if (cost && !this.spend(cost)) return 0;
+
+    const gained = new Map(); // summed loot, one floating line per item
+    const gain = (name, n, kind) => {
+      const row = gained.get(name) || { n: 0, kind };
+      row.n += n;
+      gained.set(name, row);
+    };
+
+    for (const pos of withered) {
+      const t = this.tile(pos.x, pos.y);
       t.crop = null;
       t.fert = null;
     }
-    if (!opts.helper) this.addXp(Leveling.xpFor(this.data, 'harvest'), 'harvest', x, y);
-    this.emit('fx', { x, y, text: `+${qty} ${crop.name}`, kind: 'harvest' });
-    this.emit('fx', { x, y, kind: 'harvest' });
-    if (!opts.helper) this.emit('sound', 'harvest');
+
+    const regrowing = new Map();
+    for (const pos of ripe) {
+      const t = this.tile(pos.x, pos.y);
+      const crop = this.data.cropsById[t.crop.id];
+      const qty = this._takeCrop(pos.x, pos.y, t, crop);
+      gain(crop.name, qty, 'harvest');
+      if (crop.regrow) regrowing.set(crop, (regrowing.get(crop) || 0) + qty);
+      this.emit('fx', { x: pos.x, y: pos.y, kind: 'harvest' });
+    }
+
+    let cut = 0;
+    for (const pos of weeds) {
+      const t = this.tile(pos.x, pos.y);
+      const obj = t.object;
+      obj.hp -= 1 + this.s.upgrades.scythe;
+      this.emit('fx', { x: pos.x, y: pos.y, kind: 'leaf' });
+      if (obj.hp > 0) continue;
+      t.object = null;
+      cut++;
+      this.s.stats.cleared += 1;
+      const drop = this.data.items.objectDrops[obj.kind];
+      if (drop) this._collectDrops(pos.x, pos.y, drop, gain);
+    }
+
+    for (const [crop, qty] of regrowing) {
+      this.emit('toast', `${crop.name} ×${qty} harvested. Regrows in ${crop.regrow} watered days.`);
+    }
+    if (!ripe.length && !weeds.length) {
+      this.emit('toast', withered.length === 1
+        ? 'Cleared a withered crop.' : `Cleared ${withered.length} withered crops.`);
+    }
+    // Stacked above the aimed tile so the lines never cover each other.
+    let line = 0;
+    for (const [name, { n, kind }] of gained) {
+      this.emit('fx', { x, y: y - 0.75 * line++, text: `+${n} ${name}`, kind });
+    }
+    const xp = Leveling.xpFor(this.data, 'harvest') * ripe.length
+      + Leveling.xpFor(this.data, 'clear') * cut;
+    this.addXp(xp, ripe.length ? 'harvest' : 'clear', x, y - 0.75 * line);
+    if (ripe.length) this.emit('sound', 'harvest');
+    else if (weeds.length) this.emit('sound', 'scythe');
     this.checkGoals();
     this.emit('dirty');
-    return qty;
+    return ripe.length + weeds.length + withered.length;
   }
 
   /** Remove a regrowing plant with the scythe, after the UI confirmation. */
   removeCrop(x, y) {
-    if (this.toolAction && !this._applyingToolAction) return false;
+    // The scythe asks from the swing's strike frame, and the game stops ticking
+    // while the question is up, so "yes" arrives before the swing has finished.
+    if (this.toolAction && !this.toolAction.struck && !this._applyingToolAction) return false;
     const t = this.tile(x, y);
     if (!t || !t.crop) return false;
     const crop = this.data.cropsById[t.crop.id];
@@ -1491,29 +1781,33 @@ export class Game {
     if (action === 'mine') this.s.stats.mined += 1;
 
     if (drop) {
-      if (drop.resource) {
-        const n = randInt(`drop|${x}|${y}|${this.s.stats.cleared}`, drop.min, drop.max);
-        this.s.resources[drop.resource] = (this.s.resources[drop.resource] || 0) + n;
-        this.emit('fx', { x, y, kind: 'drop', itemId: drop.resource, quantity: n });
-        const name = this.data.items.resources[drop.resource]?.name || drop.resource;
-        this.emit('fx', { x, y, text: `+${n} ${name}`, kind: 'text' });
-      }
-      if (drop.forage) {
-        this.s.inventory.forage[drop.forage] = (this.s.inventory.forage[drop.forage] || 0) + 1;
-        this.emit('fx', { x, y, kind: 'drop', itemId: drop.forage, quantity: 1 });
-        const name = this.data.items.resources[drop.forage]?.name || drop.forage;
-        this.emit('fx', { x, y, text: `+1 ${name}`, kind: 'harvest' });
-      }
-      if (drop.bonusSeed && seededRandom(`bonus|${x}|${y}|${this.s.stats.cleared}`) < drop.bonusSeed) {
-        this.s.inventory.seeds.turnip = (this.s.inventory.seeds.turnip || 0) + 1;
-        this.emit('fx', {x,y,kind:'drop',itemId:'seed:turnip',quantity:1});
-        this.emit('fx', { x, y, text: '+1 Turnip Seed', kind: 'harvest' });
-      }
+      this._collectDrops(x, y, drop,
+        (name, n, kind) => this.emit('fx', { x, y, text: `+${n} ${name}`, kind }));
     }
     this.addXp(Leveling.xpFor(this.data, action), action, x, y);
     this.checkGoals();
     this.emit('dirty');
     return true;
+  }
+
+  /** Hand out a cleared object's loot; `gain` reports each item for its text. */
+  _collectDrops(x, y, drop, gain) {
+    if (drop.resource) {
+      const n = randInt(`drop|${x}|${y}|${this.s.stats.cleared}`, drop.min, drop.max);
+      this.s.resources[drop.resource] = (this.s.resources[drop.resource] || 0) + n;
+      this.emit('fx', { x, y, kind: 'drop', itemId: drop.resource, quantity: n });
+      gain(this.data.items.resources[drop.resource]?.name || drop.resource, n, 'text');
+    }
+    if (drop.forage) {
+      this.s.inventory.forage[drop.forage] = (this.s.inventory.forage[drop.forage] || 0) + 1;
+      this.emit('fx', { x, y, kind: 'drop', itemId: drop.forage, quantity: 1 });
+      gain(this.data.items.resources[drop.forage]?.name || drop.forage, 1, 'harvest');
+    }
+    if (drop.bonusSeed && seededRandom(`bonus|${x}|${y}|${this.s.stats.cleared}`) < drop.bonusSeed) {
+      this.s.inventory.seeds.turnip = (this.s.inventory.seeds.turnip || 0) + 1;
+      this.emit('fx', { x, y, kind: 'drop', itemId: 'seed:turnip', quantity: 1 });
+      gain('Turnip Seed', 1, 'harvest');
+    }
   }
 
   /** Hand-pick a wild plant (flower / herb / berry bush). */
@@ -1895,7 +2189,38 @@ export class Game {
     return { level: lvl, next, maxed: !next, gated: !!next && this.s.level < next.requiredLevel };
   }
 
+  buyShovel() {
+    const def = this.data.items.shovel;
+    if (this.s.shovelOwned) { this.emit('toast', `You already own a ${def.name}.`); return false; }
+    if (this.s.level < def.requiredLevel) { this.emit('toast', `The ${def.name} needs Level ${def.requiredLevel}.`); this.emit('sound', 'error'); return false; }
+    if (this.s.cash < def.cost) { this.emit('toast', `Need ${formatMoney(def.cost - this.s.cash)} more gold (have ${formatMoney(this.s.cash)}).`); this.emit('sound', 'error'); return false; }
+    const missing = Sprinklers.missingMaterials(this.s, this.data, def.materials);
+    if (missing.length) {
+      const m = missing[0];
+      this.emit('toast', `Need ${m.need - m.have} more ${m.name} (have ${m.have}) for the ${def.name}.`);
+      this.emit('sound', 'error');
+      return false;
+    }
+    this.s.cash -= def.cost;
+    Sprinklers.deductMaterials(this.s, def.materials);
+    this.s.shovelOwned = true;
+    // Only ever fill an empty slot: the rest of the layout is the player's.
+    const free = this.s.hotbar.findIndex((id) => !id);
+    if (free >= 0) this.s.hotbar[free] = 'shovel';
+    this.emit('toast', free >= 0
+      ? `Bought a ${def.name}. It is in hotbar slot ${free + 1}.`
+      : `Bought a ${def.name}. The hotbar is full: open Inventory and use Put in hotbar.`);
+    this.emit('sound', 'levelup');
+    this.emit('dirty');
+    return true;
+  }
+
   buyUpgrade(tool) {
+    if (tool === 'shovel' && !this.s.shovelOwned) {
+      this.emit('toast', `Buy a ${this.data.items.shovel.name} first.`);
+      this.emit('sound', 'error');
+      return false;
+    }
     const info = this.upgradeInfo(tool);
     if (info.maxed) { this.emit('toast', 'This tool is fully upgraded.'); return false; }
     if (info.gated) { this.emit('toast', `${info.next.name} needs Level ${info.next.requiredLevel}.`); this.emit('sound', 'error'); return false; }
@@ -2162,6 +2487,20 @@ export class Game {
       return preview.ok
         ? `E  Place ${name} (waters ${preview.tiles.length} tiles)`
         : `Cannot place ${name}: ${preview.reason}`;
+    }
+    if (tool === 'scythe') {
+      const plan = this.scytheSweepPlan(f.x, f.y);
+      const parts = plan ? [
+        plan.ripe.length && `harvest ${plan.ripe.length}`,
+        plan.weeds.length && `cut ${plan.weeds.length} weed${plan.weeds.length === 1 ? '' : 's'}`,
+        plan.withered.length && `clear ${plan.withered.length} withered`
+      ].filter(Boolean) : [];
+      if (parts.length) return `E  Scythe: ${parts.join(', ')}`;
+    }
+    if (tool === 'shovel' && !obj) {
+      const crops = this.digPlan(f.x, f.y)?.crops || [];
+      if (!crops.length) return 'E  Shovel';
+      return crops.length === 1 ? `E  Shovel: dig up ${crops[0].name}` : `E  Shovel: dig up ${crops.length} plants`;
     }
     if (obj) {
       const names = this.data.items.objectNames;

@@ -18,7 +18,7 @@ const hash=c=>{let h=2166136261;for(const b of c.data)h=Math.imul(h^b,16777619)>
 const mappingValidation=validateItemEntries(data,map);
 setItemAtlasStatus({ready:true,validIds:mappingValidation.validIds});
 console.log('--- full item atlas, shared world art and inventory model ----------');
-eq(art.entries.length,80,'catalog covers all 78 original IDs plus Egg and Milk');ok(validateItemMapping(data,map),'exact catalog matches mapping');
+eq(art.entries.length,85,'catalog covers the 80 earlier IDs, the two scythe tiers and the three Shovel icons');ok(validateItemMapping(data,map),'exact catalog matches mapping');
 eq(mappingValidation.brokenIds,[],'per-item validation accepts every current atlas ID');
 for(const e of itemCatalog(data)){
  const icon=art.icon(e.id);eq([icon.width,icon.height],[32,32],`${e.id}: native dimensions`);
@@ -83,10 +83,19 @@ for(const mode of ['ready','wrong','error','bad-json','http','timeout','body-tim
  ok(inventoryGridHTML(g,'crop:turnip').selectedKey!=='crop:turnip','depleted inspection key has a safe next selection');
  g.setSelectedSeed('carrot');eq(worldItemId(g,'seed'),'seed:carrot','world packet follows selected crop');
  g.s.upgrades.axe=2;eq(worldItemId(g,'axe'),'upgrade:axe:2','world tool follows owned tier');eq(dropItemId(data,'turnip'),'crop:turnip','crop drops resolve atlas ID');
- const tools=createItemToolArt(art);
- for(const tool of data.config.hotbar)for(const dir of ['down','up','left','right'])for(let phase=0;phase<4;phase++){
+ const tools=createItemToolArt(art,t=>theme[t]||theme['--color-ink']);
+ // The Shovel is never in the default hotbar, so it is listed by hand.
+ for(const tool of [...data.config.hotbar,'shovel'])for(const dir of ['down','up','left','right'])for(let phase=0;phase<4;phase++){
   const sprite=tools.pose(worldItemId(g,tool),tool,dir,phase);
   eq([sprite.width,sprite.height],[64,64],'shared tool raster buffer');ok(sprite.data[(ITEM_TOOL_GRIP.y*64+ITEM_TOOL_GRIP.x)*4+3]>0,`${tool}/${dir}/${phase}: transformed icon still touches exact hand grip`);
+ }
+ for(const dir of ['down','up','left','right'])for(let phase=0;phase<4;phase++){
+  const sprite=tools.dig(worldItemId(g,'shovel'),dir,phase);
+  eq([sprite.width,sprite.height],[64,64],`shovel/${dir}/${phase}: dig frame buffer`);
+  // The 3x2 hand drawn at the grip touches anything within two pixels of it.
+  const span=[-2,-1,0,1,2];
+  const near=span.some(dx=>span.some(dy=>sprite.data[((ITEM_TOOL_GRIP.y+dy)*64+ITEM_TOOL_GRIP.x+dx)*4+3]>0));
+  ok(near,`shovel/${dir}/${phase}: the crossbar sits in the hand`);
  }
  ok(tools.cache.size<=128,'world icon pose cache bounded');
  // World drop uses validated PNG rect; missing atlas uses identical source art.

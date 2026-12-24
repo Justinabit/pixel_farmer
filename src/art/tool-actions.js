@@ -65,6 +65,9 @@ export function createToolActionArt(C) {
         } else if (tool === 'hoe') {
           px(hx - 3, hy - 1, 6, 4, ink); px(hx - 2, hy, 4, 2, R('stone', 3));
           px(hx - 2, hy, 4, 1, R('stone', 5));
+        } else if (tool === 'shovel') {
+          px(hx - 3, hy - 2, 6, 6, ink); px(hx - 2, hy - 1, 4, 4, R('stone', 3));
+          px(hx - 2, hy - 1, 2, 4, R('stone', 4)); px(hx - 1, hy + 3, 2, 1, R('stone', 5));
         } else {
           stroke(px, hx - 5, hy + 3, hx - 2, hy - 2, ink, 3);
           stroke(px, hx - 2, hy - 2, hx + 3, hy - 2, ink, 3);
@@ -75,12 +78,18 @@ export function createToolActionArt(C) {
     });
   }
 
+  const raisedBoot = (px, boot) => {
+    px(boot.x, boot.y - 1, 6, 4, ink); px(boot.x + 1, boot.y, 4, 2, R('wood', 2));
+  };
+
   function body(tool, dir, phase) {
     return cache.get(`action-body|${tool}|${dir}|${phase}`, 16, 32, (px) => {
-      const { hand: h, lean } = toolBodyPose(tool, dir, phase);
-      // Fixed boots and trousers; all body motion is above the planted feet.
-      px(4, 25, 3, 6, R('wood', 2)); px(9, 25, 3, 6, R('wood', 3));
-      px(3, 30, 4, 2, ink); px(9, 30, 4, 2, ink);
+      const { hand: h, lean, support, boot } = toolBodyPose(tool, dir, phase);
+      // Boots stay planted (all motion is above the feet) except in the
+      // Shovel's press, which lifts one leg onto the blade.
+      if (boot?.side !== 'L') { px(4, 25, 3, 6, R('wood', 2)); px(3, 30, 4, 2, ink); }
+      if (boot?.side !== 'R') { px(9, 25, 3, 6, R('wood', 3)); px(9, 30, 4, 2, ink); }
+      if (boot?.side) stroke(px, boot.side === 'L' ? 5 : 10, 25, boot.x + 2, boot.y - 1, R('wood', 2), 3);
       px(3, 16 + lean, 10, 10, ink); px(4, 17 + lean, 8, 8, C('--color-white'));
       px(5, 20 + lean, 6, 6, R('wood', 2)); px(6, 21 + lean, 4, 3, R('wood', 3));
       px(4, 6 + lean, 8, 10, ink); px(5, 7 + lean, 6, 8, C('--color-cream'));
@@ -94,7 +103,22 @@ export function createToolActionArt(C) {
       stroke(px, dir === 'left' ? 4 : 11, 18 + lean, h.x, h.y, ink, 3);
       stroke(px, dir === 'left' ? 4 : 11, 18 + lean, h.x, h.y, C('--color-white'));
       px(h.x - 1, h.y, 3, 2, C('--color-cream'));
+      if (support) {
+        stroke(px, dir === 'left' ? 10 : 4, 19 + lean, support.x, support.y, ink, 3);
+        px(support.x - 1, support.y, 3, 2, C('--color-cream'));
+      }
+      if (boot) raisedBoot(px, boot);
     });
   }
-  return { tool, body, cache };
+
+  /** Image-free twin of the sheet's overlay rows (hands and raised boot). */
+  function overlay(tool, dir, phase) {
+    return cache.get(`action-overlay|${tool}|${dir}|${phase}`, 16, 32, (px) => {
+      const { hand: h, support, boot } = toolBodyPose(tool, dir, phase);
+      if (dir === 'up' || !support) return;
+      if (boot) raisedBoot(px, boot);
+      for (const at of [h, support]) px(at.x - 1, at.y, 3, 2, C('--color-cream'));
+    });
+  }
+  return { tool, body, overlay, cache };
 }

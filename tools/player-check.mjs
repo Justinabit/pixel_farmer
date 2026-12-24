@@ -106,7 +106,7 @@ function scene(game, view, fx = []) {
   return canvas;
 }
 
-const TOOLS = ['axe', 'pickaxe', 'hoe', 'wateringCan', 'scythe', 'seed', 'fertilizer'];
+const TOOLS = ['axe', 'pickaxe', 'hoe', 'wateringCan', 'scythe', 'seed', 'fertilizer', 'shovel'];
 const DIRS = ['down', 'left', 'right', 'up'];
 
 const VIEW = { x: SPOT.x * 16 - 16, y: SPOT.y * 16 - 28, w: 48, h: 56 };

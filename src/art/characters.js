@@ -18,6 +18,7 @@ const SWINGS = {
   hoe: [[-8, -1], [-4, 3], [4, 6], [9, 2]],
   wateringCan: [[-6, -3], [-3, 0], [2, 3], [7, 4]],
   scythe: [[9, -7], [3, -5], [-5, 0], [-9, 5]],
+  shovel: [[-5, -6], [-2, -2], [3, 6], [7, 0]],
   seed: [[-5, -5], [0, -7], [5, -3], [8, 1]],
   fertilizer: [[-5, -3], [0, -1], [5, 2], [8, 5]]
 };
@@ -82,6 +83,10 @@ export function createCharacterArt(data, theme, C) {
     } else if (tool === 'scythe') {
       px(hx, y - 5, 1, 9, handle); px(hx, y - 5, 1, 7, lit);
       px(hx + 1, y - 5, 6, 1, metal); px(hx + 5, y - 4, 2, 2, bright);
+    } else if (tool === 'shovel') {
+      px(hx, y - 5, 1, 8, handle); px(hx, y - 5, 1, 6, lit);
+      px(hx - 1, y - 6, 3, 1, ink); px(hx - 2, y + 2, 5, 4, ink);
+      px(hx - 1, y + 3, 3, 2, metal); px(hx - 1, y + 3, 1, 1, bright);
     } else if (tool === 'seed') {
       px(hx - 2, y - 1, 5, 5, ink); px(hx - 1, y, 3, 3, C('--color-hay'));
       px(hx, y - 2, 2, 2, R('foliage', 2));
@@ -272,6 +277,10 @@ export function createCharacterArt(data, theme, C) {
       } else if (name === 'scythe') {
         px(5, 2 + tilt, 2, 10, handle); px(5, 2 + tilt, 1, 8, lit);
         px(7, 2, 6 - f, 1, metal); px(11 - f, 3, 2, 2, bright);
+      } else if (name === 'shovel') {
+        px(6, 2 + tilt, 2, 9, handle); px(6, 2 + tilt, 1, 7, lit);
+        px(4, 1 + tilt, 6, 1, ink); px(4, 9, 6, 5, ink); px(5, 10, 4, 3, metal);
+        px(5, 10, 1, 2, bright);
       } else if (name === 'seed') {
         px(4, 4, 6, 7, ink); px(5, 5, 4, 5, C('--color-hay'));
         px(5, 3, 4, 2, R('foliage', 2));

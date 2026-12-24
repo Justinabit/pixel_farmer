@@ -4,6 +4,7 @@
 // Supported hotbar slot IDs (or null for an empty slot):
 //   - Base tools from data.config.hotbar: 'axe', 'pickaxe', 'hoe',
 //     'wateringCan', 'scythe', 'seed', 'fertilizer'
+//   - 'shovel', once bought (it is never part of the default layout)
 //   - Specific seed packet: 'seed:<cropId>'
 //   - Specific fertilizer tier: 'fertilizer:<tier>'
 //   - Sprinkler: 'sprinkler'
@@ -28,6 +29,7 @@ export function normalizeHotbarItem(data, rawId) {
   const id = ALIASES[rawId.trim()] || rawId.trim();
   const baseTools = data.config.hotbar || [];
   if (baseTools.includes(id)) return id;
+  if (id === 'shovel' && data.items?.shovel) return id;
   if (id === 'energyDrink' && data.items?.energyDrink) return id;
   if (id.startsWith('sprinkler:')) {
     const tier = id.slice(10);
@@ -79,14 +81,15 @@ export function sanitizeHotbar(data, state, raw) {
   const size = hotbarSize(data);
   const out = [];
   for (let i = 0; i < size; i++) {
-    out.push(normalizeHotbarItem(data, raw[i]));
+    const id = normalizeHotbarItem(data, raw[i]);
+    out.push(id === 'shovel' && !state?.shovelOwned ? null : id);
   }
   return out;
 }
 
 export function parseHotbarItem(data, state, rawId) {
   const id = normalizeHotbarItem(data, rawId);
-  if (!id) {
+  if (!id || (id === 'shovel' && !state?.shovelOwned)) {
     return { itemId: null, tool: null, seedId: null, fertilizerTier: null, sprinklerTier: null };
   }
   if (id === 'seed') {
@@ -145,6 +148,7 @@ const COMPACT_TOOL_LABELS = Object.freeze({
   hoe: 'Hoe',
   wateringCan: 'Can',
   scythe: 'Scy.',
+  shovel: 'Shovel',
   seed: 'Seeds',
   fertilizer: 'Fert.',
   energyDrink: 'Drink'
