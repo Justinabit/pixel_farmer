@@ -28,6 +28,8 @@ export function unlocksAt(data, level, tier) {
       if (up.requiredLevel === level) upgrades.push({ type: 'Upgrade', name: up.name });
     }
   }
+  const shovel = data.items.shovel;
+  if (shovel?.requiredLevel === level) upgrades.push({ type: 'Tool', name: shovel.name });
   const bin = data.items.compostUpgrade;
   if (bin.requiredLevel === level) upgrades.push({ type: 'Upgrade', name: bin.name });
   for (const tierId of data.items.sprinklerOrder || Object.keys(data.items.sprinklers || {})) {

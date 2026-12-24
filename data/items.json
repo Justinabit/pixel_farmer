@@ -109,7 +109,8 @@
     "wateringCan": "Watering Can",
     "seed": "Seed Bag",
     "fertilizer": "Fertilizer",
-    "scythe": "Scythe"
+    "scythe": "Scythe",
+    "shovel": "Shovel"
   },
   "toolUpgrades": {
     "hoe": [
@@ -127,7 +128,23 @@
     "pickaxe": [
       { "name": "Iron Pickaxe", "cost": 1100, "requiredLevel": 4, "materials": { "wood": 8, "fiber": 10 }, "area": { "w": 1, "h": 1 }, "note": "Cracks rocks in half the swings." },
       { "name": "Steel Pickaxe", "cost": 2400, "requiredLevel": 7, "materials": { "stone": 5, "wood": 12 }, "area": { "w": 1, "h": 1 }, "note": "Breaks rocks in a single swing." }
+    ],
+    "scythe": [
+      { "name": "Sturdy Scythe", "cost": 1200, "requiredLevel": 4, "materials": { "wood": 10, "fiber": 15 }, "area": { "w": 3, "h": 1 }, "note": "Reaps a 3x1 line across your path." },
+      { "name": "Broad Scythe", "cost": 2800, "requiredLevel": 7, "materials": { "stone": 8, "fiber": 30 }, "area": { "w": 3, "h": 3 }, "note": "Reaps a 3x3 patch." }
+    ],
+    "shovel": [
+      { "name": "Sturdy Shovel", "cost": 800, "requiredLevel": 4, "materials": { "wood": 10, "stone": 5 }, "area": { "w": 3, "h": 1 }, "note": "Digs a 3x1 line across your path." },
+      { "name": "Broad Shovel", "cost": 1800, "requiredLevel": 7, "materials": { "wood": 18, "stone": 12 }, "area": { "w": 3, "h": 3 }, "note": "Digs a 3x3 patch." }
     ]
+  },
+  "shovel": {
+    "name": "Shovel",
+    "cost": 200,
+    "requiredLevel": 2,
+    "materials": {},
+    "confirm": { "moreThanDays": 1, "seedPriceFrom": 200 },
+    "note": "Digs a planted crop out of tilled soil. The seed and any fertilizer are not returned."
   },
   "compostUpgrade": {
     "name": "Rich Compost Bin", "cost": 1800, "requiredLevel": 6, "materials": { "wood": 30, "stone": 8 },

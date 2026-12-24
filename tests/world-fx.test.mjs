@@ -307,4 +307,63 @@ ok(trees.cache.size <= 64, 'tree frame cache is bounded');
   drawWorldScene(ctx,g,data,theme,100,fx.items,{x:4*16,y:11*16,w:160,h:144},{reducedMotion:true});
   ok(!draws.some(d=>d[0].width===96&&d[0].height===96),'reduced-motion draw never rotates tree snapshots');
 }
+// ---- Phase 24C: the dug plant is tossed clear ----------------------------------
+for (const dir of ['down', 'up', 'left', 'right']) {
+  const { g, fx } = fixture({ dir }), before = clone(g.s);
+  const [plant] = fx.add({ kind: 'uproot', x: 8, y: 16, dir, crop: 'turnip', stage: 1 });
+  const from = { x: plant.x, y: plant.y };
+  fx.update(0.3);
+  const dx = plant.x - from.x, dy = plant.y - from.y;
+  ok(plant.z > 2, `uproot/${dir}: flies up`);
+  if (dir === 'left' || dir === 'right') ok(Math.sign(dx) === dirs[dir][0], `uproot/${dir}: onward, away from the farmer`);
+  else ok(Math.abs(dx) > Math.abs(dy), `uproot/${dir}: off to one side, so it shows`);
+  stepTo(fx, 1);
+  eq(fx.items.includes(plant), false, `uproot/${dir}: gone within a second`);
+  eq(g.s, before, `uproot/${dir}: cosmetic only`);
+}
+{
+  const { fx } = fixture({ reduced: true });
+  eq(fx.add({ kind: 'uproot', x: 8, y: 16, dir: 'down', crop: 'turnip', stage: 0 }), [], 'reduced motion: no flying plant');
+  const clods = fx.add({ kind: 'clod', x: 8, y: 16, count: 4 });
+  eq([clods.length, clods.every(c => c.resting && c.z === 0)], [4, true], 'reduced motion: still clods, resting');
+}
+{
+  const { fx } = fixture();
+  fx.add({ kind: 'uproot', x: 8, y: 16, dir: 'down', crop: 'turnip', stage: 0 });
+  fx.setReducedMotion(true);
+  eq(fx.items.length, 0, 'turning reduced motion on removes a tossed plant');
+  fx.setReducedMotion(false);
+  fx.setQuality('low');
+  for (let i = 0; i < 9; i++) {
+    fx.add({ kind: 'uproot', x: 7 + (i % 3), y: 15 + Math.floor(i / 3), dir: 'down', crop: 'turnip', stage: 0 });
+    fx.add({ kind: 'clod', x: 8, y: 16, count: 4 });
+  }
+  ok(fx.items.length <= 48 && fx.items.filter(f => f.kind === 'uproot').length === 9, 'a full 3x3 dig stays inside the low-quality cap');
+}
+{
+  installFakeDOM(theme);
+  const sprites = createArtSprites(data, theme, C);
+  const crop = data.cropsById.turnip;
+  const [up, side, flipped] = [0, 1, 2].map(turn => sprites.uprootedSprite(crop, 1, false, 'Spring', false, turn));
+  eq([side.width, side.height], [up.height, up.width], 'a quarter turn swaps the size');
+  const pixel = (c, x, y) => c.data.slice((y * c.width + x) * 4, (y * c.width + x) * 4 + 4).join();
+  ok([...Array(up.height).keys()].every(y => [...Array(up.width).keys()].every(x =>
+    pixel(up, x, y) === pixel(flipped, up.width - 1 - x, up.height - 1 - y))), 'a half turn keeps every pixel');
+  ok([...up.data].some(v => v), 'the pulled plant has pixels');
+}
+{
+  const { g, fx } = fixture();
+  const view = { x: 4 * 16, y: 11 * 16, w: 160, h: 144 };
+  const draw = (items) => {
+    const canvas = new FakeCanvas(); canvas.width = 160; canvas.height = 144;
+    drawWorldScene(canvas.getContext('2d'), g, data, theme, 10, items, view);
+    return canvas.data.join();
+  };
+  const bare = draw([]);
+  fx.add({ kind: 'uproot', x: 8, y: 16, dir: 'down', crop: 'turnip', stage: 1 });
+  fx.add({ kind: 'clod', x: 8, y: 16, count: 3 });
+  fx.update(0.25);
+  ok(draw(fx.items) !== bare, 'the tossed plant and clods are drawn in the world');
+}
+
 console.log(`WORLD FX: ${checks} ASSERTIONS PASSED\n`);

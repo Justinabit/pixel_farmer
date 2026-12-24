@@ -5,10 +5,19 @@ import {ramp,OUTLINE_TOKEN} from './palette.js';
 import {createItemSampleArt} from './item-samples.js';
 import {createPhase20Art} from './phase20-items.js';
 export const ITEM_SIZE=32, ITEM_COLS=8;
+// Upgrade lines added after the atlas shipped are listed at the very end, so
+// every earlier icon keeps its atlas rectangle.
+const APPENDED_UPGRADES=new Set(['scythe','shovel']);
 export function itemCatalog(data){
  const entries=[];const add=(id,name,kind,extra={})=>entries.push({id,name,kind,...extra});
+ const addUpgrades=(appended)=>{
+  for(const [tool,list]of Object.entries(data.items.toolUpgrades)){
+   if(APPENDED_UPGRADES.has(tool)!==appended)continue;
+   for(const [i,up]of list.entries())add(`upgrade:${tool}:${i+1}`,up.name,'upgrade',{tool,tier:i+1});
+  }
+ };
  for(const tool of data.config.hotbar)add(tool,data.items.toolLabels[tool],'tool',{tool});
- for(const [tool,list]of Object.entries(data.items.toolUpgrades))for(const [i,up]of list.entries())add(`upgrade:${tool}:${i+1}`,up.name,'upgrade',{tool,tier:i+1});
+ addUpgrades(false);
  add('compostUpgrade',data.items.compostUpgrade.name,'upgrade');
  for(const crop of data.crops){add(`seed:${crop.id}`,`${crop.name} seeds`,'seed',{crop});add(`crop:${crop.id}`,crop.name,'crop',{crop});}
  for(const [tier,f]of Object.entries(data.items.fertilizers))add(`fertilizer:${tier}`,f.name,'fertilizer',{tier});
@@ -24,11 +33,14 @@ export function itemCatalog(data){
  for(const bait of(data.fishing?.baits||[]))add(`bait:${bait.id}`,bait.name,'bait',{bait});
  for(const fish of(data.fishing?.fish||[]))add(`fish:${fish.id}`,fish.name,'fish',{fish});
  // Animal products retain their logical IDs; appending them preserves every
- // existing atlas rectangle and fills the two remaining cells on the final row.
+ // existing atlas rectangle and fills the two remaining cells of the tenth row.
  for(const animal of(data.animals?.animals||[])){
   const product=animal.product;
   if(product?.id&&product.name)add(product.id,product.name,'animalGood',{animal,product});
  }
+ addUpgrades(true);
+ // The Shovel is bought, not part of the starting hotbar, so it is listed last too.
+ if(data.items.shovel)add('shovel',data.items.toolLabels.shovel,'tool',{tool:'shovel'});
  return entries.map((e,i)=>({...e,x:i%ITEM_COLS*32,y:Math.floor(i/ITEM_COLS)*32,w:32,h:32}));
 }
 export function itemAlias(id){return ({'watering-can':'wateringCan','energy-drink':'energyDrink','sprinkler:basic':'sprinkler','sprinkler-basic':'sprinkler','sprinkler-improved':'sprinkler:improved','sprinkler-advanced':'sprinkler:advanced'})[id]||id;}
@@ -52,6 +64,27 @@ export function createItemArt(data,C){
   return cache.get(`item|${id}`,32,32,(px,outline,ctx)=>{
    const ellipse=(x,y,rx,ry,color)=>{for(let yy=-ry;yy<=ry;yy++)for(let xx=-rx;xx<=rx;xx++)if(xx*xx/(rx*rx)+yy*yy/(ry*ry)<=1)px(x+xx,y+yy,1,1,color)};
    const line=(x0,y0,x1,y1,color,w=1)=>{const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0),1);for(let i=0;i<=n;i++)px(Math.round(x0+(x1-x0)*i/n),Math.round(y0+(y1-y0)*i/n),w,w,color)};
+   // One-sided hooked blade from the top of the handle to a point. Each entry is
+   // [x, spine y, cutting-edge y]; `broad` thickens it for the top tier. It stays
+   // high so the held tool does not cover the farmer's face.
+   const scytheBlade=(broad)=>{
+    const cols=[[3,9,9],[4,8,9],[5,7,8],[6,6,8],[7,5,7],[8,5,7],[9,4,7],[10,4,7],[11,3,6],[12,3,6],[13,3,6],[14,3,6],[15,3,6],[16,3,6],[17,3,6],[18,3,7],[19,3,7],[20,4,8],[21,4,8],[22,5,8],[23,6,8]]
+     .map(([x,top,edge])=>[x,top,broad&&x>=5&&x<=19?edge+1:edge]);
+    for(const [x,top,edge]of cols){px(x-1,top,3,edge-top+1,ink);px(x,top-1,1,edge-top+3,ink);}
+    for(const [x,top,edge]of cols){
+     px(x,top,1,edge-top+1,R('stone',3));px(x,top,1,1,R('stone',2));px(x,edge,1,1,R('stone',5));
+    }
+    px(20,5,3,5,ink);px(21,6,1,3,R('wood',2));
+   };
+   // Spade head on the top end of the diagonal shaft; `broad` widens it for the top tier.
+   const shovelBlade=(broad)=>{
+    const w=broad?2:0;
+    polygon([[14-w,12],[19-w,5],[25,2],[30,2],[30,7],[27,13+w],[20,18+w]],ink);
+    polygon([[16-w,12],[20-w,7],[25,4],[28,4],[28,7],[25,12+w],[20,16+w]],R('stone',3));
+    polygon([[16-w,12],[20-w,7],[25,4],[27,4],[20,11],[18,13]],R('stone',4));
+    line(20,13,25,8,R('stone',2));px(25,5,2,1,C(broad?'--color-frost':'--color-stone-5'));
+    px(14,14,5,5,ink);px(15,15,3,3,R('stone',2));
+   };
    const polygon=(points,color)=>{for(let y=1;y<31;y++)for(let x=1;x<31;x++){
     let inside=false;for(let i=0,j=points.length-1;i<points.length;j=i++){
      const [xi,yi]=points[i],[xj,yj]=points[j];
@@ -132,18 +165,29 @@ export function createItemArt(data,C){
     };
     ctx.drawImage(copper?createItemSampleArt(remap).icon(e.tool):icon(e.tool),0,0);
     if(e.tool==='hoe'&&e.tier===2){px(18,5,12,7,ink);px(19,6,10,4,R('stone',3));px(19,6,9,1,R('stone',4));}
+    if(e.tool==='scythe'&&e.tier===2)scytheBlade(true);
+    if(e.tool==='shovel'&&e.tier===2)shovelBlade(true);
     // Metal wraps and tier stars distinguish upgrades without obscuring tool.
-    px(4,22,5,3,e.tier===1?R('stone',3):C('--color-frost'));px(4,22,3,1,C('--color-white'));
+    const wrap=e.tier===1?R('stone',3):C('--color-frost');
+    // The Shovel's grip is where other tools are wrapped, so its band sits on the shaft.
+    if(e.tool==='shovel'){line(10,18,12,20,wrap,2);px(10,18,2,1,C('--color-white'));}
+    else{px(4,22,5,3,wrap);px(4,22,3,1,C('--color-white'));}
     for(let i=0;i<e.tier;i++){const x=21+i*6;px(x,24,3,5,ink);px(x-1,25,5,3,ink);px(x,25,3,3,C('--color-gold'));px(x,25,1,1,C('--color-cream'));}
-   }else if(['pickaxe','hoe','scythe'].includes(id)){
+   }else if(id==='shovel'){
+    line(8,22,16,14,ink,4);line(9,22,17,14,R('wood',2),2);line(9,21,16,14,R('wood',4));
+    // D-grip: a fork and crossbar on the low end of the shaft.
+    line(3,23,8,28,ink,3);line(3,23,9,21,ink,3);line(8,28,10,23,ink,3);
+    line(4,24,9,29,R('wood',3));line(4,24,10,22,R('wood',3));line(9,29,11,24,R('wood',2));
+    shovelBlade(false);
+   }else if(id==='scythe'){
+    line(7,26,20,6,ink,4);line(8,26,21,6,R('wood',2),2);line(8,25,20,7,R('wood',4));
+    scytheBlade(false);
+   }else if(['pickaxe','hoe'].includes(id)){
     line(7,26,20,6,ink,4);line(8,26,21,6,R('wood',2),2);line(8,25,20,7,R('wood',4));
     if(id==='pickaxe'){
      line(10,7,20,5,ink,4);line(20,5,28,12,ink,3);line(11,7,20,6,R('stone',4),2);line(20,6,27,11,R('stone',2),2);px(17,6,3,3,R('wood',1));
-    }else if(id==='hoe'){
-     px(17,5,11,6,ink);px(19,6,8,3,R('stone',3));px(19,6,7,1,R('stone',4));px(24,10,4,6,ink);px(25,10,2,5,R('stone',2));
     }else{
-     for(let x=8;x<28;x++){const y=4+Math.floor((x-17)**2/35);px(x,y,3,5,ink);px(x,y+1,2,2,R('stone',3));px(x,y+1,1,1,R('stone',4));}
-     line(6,12,10,7,R('stone',4));
+     px(17,5,11,6,ink);px(19,6,8,3,R('stone',3));px(19,6,7,1,R('stone',4));px(24,10,4,6,ink);px(25,10,2,5,R('stone',2));
     }
    }else if(id==='seed'){
     // The generic Seed Bag tool is a gathered handful, distinct from crop packets.

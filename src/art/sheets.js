@@ -135,7 +135,7 @@ export function createSheetState(overrides = {}) {
 }
 
 export function sheetWarning(reason, src = FARMER_SHEET.src) {
-  const name = String(src).split('/').pop();
+  const name = String(src).split('?')[0].split('/').pop();
   const fallback = name === 'items.png' ? 'using CSS and procedural item fallbacks'
     : name.startsWith('npc_') ? 'drawing the built-in villager instead'
     : name === 'farmer_tools.png' ? 'drawing the built-in tool poses instead'

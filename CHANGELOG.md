@@ -2,14 +2,28 @@
 
 All notable changes to Pixel Farmer are documented in this file.
 
-## [Unreleased]
+## [1.10.0] - 2026-12-22
 ### Added
+- **Shovel (Phase 24B):** the first way to take an unwanted crop out of the ground. Buy it under Market → Supplies & tools → Tool upgrades (200g, LV 2); the **Sturdy Shovel** (800g, LV 4, 10 wood + 5 stone) digs a 3×1 line across the way you face and the **Broad Shovel** (1,800g, LV 7, 18 wood + 12 stone) a 3×3 patch, for 2 energy per swing. The soil stays tilled; the seed and fertilizer are not returned, and digging earns no XP or goal credit. A single confirm, before the swing, covers anything ripe, regrowing, watered for more than a day or grown from a seed of 200g or more. Existing saves start without one, and their hotbar layout is left as it is.
+- **Shovel art and feel (Phase 24C):** the Shovel has its own 0.45 s swing in all four directions: set the blade, step a boot onto it, press it in and lever it out, with a crunch-and-thud sound. The dug plant is tossed clear with its root ball, along with clods, a puff of soil and a few leaves (fewer per tile when more than three come up at once). With the Shovel equipped, the area it would dig is outlined, with gold corners on every plant and a red "!" on ripe ones. Reduced motion skips the flying plant and keeps the bits still; without the sprite sheet, the drawn fallback still lifts the boot.
+- **Area scythe upgrades (Phase 23A):** two new tiers under Market → Supplies & tools → Tool upgrades. The **Sturdy Scythe** (1,200g, LV 4, 10 wood + 15 fiber) reaps a 3×1 line across the way you face; the **Broad Scythe** (2,800g, LV 7, 8 stone + 30 fiber) reaps a 3×3 patch. One swing harvests ripe crops, cuts weeds and clears withered crops for a single energy cost, with XP and stats counted per tile and one floating line per item. An equipped upgraded scythe outlines its reach (gold corners mark what will be cut), and the Market row pictures it. Unripe crops are never touched; an unripe regrowing plant ahead asks before removal only when the swing would otherwise do nothing.
+- Curved-blade icons for all three scythes (the old one read like a pickaxe). With the Shovel's three icons the item atlas grows from 80 to 85 entries without moving any existing cell.
 - **Sleep cutscene choreography (Phase 22D):** data-centred iris reveals, speed streaks, evening tint and a final walk dissolve; the moonlit calendar visibly turns from Day N to N+1, and the nightstand lamp responds to its authored on/off cues. Reduced motion cuts to the interior camera endpoint and disables dust, flicker and Zzz bobbing. Review captures: `docs/cutscenes/phase22d/`.
 - **Original cutscene audio (Phase 22F):** procedural Web Audio door, lamp, fabric, bed, footsteps, dawn birds and rooster cues, plus separate Type 1 / Type 2 music-box motifs and optional weather-aware night ambience. Audio ramps to 30% while the show runs, stops the overworld arpeggio, then restores the user's volume and ambient music; loops stop on mute/background suspension. No recordings or network assets.
 - Added an audio regression suite and repeatable `tools/cutscene-perf.mjs` / `tools/cutscene-soak.mjs` gates for rAF pacing and repeated sleep lifecycle checks.
+### Changed
+- **Accessibility:** a yes/no confirm is now described by its message, so screen readers can announce what will be lost as it opens, and its buttons are at least 44px tall on touch screens.
+- The tool-pose sprite sheet is requested as `farmer_tools.png?v=2`. It grew from 64×896 to 64×1152, and browsers may keep `farmer*` sprites for 30 days; a stale copy would fail the size check and fall back to drawn poses.
+
 ### Fixed
+- **Removing a Strawberry or Tomato plant with the scythe works:** the removal question opened as "Unknown panel" with no way to say yes (as shipped in 1.9.0), and a yes would have been ignored because the paused swing still counted as in progress.
+- **Touch: a panel opened by a tap stays open.** ACT or a tap on the world could close its own panel again at once, because the same tap's click landed on the new panel's backdrop or buttons (as shipped in 1.9.0). A panel now ignores clicks from presses that started outside it.
 - Low-quality cutscenes use an integer-scaled compact room buffer with ambient-only shading, and the host skips redundant world redraws beneath opaque room frames. Calendar fold frames now patch only the small calendar region instead of rebuilding full wall textures.
 - Sleep-cutscene staging now honours `interior.timed`, held/peek segment identity and fixed camera frames, correcting the blink dip, the first `toBed` pose and cue-relative lamp timing.
+
+### Tests
+- New headless suites for the area scythe and the Shovel, including loading a save written by v1.9.0. The PWA suite checks that the service worker precaches the tools sheet under the exact URL the game requests.
+- `tools/cutscene-soak.mjs` no longer holds a handle to every old sleep dialog, which had read as a node leak.
 
 ## [1.9.0] - 2026-12-21
 ### Added

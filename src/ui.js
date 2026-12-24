@@ -32,7 +32,7 @@ import * as Growth from './systems/growth.js';
 import * as Journal from './systems/journal.js';
 import * as Requests from './systems/requests.js';
 import * as Sprinklers from './systems/sprinklers.js';
-import {itemSpriteHTML,inventoryGridHTML,inventoryGroups,inventoryDetailsHTML,sprinklerGridHTML} from './item-ui.js';
+import {itemSpriteHTML,inventoryGridHTML,inventoryGroups,inventoryDetailsHTML,sprinklerGridHTML,swingGridHTML} from './item-ui.js';
 import * as Fishing from './systems/fishing.js';
 import * as Festivals from './systems/festivals.js';
 import * as Animals from './systems/animals.js';
@@ -355,6 +355,7 @@ export function createUI({
     if (slot.tool === 'wateringCan') return '--color-sky-day';
     if (slot.tool === 'fertilizer') return '--color-hay';
     if (slot.tool === 'scythe') return '--color-frost';
+    if (slot.tool === 'shovel') return '--color-stone';
     if (slot.tool === 'axe') return '--color-wood';
     if (slot.tool === 'pickaxe') return '--color-stone';
     if (slot.seedId && data.cropsById[slot.seedId]) return data.cropsById[slot.seedId].palette.fruit;
@@ -662,13 +663,25 @@ export function createUI({
       body += `<p class="hint-line">You have ${totalSprinklers} sprinkler${totalSprinklers === 1 ? '' : 's'} in your bag. Equip one from your hotbar to preview its reach and press E to place it. With empty hands, press E on a placed sprinkler to pick it up or upgrade it in place.</p>`;
       body += `<h3>Tool upgrades <span class="muted">bigger areas, faster clearing</span></h3>`;
       for (const tool of Object.keys(data.items.toolUpgrades)) {
+        // The Shovel is bought first; its tiers are offered once it is owned.
+        if (tool === 'shovel' && !s.shovelOwned) {
+          const def = data.items.shovel;
+          const locked = s.level < def.requiredLevel;
+          body += `<div class="row">${itemSpriteHTML(data, 'shovel')}
+          <div class="row-main"><b>${esc(def.name)}</b><small>${esc(def.note)}</small></div>
+          <span class="row-num">${esc(Sprinklers.formatCost(data, def.cost, def.materials))}</span>
+          <button class="btn small ${!locked && s.cash >= def.cost ? '' : 'disabled'}" data-action="buy-shovel">${locked ? `Needs LV ${def.requiredLevel}` : 'Buy'}</button></div>`;
+          continue;
+        }
         const info = g.upgradeInfo(tool);
         const label = data.items.toolLabels[tool];
         const next = info.next;
         const missing = next ? Sprinklers.missingMaterials(s, data, next.materials) : [];
         const canUp = !!next && !info.gated && s.cash >= next.cost && !missing.length;
         const missNote = missing.length ? ` · Missing ${missing.map((m) => `${m.need - m.have} ${m.name}`).join(', ')}` : '';
-        body += `<div class="row">${itemSpriteHTML(data,next?`upgrade:${tool}:${info.level+1}`:worldItemId(g,tool))}
+        // Scythe and Shovel rows also picture their swing: the next tier's, or the owned one.
+        const swing = tool === 'scythe' || tool === 'shovel' ? next || data.items.toolUpgrades[tool][info.level - 1] : null;
+        body += `<div class="row${swing ? ' swing-row' : ''}">${itemSpriteHTML(data,next?`upgrade:${tool}:${info.level+1}`:worldItemId(g,tool))}${swing ? swingGridHTML(swing) : ''}
           <div class="row-main"><b>${esc(label)}</b><small>Tier ${info.level}${next ? ` → ${esc(next.name)}: ${esc(next.note)}${missNote}` : ' · fully upgraded'}</small></div>
           <span class="row-num">${next ? esc(Sprinklers.formatCost(data, next.cost, next.materials)) : 'MAX'}</span>
           ${next ? `<button class="btn small ${canUp ? '' : 'disabled'}" data-action="buy-upgrade" data-tool="${tool}">${info.gated ? `Needs LV ${next.requiredLevel}` : missing.length ? 'Missing materials' : 'Upgrade'}</button>` : ''}</div>`;
@@ -1332,10 +1345,9 @@ export function createUI({
 
   function confirmHTML(p) {
     return head(p.title || 'Please confirm', 'This action needs a yes or no') + `
-      <div class="panel-body"><p class="warning">${esc(p.message || 'Are you sure?')}</p>
-      ${p.name ? `<p class="hint-line">${esc(p.name)}</p>` : ''}</div>` +
-      foot(`<button class="btn" data-action="confirm-no">Keep it</button>
-        <button class="btn danger" data-action="confirm-yes">Yes, continue</button>`);
+      <div class="panel-body"><p class="warning" id="confirm-message">${esc(p.message || 'Are you sure?')}</p></div>` +
+      foot(`<button class="btn" data-action="confirm-no">${esc(p.no || 'Keep it')}</button>
+        <button class="btn danger" data-action="confirm-yes">${esc(p.yes || 'Yes, continue')}</button>`);
   }
 
   const FOCUSABLE_SEL = 'button:not([disabled]):not(.hidden), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -1380,7 +1392,7 @@ export function createUI({
     lastPanelName = top.name;
     const wide = ['rebirth', 'journal', 'market', 'inventory'].includes(top.name);
     panelLayer.innerHTML = `<div class="panel-backdrop" data-action="close-panel"></div>
-      <div class="panel ${wide ? 'wide' : ''} ${top.name === 'levelup' ? 'celebrate' : ''}" role="dialog" aria-modal="true" aria-labelledby="active-panel-title">
+      <div class="panel ${wide ? 'wide' : ''} ${top.name === 'levelup' ? 'celebrate' : ''}${top.name === 'confirm' ? ' confirm' : ''}" role="dialog" aria-modal="true" aria-labelledby="active-panel-title"${top.name === 'confirm' ? ' aria-describedby="confirm-message"' : ''}>
         ${panelHTML(top)}</div>`;
     if(top.name==='inventory'&&!oldBody) {
       panelLayer.querySelector('.inventory-slot')?.focus({preventScroll:true});
@@ -1415,7 +1427,7 @@ export function createUI({
     if (name === 'dialogue') dialogueLine = 0;
     if (name === 'backup') { backupStatus = { text: '', error: false }; pendingImport = null; }
     if (name === 'pause') onSave?.(true);
-    stack = [{ name, ...extra }];
+    stack = [{ ...extra, name }]; // a payload never renames its panel
     if (name === 'sleep' && extra.fromBed === undefined) {
       stack[0].fromBed = isAtBedStation(getGame());
     }
@@ -1432,7 +1444,7 @@ export function createUI({
     else openPanel(name);
   }
   function pushPanel(name, extra = {}) {
-    stack.push({ name, ...extra });
+    stack.push({ ...extra, name });
     renderPanels();
   }
   const isPanelOpen = () => stack.length > 0;
@@ -1684,6 +1696,7 @@ export function createUI({
       case 'drink-energy': g.drinkEnergy(); break;
       case 'buy-upgrade': g.buyUpgrade(d.tool); break;
       case 'buy-compost-upgrade': g.buyCompostUpgrade(); break;
+      case 'buy-shovel': g.buyShovel(); break;
       case 'buy-expansion': g.buyExpansion(d.id); break;
       case 'claim-festival': g.claimFestival(); break;
       case 'buy-animal': g.buyAnimal(d.id); break;
@@ -1889,6 +1902,7 @@ export function createUI({
         confirmState = null;
         closePanel();
         if (payload?.kind === 'remove-crop') g.removeCrop(payload.x, payload.y);
+        if (payload?.kind === 'dig') g.confirmDig(payload);
         return;
       }
       default: break;
@@ -1936,7 +1950,14 @@ export function createUI({
     const next=e.key==='Home'?0:e.key==='End'?slots.length-1:index+({ArrowRight:1,ArrowLeft:-1,ArrowDown:columns,ArrowUp:-columns}[e.key]);
     slots[Math.max(0,Math.min(slots.length-1,next))]?.focus();e.preventDefault();
   });
+  // ACT and world taps open a panel while that finger is still down, and the
+  // same tap's click then lands on whatever appeared under it: the backdrop
+  // (closing the panel at once) or a button. So a panel ignores pointer clicks
+  // whose press began outside it. Keyboard activation has detail 0.
+  let pressBeganOutside = false;
+  document.addEventListener('pointerdown', (e) => { pressBeganOutside = !panelLayer.contains(e.target); }, true);
   panelLayer.addEventListener('click', (e) => {
+    if (pressBeganOutside && e.detail) { pressBeganOutside = false; e.preventDefault(); return; }
     const el = e.target.closest('[data-action]');
     if (!el) return;
     handleAction(el.dataset.action, el.dataset, el);

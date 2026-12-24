@@ -26,7 +26,7 @@ export function tierInfo(data, count) {
 export const RESET_LIST = [
   'Level and XP', 'Cash and inventory', 'Seeds and fertilizer',
   'Farm expansions and tilled soil', 'Crops in the ground',
-  'Tool upgrades and compost jobs', 'Day, season and daily requests'
+  'Shovel, tool upgrades and compost jobs', 'Day, season and daily requests'
 ];
 
 export const KEEP_LIST = [

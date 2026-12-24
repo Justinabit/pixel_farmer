@@ -21,6 +21,18 @@ export function displayableItemIds(data){
   ...Animals.list(data).map(animal=>animal.product?.id).filter(Boolean)
  ])];
 }
+/** A tool upgrade's swing area, drawn facing down. The dot is the farmer. */
+export function swingGridHTML(upgrade){
+ const {w,h}=upgrade.area;
+ const cells=[];
+ for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){
+  const cut=Math.abs(x)<=(w-1)/2&&Math.abs(y)<=(h-1)/2;
+  const farmer=x===0&&y===-1;
+  cells.push(`<span class="sw-cell${cut?' sw-cut':''}${farmer?' sw-farmer':''}"></span>`);
+ }
+ const label=`${upgrade.name} swing: ${w} across, ${h} deep, starting in front of you`;
+ return `<span class="swing-grid" role="img" aria-label="${esc(label)}">${cells.join('')}</span>`;
+}
 export function sprinklerGridHTML(data,tier='basic'){
  const def=Sprinklers.getTierDef(data,tier);
  const offsets=new Set((def?.offsets||[]).map(([dx,dy])=>`${dx},${dy}`));
@@ -71,11 +83,11 @@ export function inventoryGroups(g){
  const add=(name,items)=>groups.push({name,items});
  const action=(label,action,attrs='',disabled=false)=>({label,action,attrs,disabled});
  const activeId=s.activeTool===null||s.activeTool===undefined?null:s.hotbar?.[s.activeTool]??null;
- add('Tools',data.config.hotbar.map((tool,index)=>{
+ add('Tools',[...data.config.hotbar,...(s.shovelOwned?['shovel']:[])].map((tool,index)=>{
   const tier=s.upgrades[tool]||0,up=data.items.toolUpgrades[tool]?.[tier-1];
   const equipped=activeId===tool;
   return {key:`tool:${tool}`,icon:tier?`upgrade:${tool}:${tier}`:tool,hotbarId:tool,name:up?.name||data.items.toolLabels[tool],quantity:1,equipped,
-   description:up?.note||'Reusable farm tool. Equip, close inventory, then use E on the facing tile.',actions:[action(equipped?'Unequip':'Equip','inventory-equip',`data-index="${index}" data-hotbar-id="${tool}"`)]};
+   description:up?.note||data.items[tool]?.note||'Reusable farm tool. Equip, close inventory, then use E on the facing tile.',actions:[action(equipped?'Unequip':'Equip','inventory-equip',`data-index="${index}" data-hotbar-id="${tool}"`)]};
  }));
  if(s.compostUpgraded)groups[0].items.push({key:'compostUpgrade',icon:'compostUpgrade',name:data.items.compostUpgrade.name,quantity:1,description:data.items.compostUpgrade.note,actions:[]});
  const sprinklerItems=[];

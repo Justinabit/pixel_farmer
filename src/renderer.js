@@ -37,7 +37,7 @@ import {
 import { createFallingTreeArt } from './art/falling-trees.js';
 import { TREE_FALL, treeFallFrame } from './systems/world-fx.js';
 import { createToolActionArt } from './art/tool-actions.js';
-import { toolBodyPose, toolBodyFrame } from './art/farmer-tools.js';
+import { toolBodyPose, toolBodyFrame, toolOverlayFrame, carryHand } from './art/farmer-tools.js';
 import { fishingPose, fishingBodyFrame, FISHING_COLS } from './art/farmer-fishing.js';
 import { toolPose } from './systems/tool-action.js';
 import { idlePose, handMotion, walkFps } from './art/farmer-motion.js';
@@ -82,7 +82,7 @@ function getSceneArt(game, data, theme, C) {
     const items=createItemArt(data,C);
     art = {
       items,
-      itemTools:createItemToolArt(items),
+      itemTools:createItemToolArt(items,C),
       terrain: createTerrainArt(data, theme, C),
       sprites,
       fallingTrees: createFallingTreeArt(sprites),
@@ -455,7 +455,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
       }
 
       if (action) {
-        const phase = toolPose(action.elapsed, reduced);
+        const phase = toolPose(action.elapsed, reduced, action.tool);
         const dir = action.dir;
         const pose = toolBodyPose(action.tool, dir, phase);
         const toolsSheet = opts.playerToolSheet?.ready && opts.playerToolSheet.image
@@ -470,13 +470,27 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
             ctx.drawImage(body, bx, by, body.width, body.height);
           }
         };
-        const spr = art.itemTools.pose(worldItemId(game,action.tool),action.tool,dir,phase);
+        const id = worldItemId(game, action.tool);
+        const spr = action.tool === 'shovel' ? art.itemTools.dig(id, dir, phase)
+          : art.itemTools.pose(id, action.tool, dir, phase);
         const drawActionTool = () => ctx.drawImage(spr,
           bx + pose.hand.x - ITEM_TOOL_GRIP.x,
           by + pose.hand.y - ITEM_TOOL_GRIP.y, spr.width, spr.height);
+        // Some poses keep hands or a boot in front of the tool.
+        const drawActionOverlay = () => {
+          const front = toolOverlayFrame(action.tool, dir, phase);
+          if (!front) return;
+          if (toolsSheet) {
+            ctx.drawImage(toolsSheet.image, front.sx, front.sy, front.sw, front.sh,
+              bx, by, PLAYER_DRAW.w, PLAYER_DRAW.h);
+          } else {
+            const over = art.toolActions.overlay(action.tool, dir, phase);
+            ctx.drawImage(over, bx, by, over.width, over.height);
+          }
+        };
         if (dir === 'up') drawActionTool();
         drawActionBody();
-        if (dir !== 'up') drawActionTool();
+        if (dir !== 'up') { drawActionTool(); drawActionOverlay(); }
         return;
       }
 
@@ -502,7 +516,7 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
         const tool=swing?.tool||heldTool;if(!tool)return;
         const spr=art.itemTools.pose(worldItemId(game,tool),tool,p.dir,swing?swingFrame():0);
         if(!spr)return;
-        const hand=toolBodyPose(tool,p.dir,0).hand;
+        const hand=carryHand(p.dir);
         ctx.drawImage(spr,bx+hand.x+handOffset.x-32,by+hand.y+handOffset.y-32,spr.width,spr.height);
       };
 
@@ -604,7 +618,44 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
       label(`Place ${preview.name} (${preview.tiles.length} tiles)`, f.x * TILE + TILE / 2, f.y * TILE - 7, 7, C('--color-white'), C('--color-grass-1'));
     }
   } else if (f.x >= 0 && f.y >= 0 && f.x < COLS && f.y < ROWS) {
+    // Phase 23A: an upgraded scythe shows what its swing covers. Tiles it will
+    // cut get gold corners, so the cue is a shape and not colour alone. The
+    // Shovel (Phase 24C) marks what it would dig up the same way.
+    const sweep = game.scythePreview ? game.scythePreview() : null;
+    const dig = !sweep && game.shovelPreview ? game.shovelPreview() : null;
+    const area = sweep || dig;
+    if (area) {
+      const fill = alphaOf(C('--color-cream'), 0.14), edge = alphaOf(C('--color-cream'), 0.6);
+      for (const tilePos of area.tiles) {
+        px(tilePos.x * TILE, tilePos.y * TILE, TILE, TILE, fill);
+        outline(tilePos.x * TILE, tilePos.y * TILE, TILE, TILE, edge, 1);
+      }
+    }
     outline(f.x * TILE, f.y * TILE, TILE, TILE, alphaOf(C('--color-white'), 0.85), 1);
+    // Drawn last so the facing outline never hides the marks on that tile.
+    const marked = sweep ? [...sweep.ripe, ...sweep.weeds, ...sweep.withered] : dig ? dig.crops : [];
+    for (const tilePos of marked) {
+      for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        // A 5px L in gold on the tile edge, backed by ink one pixel inside it.
+        const cx = tilePos.x * TILE + (sx > 0 ? 0 : TILE - 1), cy = tilePos.y * TILE + (sy > 0 ? 0 : TILE - 1);
+        const bar = (inset, color) => {
+          px(sx > 0 ? cx + inset : cx - inset - 4, cy + inset * sy, 5, 1, color);
+          px(cx + inset * sx, sy > 0 ? cy + inset : cy - inset - 4, 1, 5, color);
+        };
+        bar(1, C(OUTLINE_TOKEN));
+        bar(0, C('--color-gold'));
+      }
+    }
+    // Digging a ripe crop loses the harvest: flag it with a "!" badge.
+    for (const crop of dig ? dig.crops : []) {
+      if (crop.stage !== 'ripe') continue;
+      const mx = crop.x * TILE + 5, my = crop.y * TILE + 8;
+      px(mx + 1, my, 4, 8, C(OUTLINE_TOKEN));
+      px(mx, my + 1, 6, 6, C(OUTLINE_TOKEN));
+      px(mx + 1, my + 1, 4, 6, C('--color-red'));
+      px(mx + 2, my + 2, 2, 2, C('--color-white'));
+      px(mx + 2, my + 5, 2, 1, C('--color-white'));
+    }
   }
 
   // ---- Phase 15: fishing line, bobber and castable-shore highlight --------
@@ -701,7 +752,9 @@ export function drawWorldScene(ctx, game, data, theme, t, fx, view, opts = {}) {
   drawLighting(ctx, art, data, C, phase, t, reduced, view, lowQuality);
 
   // ---- particles + floating text -------------------------------------------
-  drawFx(ctx, px, fx, TILE, C, t, p, art.effects, reduced, art.items, opts.itemAtlas, data, textQueue);
+  const uprooted = (f, turn) => art.sprites.uprootedSprite(data.cropsById[f.crop], f.stage,
+    f.withered, season.name, f.regrowing, turn);
+  drawFx(ctx, px, fx, TILE, C, t, p, art.effects, reduced, art.items, opts.itemAtlas, data, textQueue, uprooted);
 
   ctx.restore();
 }
@@ -725,7 +778,7 @@ function drawCloudShadows(ctx, C, view, t, rain) {
 }
 
 // ---- particles & floating text ----------------------------------------------
-function drawFx(ctx, px, fx, TILE, C, t, p, effects, reduced, items, atlas, data, textQueue = null) {
+function drawFx(ctx, px, fx, TILE, C, t, p, effects, reduced, items, atlas, data, textQueue = null, uprooted = null) {
   for (const f of fx) {
     const a = clamp(f.life / (f.maxLife || 1), 0, 1);
     if (f.kind === 'cursor') {
@@ -763,6 +816,21 @@ function drawFx(ctx, px, fx, TILE, C, t, p, effects, reduced, items, atlas, data
       ctx.globalAlpha = f.stage === 'static' ? clamp(f.life / 0.15, 0, 1) : 1;
       if(rect)ctx.drawImage(atlas.image,rect.x,rect.y,32,32,Math.round(ax-16),Math.round(ay-height-16),32,32);
       else ctx.drawImage(icon, Math.round(ax-icon.width/2), Math.round(ay-height-icon.height/2),icon.width,icon.height);
+      ctx.restore();
+      continue;
+    }
+    if (f.kind === 'uproot') {
+      if (!uprooted || !data.cropsById[f.crop]) continue;
+      // The plant tumbles in quarter turns around its middle, starting from
+      // exactly where it stood (its ground row sits 4px above the tile bottom).
+      const turn = reduced ? 0 : Math.floor((f.age || 0) * 9) * (f.spin || 1);
+      const sprite = uprooted(f, turn);
+      const base = f.y * TILE + 8, upright = turn % 2 ? sprite.width : sprite.height;
+      px(ax - 3, base - 1, 6, 1, alphaOf(C(OUTLINE_TOKEN), opacity * 0.16));
+      ctx.save();
+      ctx.globalAlpha = opacity;
+      ctx.drawImage(sprite, Math.round(ax - sprite.width / 2),
+        Math.round(base + 1 - height - (upright + sprite.height) / 2), sprite.width, sprite.height);
       ctx.restore();
       continue;
     }

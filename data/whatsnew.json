@@ -2,6 +2,16 @@
  "_note": "Curated 'What's new' highlights shown once after an update (src/whatsnew.js). Keep entries in sync with CHANGELOG.md.",
  "entries": [
   {
+   "version": "1.10.0",
+   "title": "The Shovel and bigger Scythes",
+   "highlights": [
+    "New Shovel (Market → Supplies & tools, LV 2): dig an unwanted crop out of its soil; upgrades dig a 3×1 row or a 3×3 patch. The seed is not returned, and it asks first about anything worth keeping.",
+    "Scythe upgrades: the Sturdy Scythe reaps a 3×1 row and the Broad Scythe a 3×3 patch, one swing for the lot.",
+    "Bedtime cutscenes have new choreography and original sound: the door, the lamp, footsteps, a rooster at dawn and a little music box.",
+    "Fixed: removing a Strawberry or Tomato plant with the Scythe works, and on touch screens a panel opened by a tap now stays open."
+   ]
+  },
+  {
    "version": "1.9.0",
    "title": "Sleep cutscenes",
    "highlights": [

@@ -1,6 +1,6 @@
 {
   "width": 256,
-  "height": 320,
+  "height": 352,
   "frameWidth": 32,
   "frameHeight": 32,
   "items": {
@@ -563,6 +563,41 @@
       "w": 32,
       "h": 32,
       "name": "Milk"
+    },
+    "upgrade:scythe:1": {
+      "x": 0,
+      "y": 320,
+      "w": 32,
+      "h": 32,
+      "name": "Sturdy Scythe"
+    },
+    "upgrade:scythe:2": {
+      "x": 32,
+      "y": 320,
+      "w": 32,
+      "h": 32,
+      "name": "Broad Scythe"
+    },
+    "upgrade:shovel:1": {
+      "x": 64,
+      "y": 320,
+      "w": 32,
+      "h": 32,
+      "name": "Sturdy Shovel"
+    },
+    "upgrade:shovel:2": {
+      "x": 96,
+      "y": 320,
+      "w": 32,
+      "h": 32,
+      "name": "Broad Shovel"
+    },
+    "shovel": {
+      "x": 128,
+      "y": 320,
+      "w": 32,
+      "h": 32,
+      "name": "Shovel"
     }
   }
 }

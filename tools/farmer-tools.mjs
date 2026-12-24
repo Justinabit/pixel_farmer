@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { FakeCanvas, decodePNG, encodePNG } from './pixel-canvas.mjs';
 import { ANIMATED_TOOLS } from '../src/systems/tool-action.js';
-import { FARMER_TOOLS_SHEET, composeToolBody } from '../src/art/farmer-tools.js';
+import { FARMER_TOOLS_SHEET, composeToolBody, composeDigOverlay, toolOverlayFrame } from '../src/art/farmer-tools.js';
 const root = new URL('../', import.meta.url);
 const source = decodePNG(readFileSync(new URL('assets/sources/farmer-standing.png', root)));
 const out = new FakeCanvas();
@@ -16,5 +16,12 @@ for (const [index, tool] of ANIMATED_TOOLS.entries()) {
     }
   }
 }
+// The Shovel's hands and raised boot, drawn over the shaft in game.
+for (const dir of ['down', 'left', 'right', 'up']) {
+  for (let pose = 0; pose < 4; pose++) {
+    const f = toolOverlayFrame('shovel', dir, pose);
+    composeDigOverlay(ctx, source, dir, pose, f.sx, f.sy);
+  }
+}
 writeFileSync(new URL('assets/sprites/farmer_tools.png', root), encodePNG(out.width, out.height, out.data));
-console.log('Wrote original body poses for seven tools in four directions.');
+console.log(`Wrote original body poses for ${ANIMATED_TOOLS.length} tools in four directions.`);

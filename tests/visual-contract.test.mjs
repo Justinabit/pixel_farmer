@@ -326,13 +326,13 @@ eq(new Set(directions.map((dir) => hashCanvas(characterArt.sprite(profile, dir, 
   4, 'characters have four readable directions');
 eq(new Set([0, 1, 2, 3].map((frame) => hashCanvas(characterArt.sprite(profile, 'down', frame, 0, null, false)))).size,
   4, 'walking uses four distinct frames');
-for (const tool of ['axe', 'pickaxe', 'hoe', 'wateringCan', 'scythe', 'seed', 'fertilizer']) {
+for (const tool of ['axe', 'pickaxe', 'hoe', 'wateringCan', 'scythe', 'seed', 'fertilizer', 'shovel']) {
   const hashes = [0, 1, 2, 3].map((frame) => hashCanvas(characterArt.toolSprite(tool, frame)));
   ok(new Set(hashes).size >= 2, `${tool} has an animated swing pose`);
 }
 eq(characterArt.swingOffset('axe', 2, 'left'), { x: 1, y: -6 }, 'tool swing offsets are deterministic');
 const effectArt = createEffectArt(atTheme, C);
-for (const kind of ['chip', 'spark', 'leaf', 'water', 'harvest', 'till']) {
+for (const kind of ['chip', 'spark', 'leaf', 'water', 'harvest', 'till', 'clod']) {
   ok(hashCanvas(effectArt.particle(kind, 0)) !== hashCanvas(effectArt.particle(kind, 1)),
     `${kind} feedback has two readable frames`);
 }

@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_VERSION } from '../src/version.js';
+import { FARMER_TOOLS_SHEET } from '../src/art/farmer-tools.js';
 import { createPwa, isIosSafari, isStandalone } from '../src/pwa.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -129,9 +130,11 @@ const listMatch = /const\s+PRECACHE_URLS\s*=\s*\[([\s\S]*?)\];/.exec(sw);
 ok(!!listMatch, 'sw.js declares PRECACHE_URLS');
 const precache = [...listMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
 eq(new Set(precache).size, precache.length, 'PRECACHE_URLS has no duplicate entries');
+// A sprite may carry a ?v= revision; the file behind it has none.
+const fileOf = (entry) => entry.split('?')[0];
 for (const entry of precache) {
   if (entry === './') continue;
-  const rel = entry.replace(/^\.\//, '');
+  const rel = fileOf(entry).replace(/^\.\//, '');
   ok(existsSync(resolve(ROOT, rel)), `precached file exists: ${rel}`);
 }
 
@@ -146,14 +149,17 @@ const requiredRuntime = [
   ...walk('assets/fonts').filter((f) => /\.(woff2?|ttf)$/.test(f)).map((f) => `./${f}`),
   ...walk('assets/icons').filter((f) => f.endsWith('.png') && !f.endsWith('og-preview.png')).map((f) => `./${f}`)
 ];
-const precacheSet = new Set(precache);
+const precacheSet = new Set(precache.map(fileOf));
 eq(new Set(requiredRuntime).size, requiredRuntime.length, 'runtime asset audit list has no duplicates');
 eq(precache.length, requiredRuntime.length, 'precache contains every required runtime asset and no docs, tests, samples or build output');
 for (const req of requiredRuntime) {
   ok(precacheSet.has(req), `sw.js precaches ${req}`);
 }
+ok(precache.includes(FARMER_TOOLS_SHEET.src),
+  `sw.js precaches the tools sheet under the URL the game loads (${FARMER_TOOLS_SHEET.src})`);
+ok(FARMER_TOOLS_SHEET.src.includes('?v='), 'the tools sheet URL carries a revision (farmer* sprites are cached 30 days)');
 const precacheBytes = precache.filter((entry) => entry !== './')
-  .reduce((total, entry) => total + statSync(resolve(ROOT, entry.replace(/^\.\//, ''))).size, 0);
+  .reduce((total, entry) => total + statSync(resolve(ROOT, fileOf(entry).replace(/^\.\//, ''))).size, 0);
 ok(precacheBytes < 2 * 1024 * 1024, `offline precache stays under 2 MiB uncompressed (${precacheBytes} bytes)`);
 
 const installBlock = (/addEventListener\('install'[\s\S]*?\n\}\);/.exec(sw)?.[0] || '')

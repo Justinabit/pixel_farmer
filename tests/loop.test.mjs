@@ -82,7 +82,7 @@ eq(game.s.cash, data.config.startingCash, 'starting cash comes from config.json'
 ok(game.s.inventory.seeds.turnip === 6, 'starter seeds present');
 ok(game.s.inventory.fertilizer.basic > 0, 'starter fertilizer present');
 eq(game.s.expansions, [0], 'starts with only the home field');
-eq(game.s.upgrades, { hoe: 0, wateringCan: 0, axe: 0, pickaxe: 0 }, 'all four tools start un-upgraded');
+eq(game.s.upgrades, { hoe: 0, wateringCan: 0, axe: 0, pickaxe: 0, scythe: 0, shovel: 0 }, 'all six tools start un-upgraded');
 eq(game.s.level, 1, 'starts at level 1');
 ok(game.s.requests.length >= 1, 'daily requests generated');
 eq(game.multiplier(), 1, 'initial sale multiplier is 1x');
@@ -558,7 +558,7 @@ eq(game.s.level, 1, 'level reset');
 eq(game.s.xp, 0, 'xp reset');
 eq(game.s.cash, data.config.startingCash, 'cash reset to config value');
 eq(game.s.expansions, [0], 'farm expansion reset');
-eq(game.s.upgrades, { hoe: 0, wateringCan: 0, axe: 0, pickaxe: 0 }, 'tool upgrades reset');
+eq(game.s.upgrades, { hoe: 0, wateringCan: 0, axe: 0, pickaxe: 0, scythe: 0, shovel: 0 }, 'tool upgrades reset');
 eq(game.s.compost.length, 0, 'compost jobs reset');
 eq(game.s.tiles.filter((t) => t.crop).length, 0, 'crops in the ground reset');
 ok(game.s.tiles.filter((t) => t.object).length > 100, 'the land is overgrown again for a new life');

@@ -9,11 +9,11 @@ Play on desktop, phone, or tablet — right in the browser or installed offline 
 ## Highlights
 
 - **Wide overgrown valley (72×44 tiles):** clear trees, stumps, branches, rocks, weeds, and bushes to gather Wood, Stone, and Fiber; expand into four unlockable fields; visit the lake, pond, market stall, and living village with Mara, Old Fen, and Pip.
-- **14 seasonal crops & full farming loop:** till, plant, water, fertilize, sleep to advance days (with seeded sun, rain, and winter snow), harvest regrowing crops (strawberry and tomato), sell at fluctuating daily prices, compost into fertilizer, complete Farm Goals & daily requests, upgrade tools, and rebirth.
+- **14 seasonal crops & full farming loop:** till, plant, water, fertilize, sleep to advance days (with seeded sun, rain, and winter snow), harvest regrowing crops (strawberry and tomato), sell at fluctuating daily prices, compost into fertilizer, complete Farm Goals & daily requests, upgrade tools (two scythe tiers reap a 3×1 line or a 3×3 patch in one swing), dig unwanted crops out with a bought Shovel (it asks first when something is worth keeping), and rebirth.
 - **Customizable 9-slot hotbar & 3-tier sprinklers:** drag/edit any slot, switch to empty hands (`0` / `HANDS`) to pick up or upgrade placed sprinklers in place, and inspect grouped 32×32 inventory slots with accessible keyboard navigation.
 - **Fishing (side-activity):** rods and bait in the market, pond and lake spots, an original cast animation, a click-threshold **CATCH ZONE** mini-game (keyboard, mouse and touch), a 1-10 Fishing skill, Normal/Silver/Gold fish quality, four seasonal legends, and a Fish Journal with set rewards — tuned so crops stay the better earner at every stage.
 - **Animals:** chickens and cows live in the coop and barn east of your fields — buy them at Market → Animals, feed them potatoes at the pens each day, and sell the eggs and milk at Market → Sell. Stock up in spring and autumn to feed the flock all year.
-- **Original item art:** an 80-icon, 32×32 atlas covers every inventory ID, including Egg/Milk, distinctive rod tiers, and species-specific fish; an offline quality review checks palette, transparency, framing, centering and duplicate pixels.
+- **Original item art:** an 85-icon, 32×32 atlas covers every inventory ID, including Egg/Milk, distinctive rod tiers, and species-specific fish; an offline quality review checks palette, transparency, framing, centering and duplicate pixels.
 - **Seasonal Festivals:** on Day 14 of each season the village-square festival booth opens — bring the season's entry (turnips, fish, potatoes or forage) for gold plus a bonus, once per festival day. The valley also expands to 96x64 with hidden lakes, exploration roads and two endgame fields that cost gold plus materials.
 - **Hire Helper:** the Market's Staff tab (with Hilltop Meadow) hires a farmhand who waters, harvests and clears weeds & branches on your fields in real time for 2,000g a day — paid at each sleep, and they leave kindly if you can't pay. Their drops land on the ground for you to collect.
 - **Sleep cutscenes:** going to sleep plays a short HD-2D cinematic — a real perspective farmhouse interior (raycast room in Canvas 2D, pixel-art furniture and farmer, flickering lamp, moon and dawn light, a live night sky through the window) — with Type 1 "Bedtime at home" from the bed and Type 2 "Long way home" from anywhere on the farm, a condensed 2:00 AM version, and **Full / Short / Off** in Settings. Skip with Esc / Space / Enter or the button (hold for 3x); the day still advances once and autosaves at the blink dip.
@@ -70,10 +70,10 @@ Set `PORT` to change the port (for example, `PORT=8080 npm start`).
 ## Testing & verification
 
 ```bash
-npm test                          # 31 headless Node test suites (zero dependencies)
+npm test                          # 34 headless Node test suites (zero dependencies)
 node tools/contrast-audit.mjs     # verifies 48 WCAG AA palette pairs
 node tools/phase20-item-samples.mjs # regenerate the approved native/4x master-sample preview
-node tools/item-atlas.mjs         # rebuild the 80-icon atlas and Phase 20 quality review
+node tools/item-atlas.mjs         # rebuild the 85-icon atlas and Phase 20 quality review
 ```
 
 Browser checks (Playwright is kept outside `package.json` to preserve zero dependencies; point `PLAYWRIGHT_DIR` to a directory where `playwright` is installed):
@@ -90,6 +90,8 @@ PLAYWRIGHT_DIR=/tmp/pw node tools/soak-test.mjs       # 10-minute memory/DOM/lis
 PLAYWRIGHT_DIR=/tmp/pw node tools/cutscene-e2e.mjs --screenshots docs/cutscenes/phase22c/e2e  # sleep cutscene flow at 4 viewports
 PLAYWRIGHT_DIR=/tmp/pw node tools/cutscene-filmstrip.mjs   # regenerate the cutscene contact sheets
 PLAYWRIGHT_DIR=/tmp/pw node tools/cutscene-stills.mjs      # render the 4 interior look stills (1280x720)
+PLAYWRIGHT_DIR=/tmp/pw node tools/cutscene-perf.mjs --out /tmp/perf.json  # frame pacing, 58 fps floor
+PLAYWRIGHT_DIR=/tmp/pw node tools/cutscene-soak.mjs         # 50 real sleeps: heap, DOM and listener growth
 ```
 
 ### If item art looks stale
@@ -129,7 +131,7 @@ Add `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` to your GitHub repo
    - `package.json` (`version`)
    - `src/version.js` (`APP_VERSION`)
    - `sw.js` (`CACHE_VERSION`)
-2. If you added or renamed any runtime file under `src/`, `styles/`, `data/`, or `assets/`, update `PRECACHE_URLS` in `sw.js`.
+2. If you added or renamed any runtime file under `src/`, `styles/`, `data/`, or `assets/`, update `PRECACHE_URLS` in `sw.js`. If `farmer_tools.png` changed size or layout, also bump the `?v=` revision on its URL in `src/art/farmer-tools.js` and `sw.js` (browsers may keep `farmer*` sprites for 30 days).
 3. Add a section to [`CHANGELOG.md`](CHANGELOG.md).
 4. **Social preview note:** once your production domain is live, update `<meta property="og:image">` in `index.html` from `./assets/icons/og-preview.png` to the full HTTPS URL (for example `https://your-domain.vercel.app/assets/icons/og-preview.png`) so social unfurlers (Discord, iMessage, X, Slack) resolve it reliably.
 
@@ -154,7 +156,7 @@ pixel_farmer/
 ├── assets/
 │   ├── fonts/                 # Self-hosted Pixelify Sans (.woff2/.woff) + OFL-LICENSE.txt
 │   ├── icons/                 # Favicon, Apple touch icon, 192/512/maskable PWA icons, OG preview
-│   └── sprites/               # farmer*.png (incl. sleep sheet), npc_*.png, items.png & items.json (80 32x32 item-atlas entries)
+│   └── sprites/               # farmer*.png (incl. sleep sheet), npc_*.png, items.png & items.json (85 32x32 item-atlas entries)
 ├── src/
 │   ├── main.js                # Bootstrap, fixed-timestep loop, lifecycle hooks & crash handler
 │   ├── game.js / state.js     # DOM-free simulation core & state migration/sanitization
@@ -165,7 +167,7 @@ pixel_farmer/
 │   ├── art/                   # Procedural & sprite-sheet art modules, view scaling & DPR cap
 │   ├── cutscene/              # Sleep cutscene: projection, director, walk planner, view overlay & HD-2D room diorama
 │   └── systems/               # Pure DOM-free gameplay systems (15 modules)
-├── tests/                     # 31 headless Node assertion suites
+├── tests/                     # 34 headless Node assertion suites
 ├── tools/                     # Smoke, item-art, mobile, PWA, contrast, readability, soak & art generators
 ├── docs/screenshots/          # Historical phase verification screenshots & sample sheets
 └── docs/cutscenes/            # Phase 22 cutscene design, look stills, filmstrips & E2E captures
@@ -181,6 +183,6 @@ pixel_farmer/
 
 ## Credits & license
 
-- **Code & original pixel art:** authored for Pixel Farmer (player walk/idle/tool sheets, villager sheets, 80-entry item atlas, PWA icons, and procedural world/building/crop art). No third-party game art was used.
+- **Code & original pixel art:** authored for Pixel Farmer (player walk/idle/tool sheets, villager sheets, 85-entry item atlas, PWA icons, and procedural world/building/crop art). No third-party game art was used.
 - **Font:** [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) by The Pixelify Sans Project Authors, self-hosted in `assets/fonts/` under the **SIL Open Font License 1.1** (see [`assets/fonts/OFL-LICENSE.txt`](assets/fonts/OFL-LICENSE.txt)).
 - **License:** MIT — see [`LICENSE`](LICENSE).

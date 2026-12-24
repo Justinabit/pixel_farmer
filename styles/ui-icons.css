@@ -38,6 +38,8 @@
 .icon-watering-can::after { left: 1px; top: 3px; width: 5px; height: 3px; border: 2px solid var(--color-stone-3); box-shadow: 11px 5px 0 -1px var(--color-wood-2); }
 .icon-scythe::before { left: 8px; top: 1px; width: 3px; height: 16px; background: var(--color-wood-2); border: 1px solid var(--color-ink); transform: rotate(22deg); }
 .icon-scythe::after { left: 5px; top: 2px; width: 10px; height: 4px; background: var(--color-stone-3); border: 2px solid var(--color-ink); transform: skew(-25deg); }
+.icon-shovel::before { left: 8px; top: 1px; width: 3px; height: 12px; background: var(--color-wood-2); border: 1px solid var(--color-ink); }
+.icon-shovel::after { left: 5px; top: 11px; width: 8px; height: 6px; background: var(--color-stone-3); border: 2px solid var(--color-ink); border-radius: 0 0 5px 5px; }
 .icon-seed::before { left: 3px; top: 8px; width: 12px; height: 8px; background: var(--color-hay); border: 2px solid var(--color-ink); }
 .icon-seed::after { left: 8px; top: 2px; width: 3px; height: 8px; background: var(--color-foliage-3); border: 1px solid var(--color-ink); box-shadow: -4px 4px 0 -1px var(--color-foliage-4), 4px 2px 0 -1px var(--color-foliage-4); }
 .icon-fertilizer::before { left: 3px; top: 5px; width: 12px; height: 11px; background: var(--color-soil-3); border: 2px solid var(--color-ink); }
